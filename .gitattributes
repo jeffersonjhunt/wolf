@@ -1,0 +1,6 @@
+# Bytes, never text.
+*.png binary
+*.mp3 binary
+*.wav binary
+*.bin binary
+*.lmp binary

@@ -1,0 +1,15 @@
+build/
+dist/
+# The game data and everything made from it: never committed (README, "The game data").
+private
+*.WL1
+*.WL6
+*.wl1
+*.wl6
+*.img
+*.OOF
+.DS_Store
+__pycache__/
+*.pyc
+.sdlc-state.json
+.review-state.json

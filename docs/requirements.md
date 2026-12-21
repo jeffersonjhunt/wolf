@@ -1,0 +1,67 @@
+# Wolfenstein 3D as an OO-2 requirements engine
+
+Wolfenstein 3D is a smaller, older workload than DOOM, deterministic and well understood. Its frame is one ray a
+column through a tile map, then a scaled column a wall slice and a scaled sprite an actor, with no floor or ceiling
+textures and no lighting. This document lists what the cards and the machine could add for it, and what each would
+gain. The gains start as estimates; P1's profile replaces them with measurements (PLAN, Phase B). **Nothing here is
+decided by this repo:** each need goes on this repo's issue for it and stops for the owner, who files or updates the
+issue in the other repo.
+
+The feature names (V1, V4, V6, O1, O3) are the OOGS work packet's (oocs issue 33, the owner's decisions of
+2026-12-21), not DOOM's `docs/requirements.md` numbering, which is its own.
+
+## How a requirement is proven
+
+As DOOM's: measure the software baseline on fixed scenes; model the feature in the emulator (ooe-6502), where a new
+card command is days of work rather than an RTL change; use it behind its feature bit, keeping the software path;
+measure again. Only a feature that proved itself goes on to the card's spec and its hardware.
+
+## Where the frame goes (to be replaced by measurement)
+
+| Part of the frame | What it does | Who could take it |
+| --- | --- | --- |
+| **The ray cast** | one ray a view column (320 at full view) stepping through the 64×64 tile map, a divide a column for the height | the OO-AP's `RAYCAST` job: the whole frame in one job |
+| **Wall columns** | a 64-texel column scaled to the wall's height, a pixel at a time | the video card's scaled-column command (V4); faster software stores through the stride port (V6) |
+| **Sprites** | rotate each actor into view, project it, clip it by the walls' heights, draw its scaled columns | projection on the OO-AP (`VFXMUL`, `VFXRECIP`); the columns by V4 |
+| **Floor and ceiling** | two solid colours | a card FILL, today |
+| **2D: status bar, menus, fades** | copies and palette writes, a few a frame | today's card commands and the palette |
+| **Moving the frame** | 320×200 bytes into the card's memory | by DMA from a RAM bank (O1) instead of aperture stores |
+| **Pacing** | the flip and the frame clock | the vertical blank as an event (O3) |
+| **Game logic** | 70 tics a second, tile-based movement and sight checks, little math | stays on the 65816 |
+
+## The video card (oo-2)
+
+| # | Issue | Feature | What the port gains |
+| --- | --- | --- | --- |
+| **V1** | oo-2 issue 39 | The card's memory to 32 MB | Every wall page, sprite and picture resident on the card for the whole game, loaded once, so V4 can draw from card memory with no per-frame upload. |
+| **V4** | oo-2 issue 42 | **The scaled-column command:** one command a wall or sprite column, a texture column scaled to a height | The wall and sprite drawing leaves the CPU: a few bytes of command a column instead of up to 200 pixel stores. Named for this game in ooap's plan. The largest single gain expected. |
+| **V6** | oo-2 issue 41 | **The auto-stride pixel port** (and the colormap port, which this game doesn't need) | A faster software column loop before V4: each store writes a pixel and steps down a column. Estimated at about half the cycles a column pixel (oo-2 issue 41's estimate, to be measured). |
+
+## OODOS
+
+| # | Issue | Feature | What the port gains |
+| --- | --- | --- | --- |
+| **O1** | oodos issue 198 | **RECT_WRITE and RECT_READ from program memory, by DMA** (OODOS 2.15) | The software renderer draws into a RAM bank at full CPU speed with a linear layout, and sends the frame by DMA. |
+| **O3** | oodos issue 199 | **Vertical blank, line and collision interrupts as events** (OODOS 2.16) | Frame pacing and the flip at vertical blank without polling. |
+
+## The OO-AP
+
+| # | Where | Feature | What the port gains |
+| --- | --- | --- | --- |
+| **AP1** | ooap `docs/design.md`, "Game workloads" | **The `RAYCAST` job:** the tile map and door table in vector memory, the player's position and angle in registers; out, per column, the wall height, the tile, the texture column, the side and the distance | The ray cast, the heights and the sprite clipping distances leave the CPU: one job a frame. The host copies the door positions in each tic. |
+| **AP2** | the same | **Sprite projection** as one `VFXMUL` + `VFXRECIP` job over all actors | The actors' transforms leave the CPU. |
+
+The OO-AP must be fitted and reachable on the OO-2 for either (oo-2 issue 1, OODOS's device group `$15`).
+
+## Sound
+
+| # | Where | Feature | What the port gains |
+| --- | --- | --- | --- |
+| **A1** | the sound card's firmware | **An FM synthesiser** (OPL2-compatible), as DOOM's requirement A4 | The AdLib effects and music played live from the game data, small and with the original's sound, instead of rendered at build time. |
+
+## The library (OOGS)
+
+The port is one of OOGS's first clients (oogs's design: games first, Wolfenstein 3D then DOOM). OOGS's G1 (core,
+display, surfaces, input and timing) and G2 (drawing) are what W5 needs, and G5 (Wolfenstein 3D rendering: scaled
+columns in software, OO-AP ray casting when present) is the library's side of W6, X3 and X4. Whether the port
+starts on OOGS or on direct `VID_` calls is open for the owner (PLAN, "The shape of it").
