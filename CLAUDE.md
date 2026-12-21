@@ -36,7 +36,7 @@ problem it has already solved.
     **OOCS board**. Its columns are Backlog, Next, In progress, Waiting on owner, Ready to merge and Done.
   - An issue names what it waits on (its dependencies) and its milestone.
 - **Each unit of [PLAN.md](PLAN.md) has an issue.** PLAN.md says what a unit is; the issue says where it stands.
-- A branch names its issue (`feat/3-w0-scaffold`), and its pull request says `Closes #3`. **The owner merges.**
+- A branch names its issue (`feat/5-w0-scaffold`), and its pull request says `Closes #5`. **The owner merges.**
 - Agents push and comment as their own Gitea accounts (`claude-coord`, `claude-builder`), never with the owner's
   key. Tokens come from the private env file, never printed.
 - New issues use the templates in `.gitea/ISSUE_TEMPLATE/`.
