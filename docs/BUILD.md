@@ -13,6 +13,7 @@ make clean test                                      # build, make the card, and
 | `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
 | `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`) |
+| `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
 | `make clean` | removes `build/` |
 
 Every build target first checks that `OO2SDK` is the version [../README.md](../README.md) pins (its
@@ -21,8 +22,9 @@ Every build target first checks that `OO2SDK` is the version [../README.md](../R
 **On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="<oocs>/tools/gate.sh LOG"` runs
 `oo2-test` under it (oocs `tools/gate.sh`; the output goes to `LOG`, which ends with `exit N`).
 
-The golden reference (spike S4, PLAN.md) builds id's code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a
-container image the spike defines: nothing is installed on the host.
+The golden reference (`make goldens`, [../reference/README.md](../reference/README.md), from spike S4) builds id's
+code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a container image `reference/Dockerfile` defines:
+nothing is installed on the host. It takes the gate lock as `make test` does: `make goldens GATE="..."`.
 
 ## The OO-2 SDK
 

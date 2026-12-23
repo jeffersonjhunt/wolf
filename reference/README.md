@@ -1,0 +1,65 @@
+# The golden reference
+
+The oracle for the port (spec.md, "Verification", 1): id's Wolfenstein 3D as imported into `wolf3d/`, changed only
+by [oo2ref.patch](oo2ref.patch), built for DOS with gcc-ia16 and GNU as, and run headless in DOSBox-X, all in a
+container image ([Dockerfile](Dockerfile)). It plays id's four demos and writes one checksum per logic step. Spike
+S4 made it, and its README ([../spikes/golden/README.md](../spikes/golden/README.md)) has what was found on the way:
+every change to id's code and why, where gcc-ia16 differs from Borland underneath, what of the renderer the logic
+reads, and the view size and sound mode the demos depend on. This folder is that build, moved into the repo (W1, #6).
+
+```sh
+make goldens                                               # or, under the machine's gate lock:
+make goldens GATE="<oocs>/tools/gate.sh build/goldens.log"
+```
+
+`make goldens` ([../tools/ref/goldens.sh](../tools/ref/goldens.sh)):
+
+1. takes id's code from git as it was imported: the tree named in [REF](REF), which is `wolf3d/`'s in W1's first
+   commit: id's tree at commit `05167784`, every file byte for byte, less the installer and id's built programs,
+   which the build doesn't use (THIRD-PARTY.md). Later changes to `wolf3d/` (the port's) can't move
+   the goldens;
+2. builds the image, named by the Dockerfile's hash. gcc-ia16's packages are amd64 only, so on an arm64 host it runs
+   under the container runtime's emulation; the runs are deterministic in cycles, so that can't change a result;
+3. in the container, applies oo2ref.patch, builds WOLFREF.EXE ([Makefile](Makefile)), and plays the four demos in
+   DOSBox-X ([dosbox.conf](dosbox.conf)) with the game data from `private/`;
+4. leaves in `build/goldens/`: `GOLDEN.TXT` (the checksums), `TABLES.BIN` (below), `WOLFREF.EXE` and its map, and
+   `OUT.TXT`, the program's text;
+5. checks `GOLDEN.TXT` and `TABLES.BIN` against [goldens.sha256](goldens.sha256), and that TABLES.BIN is whole and
+   at the demos' view size ([../tools/ref/tables.py](../tools/ref/tables.py)).
+
+Everything in `build/goldens/` is made from the game data and is never committed; only the SHA-256s are. The
+game data missing fails the build.
+
+## What is here
+
+| File | What it is |
+|---|---|
+| [REF](REF) | the git tree of id's code as imported |
+| [oo2ref.patch](oo2ref.patch) | every change to id's files: each is `#ifdef OO2REF /* OO-2 reference: why */ … #else` with id's lines after it unchanged (S4's, plus the TABLES.BIN hook) |
+| [Makefile](Makefile) | the build in the container: gcc-ia16, `-mcmodel=medium -march=i286`, as id's Borland build |
+| [oo2ref.h](oo2ref.h), [oo2ref_lib.c](oo2ref_lib.c), [oo2ref_ca.h](oo2ref_ca.h), [oo2ref_sd.h](oo2ref_sd.h) | Borland's keywords and library over gcc-ia16's and libi86's, and id's inline-assembly helpers |
+| `*.S` | id's .ASM files, translated instruction for instruction into GNU as, and ScalePost and ScaleLine |
+| [omf2c.py](omf2c.py) | id's two OMF data objects (GAMEPAL, SIGNON) as assembly |
+| [oo2ref_golden.c](oo2ref_golden.c), [mkstates.py](mkstates.py) | the checksums (S4's README, "(c) The checksums") |
+| [oo2ref_tables.c](oo2ref_tables.c) | TABLES.BIN |
+| [Dockerfile](Dockerfile), [dosbox.conf](dosbox.conf) | the image, and the DOSBox-X machine: a 386 at a fixed 25,000 cycles, SB16 with OPL2, XMS, no EMS |
+| [goldens.sha256](goldens.sha256) | the SHA-256s of GOLDEN.TXT and TABLES.BIN |
+
+The spike's other tools stay in `spikes/golden/`: the run of the original WOLF3D.EXE with video capture, and the
+last-frame comparison that showed the reference plays in sync with it. `make goldens` doesn't capture video.
+
+## TABLES.BIN
+
+Built with `-DOO2REF_TABLES` (as `make goldens` builds it), InitGame writes the tables right after
+`NewViewSize (viewsize)`, so they are the ones BuildTables, SetViewSize and CalcProjection made at the demos' view
+size, 15 (240 columns), with gcc-ia16's soft float. The port's host-made tables are checked against them entry by
+entry (the owner's decision on #6; [../docs/w1-host-plan.md](../docs/w1-host-plan.md)).
+
+The file is little-endian: `WOLFTABS`, a 16-bit version (1) and the number of records; then each record's name
+(16 bytes, NUL-padded), the size of an entry (2 or 4), the number of entries, and the entries. The records:
+`viewsize`, `viewwidth`, `viewheight`, `centerx`, `shootdelta`, `focallength`, `scale`, `heightnumerator`,
+`minheightdiv`, `maxslope`, `mindist`, `pixelangle` (`viewwidth` entries), `finetangent` (900) and `sintable` (451:
+id's 450 and the one past the end that BuildTables writes; oo2ref.patch makes room for it).
+`python3 -I tools/ref/tables.py dump build/goldens/TABLES.BIN` prints every entry.
+
+Writing it changes nothing the checksums cover: GOLDEN.TXT is the same with it as without (S4's SHA-256).

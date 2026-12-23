@@ -1,0 +1,31 @@
+#!/bin/sh
+# inside.sh OUT: tools/ref/goldens.sh's part inside the reference image, from the worktree's root (/w), with the game
+# data at /data (read-only). OUT/wolf3d.tar is id's code as imported. The build runs in the container's own /tmp,
+# as id's includes need a case-sensitive file system and the bind mount may not be one.
+set -eu
+out=$1
+w=/tmp/wolfref
+rm -rf "$w" && mkdir -p "$w/wolf3d"
+tar -x -C "$w/wolf3d" -f "$out/wolf3d.tar"
+git -C "$w/wolf3d" apply --whitespace=nowarn /w/reference/oo2ref.patch
+make -f reference/Makefile SRC="$w/wolf3d/WOLFSRC" OUT="$w/obj" > "$w/make.log" 2>&1 || { tail -40 "$w/make.log"; exit 1; }
+cp "$w/obj/WOLFREF.EXE" "$w/obj/WOLFREF.MAP" "$out/"
+echo "goldens: WOLFREF.EXE $(sha256sum "$out/WOLFREF.EXE" | cut -c1-16)"
+
+# The four demos, headless: the headless DemoLoop plays demos 0 to 3 and quits (reference/README.md). The time
+# limit only stops a program gone wild; a run cut short has no end line for every demo and fails below.
+r=$out/run
+mkdir -p "$r"
+cp "$out/WOLFREF.EXE" /data/*.WL6 "$r"/
+dosbox-x -conf reference/dosbox.conf -nogui -nomenu -time-limit 900 \
+  -c "mount c /w/$r" -c "c:" -c "WOLFREF.EXE > OUT.TXT" -c "exit" 2>&1 | head -c 1000000 > "$r/dosbox.log" || true  # a program gone wild can log gigabytes
+for f in GOLDEN.TXT TABLES.BIN OUT.TXT; do
+  [ -s "$r/$f" ] || { echo "goldens: the run wrote no $f" >&2; tail -5 "$r/dosbox.log" >&2; exit 1; }
+  cp "$r/$f" "$out/"
+done
+for d in 0 1 2 3; do
+  grep -q "^$d end " "$out/GOLDEN.TXT" || { echo "goldens: demo $d did not end" >&2; tail -3 "$out/GOLDEN.TXT" >&2; exit 1; }
+done
+echo "goldens: $(grep -c . "$out/GOLDEN.TXT") lines"
+grep ' end ' "$out/GOLDEN.TXT" | tr -d '\r' | sed 's/^/goldens: demo /'
+tr -d '\r' < "$out/OUT.TXT" | grep '^oo2ref:' | sed 's/^oo2ref: /goldens: /' || true

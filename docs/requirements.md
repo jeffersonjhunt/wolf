@@ -59,6 +59,12 @@ The OO-AP must be fitted and reachable on the OO-2 for either (oo-2 issue 1, OOD
 | --- | --- | --- | --- |
 | **A1** | the sound card's firmware | **An FM synthesiser** (OPL2-compatible), as DOOM's requirement A4 | The AdLib effects and music played live from the game data, small and with the original's sound, instead of rendered at build time. |
 
+## The compiler (oocc)
+
+| # | Where | Feature | What the port gains |
+| --- | --- | --- | --- |
+| **C1** | oocc (the owner files it; wolf issue 6) | **An option that makes every enum `int`-sized** (two bytes, signed as `int`), whatever its values, as Borland C++ 3.0 made them. Today an oocc enum is one byte where its values fit one (cc65's rule). | id's code reads and writes enums by `sizeof`, and holds them in structs that are read from files: ReadConfig reads four `boolean`s (an enum) from CONFIG.WL6 before the view size, so with one-byte enums the view size the demos need comes from the wrong bytes, and every saved game and actor struct changes layout. With the option, id's structs and files have Borland's layout with no change to id's code and no audit of each struct; until it lands, the port fixes ReadConfig and WriteConfig with 16-bit temporaries (the owner, 2026-12-23, decision 4 on #6). Every C program ported from a 16-bit DOS compiler gains. DOOM's requirement C5 is about the same property of oocc's enums. |
+
 ## The library (OOGS)
 
 The port is one of OOGS's first clients (oogs's design: games first, Wolfenstein 3D then DOOM). OOGS's G1 (core,

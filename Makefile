@@ -10,6 +10,9 @@
 #   make run        boot that card in the emulator: type WOLF3D at the prompt (Ctrl-] then q to quit)
 #   make test       the card's test, headless (test/wolf.test); GATE="<oocs>/tools/gate.sh LOG" runs it under the
 #                   machine's gate lock
+#   make goldens    the golden reference (reference/README.md): id's code as imported, built for DOS in a container,
+#                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
+#                   against reference/goldens.sha256. GATE as for make test
 #   make clean
 #
 # The card carries the game data: it is for testing only, never published or released (CLAUDE.md).
@@ -93,10 +96,21 @@ test: $(B)/wolf.img test/wolf.test
 	rm -f $(B)/test.log
 	$(GATE) $(OO2SDK)/bin/oo2-test --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
 
+# The golden reference: built from wolf3d/ as imported (the git tree reference/REF names), never from the working
+# tree, so later changes to id's code can't move the goldens. From the game data: build/ only.
+GOLDENS := $(B)/goldens
+
+goldens: $(GOLDENS)/GOLDEN.TXT
+	cd $(GOLDENS) && sha256sum -c $(CURDIR)/reference/goldens.sha256
+	python3 -I tools/ref/tables.py check $(GOLDENS)/TABLES.BIN
+
+$(GOLDENS)/GOLDEN.TXT: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh $(APPDATA) $(CONFIG) | $(B)
+	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDENS)
+
 $(B):
 	mkdir -p $(B)
 
 clean:
 	rm -rf $(B)
 
-.PHONY: all sdk data card run test clean
+.PHONY: all sdk data card run test goldens clean
