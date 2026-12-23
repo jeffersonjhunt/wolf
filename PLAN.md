@@ -1,4 +1,4 @@
-# Wolfenstein 3D for the OO-2: plan
+# One Off Wolfenstein: plan
 
 The work in order. Each unit is one branch in its own worktree, taken through the `sdlc` skill's phases
 ([CLAUDE.md](CLAUDE.md)), and merged by the owner before the next unit starts. "Done" means what the unit's
@@ -6,7 +6,8 @@ verification shows, not what was written. Where a unit says *measure*, the numbe
 it is reported, never pinned in a test. Where it says *ask*, stop and ask.
 
 The spec is [spec.md](spec.md). Each unit has an issue on the OOCS board, which says where it stands, what it waits
-on, and the owner's decisions (CLAUDE.md, "Where work is tracked"). **Nothing is ported yet.**
+on, and the owner's decisions (CLAUDE.md, "Where work is tracked"); issue 8 is the plan and its decisions of
+2026-12-23. **Nothing is ported yet.**
 
 ## The shape of it
 
@@ -16,7 +17,7 @@ say which features the cards and the machine should get next. Wolfenstein 3D's f
 three processors (ooap `docs/design.md`, "Game workloads"): the 65816 keeps input and the game, the OO-AP casts the
 rays and projects the sprites, and the video card draws the scaled columns.
 
-- **Phase A: software baseline (S1-S3, W0-W11).** A faithful port, playable, with sound, using only what the OO-2
+- **Phase A: software baseline (S1-S4, W0-W11).** A faithful port, playable, with sound, using only what the OO-2
   has today. Its target is the demos syncing and the game playable at a reduced view. Its other product is the
   per-frame profile.
 - **Phase B: requirements (P1, P2).** The measurements turn requirements.md's list into numbers. The owner picks
@@ -25,18 +26,30 @@ rays and projects the sprites, and the video card draws the scaled columns.
   feature being modelled), each used by the port behind its feature bit, with the demos still syncing.
 
 ```
-Phase A   S1 S2 S3 ─> W0 ─> W1 ─> W2 ─> W3 ─> W4 (demos sync, headless; logic measured)
-                                           ├─> W5 video ─> W6 renderer + profile ─> W7 input ─> playable
+Phase A   S1 S2 S3 ─> W0 ─┐
+          S4 (goldens) ───┴─> W1 ─> W2 ─> W3 ─> W4 (demos sync, headless; logic measured)
+                                           ├─> W5 video (G1, G2) ─> W6 renderer (G5) ─> W7 input ─> playable
                                            └─> W8 effects ─> W9 music ─> W10 menus/saves ─> W11 baseline
 Phase B   P1 (profile the scenes) ─> P2 (requirements with numbers) ─> the owner picks
 Phase C   X1 DMA frame (O1) ─> X2 stride port (V6) ─> X3 scaled column (V4) ─> X4 OO-AP ray cast ─> X5 pacing (O3) ─> X6 release
 ```
 
-**The graphics path is open** (the "Open questions for the owner" issue): W5 and W6 either build on OOGS's G1 core
-and G2 drawing once they are merged in oogs, or call OODOS's `VID_` functions directly until then and move onto
-OOGS as its own unit. Either way the port's video code sits behind one small layer of its own (`src/oo2/`), so the
-move is one unit's work. OOGS's G5 (Wolfenstein 3D rendering) is the library's side of W6 and X3-X4; when it
-exists, the port uses it rather than its own copy.
+**The port is OOGS's test bed, and the two progress in tandem** (the owner, 2026-12-23). The port draws, plays
+sound, reads input and paces its frames through OOGS, and never keeps its own copy of something OOGS does;
+`src/oo2/` holds only what OOGS doesn't cover (files, memory, the bundle). W0-W4 need no OOGS: they are the window in
+which oogs's G1 (core) and G2 (drawing) are built. Then:
+
+| The port's unit | Needs from OOGS |
+| --- | --- |
+| W0 | the library linked at a pinned commit of oogs's `main` |
+| W5 video and 2D | G1 (display, surfaces, transfers) and G2 (drawing) |
+| W6 renderer | G5's software path (S2's scaled column is offered to it) |
+| W7 input and loop | G1's input and frame clock |
+| W8, W9 sound | G4 |
+| X1, X3, X4 | G3 (DMA) and G5's hardware paths |
+
+A need the port finds goes on this repo's issue for it, linked to the oogs issue; the owner files the oogs side, and
+the port waits rather than writing a stopgap.
 
 ## Spikes (before W0, each a throwaway in `spikes/`, results recorded in the unit's issue)
 
@@ -57,9 +70,18 @@ Wolfenstein 3D's own.
   - **Measure:** the read and decompress time of a level's map and of a wall page.
   - **Done:** the decoded bytes' CRCs match the host's.
 
+- **S4 — The golden reference.** id's code as released, built for DOS with gcc-ia16 (C) and a free assembler
+  (JWasm or similar), changed only to run headless and print a checksum each tic, run in DOSBox-X, all in a container
+  image (the owner, 2026-12-23: "as recommended, no Borland — use gcc-ia16"). It also finds out what of the renderer
+  the game logic reads (which actors are visible, and their screen position, for the player's shots) and the view size
+  the demos play at.
+  - **Done:** the goldens are reproducible (two clean builds, the same checksums); each demo's last frame matches the
+    original `WOLF3D.EXE`'s; and what the logic reads from the renderer is listed.
+
 ## W0 — Scaffold
 
-- A `Makefile` modelled on oocs `examples/starter` and DOOM's: `OO2SDK` with the version pinned in the README,
+- A `Makefile` modelled on oocs `examples/starter` and DOOM's: `OO2SDK` with the version pinned in the README, the
+  oogs library built from its pinned commit,
   `cl65 -t oodos -O` with warnings as errors, `make data` (fetches the game data into `private/` and checks it),
   `make card`, `make run`, `make test` and `make clean`.
 - `tools/` in `python3 -I`, standard library only where possible.
@@ -70,9 +92,7 @@ Wolfenstein 3D's own.
 
 - **Commit 1:** id's source (`github.com/id-Software/wolf3d`) copied into its own folder **unchanged**, its licence
   beside it, and THIRD-PARTY.md updated. Every change after that shows as a diff against id's code.
-- **The reference build:** id's code, changed only to run headless and print a checksum each tic. id's code is
-  16-bit DOS C with x86 assembly, so *ask* with a recommendation: how the goldens are made (for example a reference
-  I/O layer built with 16-bit `int` on the host, or the DOS build under an emulator).
+- **The reference build:** S4's, which makes the goldens.
 - **The host build:** the port's code, built natively with oocc's widths (16-bit `int`), so the host tests what the
   card runs.
 - **Done:** the host build matches the goldens on every tic of id's demos (spec, "Verification", 1).
@@ -91,19 +111,21 @@ Wolfenstein 3D's own.
 
 ## W4 — Demos sync on the OO-2 (headless)
 
-- id's demos play with no drawing, printing a checksum each tic on COM1, compared with the goldens.
+- id's demos play with no drawing, printing a checksum each tic on COM1, compared with the goldens. The part of the
+  renderer that S4 found the logic reads still runs, at the goldens' view size.
 - **Measure:** the logic's tics a second. If the logic can't hold id's rate, *ask*.
 - **Done:** every demo matches the goldens, tic for tic, on the card.
 
 ## W5 — Video and the 2D screens
 
-- The frame buffer, the flip, the palette and its fades, over OOGS or the `VID_` calls (the open question).
+- The frame buffer, the flip, the palette and its fades, through OOGS's G1 and G2.
 - The title, menus, status bar, intermission and end screens.
 - **Done:** pixel checks on the title, the main menu and the status bar pass against the host build's images.
 
 ## W6 — The renderer
 
-- The ray cast and the scaled columns from S1 and S2, the doors and push walls, the sprites and the weapon.
+- The ray cast and the scaled columns from S1 and S2, the doors and push walls, the sprites and the weapon; the
+  columns through OOGS's G5.
 - The view size set as in id's game.
 - **Measure:** frames a second, and the time in the ray cast, the walls, the sprites and the rest, at three view
   sizes.
@@ -112,7 +134,7 @@ Wolfenstein 3D's own.
 
 ## W7 — Input and the main loop
 
-- Keys, the mouse and the gamepad from `in_read` events; tics from `tm_ms` at 70 a second, with id's catch-up.
+- Keys, the mouse and the gamepad through OOGS's input; tics at 70 a second from OOGS's clock, with id's catch-up.
 - **Done:** an `oo2-test` script walks from the first level's start, opens the first door, and checks the player's
   position, which the game prints.
 - **The game is playable** at this point. Make an image for the owner.
@@ -120,7 +142,7 @@ Wolfenstein 3D's own.
 ## W8 — Sound effects
 
 - `tools/` turns the digitised sounds (in `VSWAP`) into a bank of samples and an effect table; the AdLib effects
-  are rendered at build time, or wait for an FM synthesiser (spec, "Sound").
+  are rendered at build time, or wait for an FM synthesiser (spec, "Sound"). Played through OOGS's G4.
 - **Done:** the effect counters a demo prints match the host build's.
 
 ## W9 — Music
@@ -130,7 +152,8 @@ Wolfenstein 3D's own.
 
 ## W10 — Menus, saves and settings
 
-- Saves and the configuration file in the bundle's data folder (*ask* where).
+- Saves and the configuration file with id's names (`CONFIG.WL6`, `SAVEGAM0.WL6` to `SAVEGAM9.WL6`) in
+  `SYSTEM:/Data/WOLF3D/` (the owner, 2026-12-23), outside the bundle so an update never loses a save.
 - **Done:** a save made mid-level loads and plays on with the same checksums as the uninterrupted run.
 
 ## W11 — The software baseline
@@ -168,4 +191,5 @@ the feature on and off; and reports the profile before and after.
   "Game workloads"), when the OO-AP is fitted and the job is built.
 - **X5 — Pacing by vertical blank (OODOS O3, oodos#199, OODOS 2.16):** the flip and the frame clock from the vertical
   blank event.
-- **X6 — Release:** the owner plays the game at the agreed frame rate, with sound and music.
+- **X6 — Release:** the owner plays the game with sound and music at 60 frames a second at full view, the goal, or
+  at least 30 (the owner, 2026-12-23).

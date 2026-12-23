@@ -1,17 +1,20 @@
-# Wolfenstein 3D for the OO-2: specification
+# One Off Wolfenstein: specification
 
 What the port is, and how we know it works. Where [PLAN.md](PLAN.md) and this file disagree, this file wins and the
-plan gets fixed. Nothing is ported yet: the items marked *open* are decisions for the owner, listed on this repo's
-"Open questions for the owner" issue.
+plan gets fixed. Nothing is ported yet. The owner's decisions of 2026-12-23 are on this repo's issues 1 ("Open
+questions for the owner") and 8 (the plan).
 
 ## What it is
 
-- **The program:** an OODOS bundle (`WOLF3D.APP`, as DOOM's `DOOM.APP`) for OODOS 2.13 or later, built with the
-  OO-2 SDK, holding the program and what it needs. It plays the game data from the card.
-- **The game data:** *open:* the registered `.WL6` set or the shareware `.WL1` set, and which version (id's source
-  release builds v1.4). The code should keep the other set working if it costs nothing.
+- **The program:** One Off Wolfenstein, an OODOS bundle (`WOLF3D.APP`, as DOOM's `DOOM.APP`) for OODOS 2.13 or
+  later, built with the OO-2 SDK and linked with OOGS, holding the program and what it needs. It plays the game data
+  from the card.
+- **The game data:** the registered `.WL6` set, the owner's copy (the owner, 2026-12-23). Its version is confirmed
+  against id's source in spike S3; id's source release builds v1.4.
 - **Faithful game logic.** The same tics, the same random table and the same actor logic as id's code, so id's
-  recorded demos play back exactly. This is the hard requirement, and it is how the port is tested.
+  recorded demos play back exactly. This is the hard requirement, and it is how the port is tested. Some of what the
+  logic reads may be set by the draw pass (which actors are visible, and where they are on screen, for the player's
+  shots); spike S4 lists it, and the headless build keeps that part of the renderer.
 - **The renderer** is id's own algorithm: one ray a view column through the 64×64 tile map, walls as scaled
   64-texel columns, doors and push walls, and scaled sprites clipped by the walls' heights, at 320×200 logical
   resolution. The view size can be set, as in id's game. Cutting features for speed is allowed only as a menu
@@ -20,14 +23,17 @@ plan gets fixed. Nothing is ported yet: the items marked *open* are decisions fo
   build time from the game data and played as samples and streams, as DOOM's music is, or played live if the sound
   card gains an FM synthesiser (requirements.md, A1). The PC speaker effects are out of scope.
 - **Input:** a USB keyboard (id's default keys), the mouse, and a gamepad if one is fitted.
+- **Saves and settings:** id's files (`CONFIG.WL6`, `SAVEGAM0.WL6` to `SAVEGAM9.WL6`) in `SYSTEM:/Data/WOLF3D/`,
+  outside the bundle, so an update never loses a save (the owner, 2026-12-23, as DOOM's D10 plans for its saves).
 - **Out of scope for 1.0:** Spear of Destiny and its mission packs, user maps, and id's sign-on and order screens'
   DOS-only parts (memory reports, the hardware checks).
 
 ## The screen
 
-- **The path:** *open:* through OOGS (its G1 core and G2 drawing, from oogs) once they are merged, or by direct
-  `VID_` calls until then, moving onto OOGS when it lands. Either way the port asks the card's caps and keeps a
-  software path.
+- **The path:** through OOGS (the owner, 2026-12-23): its G1 core and G2 drawing for the screen and the 2D, its G5
+  for the scaled columns, G4 for sound, and its input and timing. The port is OOGS's test bed and the two progress in
+  tandem. A need the port finds in OOGS goes on this repo's issue for it, and the port waits for OOGS rather than
+  writing its own copy. OOGS reads the card's caps and keeps a software path.
 - **The software frame buffer** follows DOOM's (DOOM's spec, "The screen"): an 8-bit layer of 320×240 doubled to
   640×480, with id's 320×200 inside it, and two frame buffers flipped at vertical blank. Wolfenstein 3D draws mostly
   columns, so the column-major tile layout DOOM uses suits it as well.
@@ -56,19 +62,21 @@ plan gets fixed. Nothing is ported yet: the items marked *open* are decisions fo
 
 ## Speed
 
-- **The target:** *open:* the frame rate the owner wants at full view (DOOM's is 30 frames a second on E1M1). It is
-  reached by moving onto the OO-2's new capabilities (PLAN, Phase C). The software baseline (Phase A) reaches what it
-  can, at a reduced view by default, and reports it.
+- **The target:** 60 frames a second at full view; 30 is acceptable (the owner, 2026-12-23: "Frame rate goal is
+  always 60 but 30 is 'ok'"). It is reached by moving onto the OO-2's new capabilities (PLAN, Phase C): 60 almost
+  certainly needs the card's scaled column (V4) and the OO-AP's ray cast. The software baseline (Phase A) reaches
+  what it can, at a reduced view by default, and reports it.
 - The game logic runs at id's 70 tics a second, whatever the frame rate.
 
 ## Verification
 
 1. **Demo sync (the oracle).** A host build of the ported game logic, in plain C with no video or sound, plays id's
    recorded demos and writes one checksum per tic: the player's and every actor's position, angle, state and hit
-   points, the doors and push walls, and the random index. The goldens come from a reference build of id's code
-   as released, changed only to run headless; how that reference is built (id's code is 16-bit DOS C) is W1's first
-   question. The OO-2 build plays the same demos and prints its checksums on COM1, and `oo2-test` compares them. If
-   any tic differs, the run fails.
+   points, the doors and push walls, and the random index. The goldens come from a reference build of id's code as
+   released, changed only to run headless: built for DOS with gcc-ia16 and a free assembler, run in DOSBox-X, and
+   cross-checked against the original program by each demo's last frame (spike S4; the owner, 2026-12-23: "as
+   recommended, no Borland — use gcc-ia16"). The OO-2 build plays the same demos and prints its checksums on COM1,
+   and `oo2-test` compares them. If any tic differs, the run fails.
 2. **Pixels.** `oo2-test`'s `pixel` and `screen` checks on fixed frames: the title, a menu, and a demo's first
    frame at a set view size. The reference images come from the host build's renderer. Every check samples points
    whose colours differ (CLAUDE.md, "What verify means here").
