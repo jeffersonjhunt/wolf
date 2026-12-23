@@ -1,49 +1,108 @@
 # Building
 
-Nothing is built yet: W0 (PLAN.md) writes the Makefile. This page says what the build will need.
+```
+export OO2SDK=~/oo2-sdk/oo2-sdk-0.4.0-linux-arm64    # the SDK, below
+make data                                            # the game data into private/, checked (below)
+make clean test                                      # build, make the card, and run its test headless
+```
 
-The port links OOGS (repo `oogs`), the OO-2's graphics, sound, input and timing library, at a pinned commit of its
-`main` (oocs `docs/repos-and-pins.md`). W0 says how it is built and pinned.
+| Target | What it does |
+| --- | --- |
+| `make` | `build/WOLF3D.816`, its map and its labels: `src/` built with `cl65 -t oodos -O --warnings-as-errors` and linked with the SDK's `oogs.lib` |
+| `make data` | fetches the game data into `private/` and checks it (below); fetches nothing if `private/` already matches |
+| `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
+| `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
+| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`) |
+| `make clean` | removes `build/` |
+
+Every build target first checks that `OO2SDK` is the version [../README.md](../README.md) pins (its
+`share/oo2/sdk.conf`), and stops if it isn't. `make data` and `make clean` need no SDK.
+
+**On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="<oocs>/tools/gate.sh LOG"` runs
+`oo2-test` under it (oocs `tools/gate.sh`; the output goes to `LOG`, which ends with `exit N`).
 
 The golden reference (spike S4, PLAN.md) builds id's code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a
 container image the spike defines: nothing is installed on the host.
 
 ## The OO-2 SDK
 
-- **Version 0.3.0** (OODOS 2.13's card, oocc 1.10), pinned in [../README.md](../README.md). Nothing is built from the
-  OOCS repos' sources.
+- **Version 0.4.0** (OODOS 2.14's card, oocc 1.11.0, kit `oo2/0.15`), pinned in [../README.md](../README.md) (the
+  owner, 2026-12-23). Nothing is built from the OOCS repos' sources.
 - Install it outside the repo, as DOOM and stax do:
   ```
   mkdir -p ~/oo2-sdk && cd ~/oo2-sdk
-  V=0.3.0 P=linux-arm64          # or linux-x86_64, macos-universal
+  V=0.4.0 P=linux-arm64          # or linux-x86_64, macos-universal
   U=https://assets.oneoffendeavors.com/oo-2/sdk/$V
   curl -fLO $U/oo2-sdk-$V-$P.tar.gz && curl -fLO $U/oo2-sdk-$V-$P.tar.gz.sha256
   sha256sum -c oo2-sdk-$V-$P.tar.gz.sha256 && tar -xzf oo2-sdk-$V-$P.tar.gz
   export OO2SDK=~/oo2-sdk/oo2-sdk-$V-$P
   ```
-- The Makefile will take `OO2SDK` and call its tools by full path. Read oocs `docs/oo2-development.md` for the tools
+- The Makefile takes `OO2SDK` and calls its tools by full path. Read oocs `docs/oo2-development.md` for the tools
   themselves.
 - Moving to a newer SDK is its own unit, as DOOM's move to 0.3.0 was.
+- The spikes (`spikes/`) stay as they were merged: they were built and measured on SDK 0.3.0, and their numbers are
+  that SDK's.
+
+### OOGS comes with the SDK
+
+The port links OOGS, the OO-2's graphics, sound, input and timing library, as the pinned SDK carries it: from 0.4.0
+the SDK ships `include/gs.h` with `include/gs/*.h` and `lib/oogs.lib`, built from the oogs commit its `VERSION.txt`
+names (0.4.0: oogs `99c1a668`, G1 the core and G2 drawing). The port doesn't build oogs and pins no oogs commit of
+its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and names `oogs.lib` after its sources, as
+`os.lib` is named (oocs `docs/oo2-development.md`, "Building"). OOGS's calls are in oogs's `docs/reference.md` and
+`docs/drawing.md`.
+
+## The card
+
+`make card` builds `build/wolf.img` from the SDK's OODOS card:
+
+- **`build/WOLF.OOF`,** an 8 MB OOFS volume of the port's own (as spike S3 and DOOM's `GAMES.OOF`), put beside
+  `SYSTEM.OOF`. At boot the card's `Startup` mounts it read-only as `WOLF:` and makes it the current folder.
+- On it **`WOLF3D.APP`,** the bundle (spec.md, "What it is"; a folder flagged as one, as DOOM's `DOOM.APP`): the
+  program as `COMMAND.816`, and the eight data files. Typing `WOLF3D` runs it: the shell finds `WOLF3D.APP` in the
+  current folder, and the program finds its bundle the same way.
+- **id's settings,** `CONFIG.WL6`, in `SYSTEM:/Data/WOLF3D/`, outside the bundle (spec.md, "Saves and settings").
+
+The data is checked against `tools/data.md5` before the volume is made: a missing or wrong file stops the build. The
+card carries the game data, so it is for the owner's own testing, never published.
+
+## The test
+
+`test/wolf.test` boots the card, waits for the screen's `WOLF:/>` prompt, types `WOLF3D`, and waits for the
+program's `wolf: ready` line. The program (`src/wolf3d.c`) starts OOGS (`gs_init`) and prints what it read of the
+caps, then opens each data file where the card puts it and checks its size against `tools/data.md5`'s. A file
+missing or of the wrong size, or OOGS not starting, prints a `wolf: FAIL` line, which fails the test; so does a ready
+line that never comes.
 
 ## The game data
 
 The port needs Wolfenstein 3D's data files, from the owner's copy of the registered game (`.WL6`). The set is `VSWAP` (walls, sprites and digitised sounds),
 `GAMEMAPS` and `MAPHEAD` (the levels), `VGAGRAPH`, `VGAHEAD` and `VGADICT` (pictures and fonts), and `AUDIOT` and
-`AUDIOHED` (the AdLib and PC speaker sounds and the music), each with the set's extension.
+`AUDIOHED` (the AdLib and PC speaker sounds and the music), each with the set's extension, and id's settings file
+`CONFIG.WL6`, whose view size and sound mode the goldens (spike S4) depend on. `WOLF3D.EXE` is not part of the
+port's data.
 
-It is never in git. Put your own copy in `private/`, or let `make data` (W0) fetch it from where a private settings
-file says, and check each file's size and MD5 against a list in `tools/` (W0 records them):
+It is never in git. Put your own copy in `private/`, or let `make data` fetch it from where a private settings file
+says. Either way each file's size and MD5 are checked against [../tools/data.md5](../tools/data.md5):
 
 ```
 set -a; . <your private settings file>; set +a      # WOLF_DATA_URI=s3://.../WOLF3D/, never committed
-make data                                           # fetches each .WL6 into private/, then checks each file
+make data                                           # fetches each file not in private/ or not matching, then checks
 ```
 
-`make data` refuses a file that doesn't match. The OOCS team keeps the data in its private assets bucket, beside an
-`index.md` that lists each file's size, MD5 and SHA-256 and who uses it; the bucket's name is in the team's private settings, not here.
+- `WOLF_DATA_URI` is a folder: `s3://...` (fetched with the `aws` command, as DOOM's `make wad` does) or a local
+  folder. It is never printed.
+- A file already in `private/` at its size and MD5 is not fetched again; with all nine in place `make data` fetches
+  nothing and needs no `WOLF_DATA_URI`.
+- Each file is fetched to `NAME.part`, checked, and only then put in place: **a file that doesn't match is refused**
+  and deleted, and `make data` fails.
 
-`private/` and the data files' extensions are gitignored. A card image made with the data on it is for the owner's
-own testing, and is never published.
+`tools/wl6data.py check private` checks the data without fetching (`make card` runs it). The OOCS team keeps the
+data in its private assets bucket, beside an `index.md` that lists each file's size, MD5 and SHA-256 and who uses
+it; the bucket's name is in the team's private settings, not here.
+
+`private/` and the data files' extensions are gitignored. In a worktree, `private` is one symlink to the main
+checkout's. A card image made with the data on it is for the owner's own testing, and is never published.
 
 **Tests and the data:** a test that needs the data and doesn't find it **fails** with a message saying so. It never
 skips (CLAUDE.md).
