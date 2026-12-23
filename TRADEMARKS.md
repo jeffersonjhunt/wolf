@@ -7,6 +7,6 @@ modified version may not use these names or logos.
 
 Wolfenstein 3D, Wolfenstein and id Software are trademarks of their owners (ZeniMax Media / id Software). They are
 not One Off Endeavors' names, and this port is not affiliated with or endorsed by them. The name refers accurately
-to the game whose released source this is a port of; the port's own name is the owner's to choose. Apart from id's
+to the game whose released source this is a port of; the port's own name is One Off Wolfenstein. Apart from id's
 GPL source, the repository carries none of id Software's game data (art, music, sound, levels or text): those come
 only from the player's own copy.

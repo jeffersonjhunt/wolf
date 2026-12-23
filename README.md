@@ -1,15 +1,16 @@
-# Wolfenstein 3D for the OO-2
+# One Off Wolfenstein
 
 A port of id Software's Wolfenstein 3D to the OO-2, built from id's source release (GPL-2.0), under OODOS 2.x. The
 OO-2 is a W65C816S at 10.23 MHz with 16 MB of RAM. The port is written in C, with 65816 assembly for the hot loops,
-and built with the OO-2 SDK. Its name is the owner's to choose (the DOOM port's is One Off Doom).
+and built with the OO-2 SDK.
 
 **Status:** planning. No code has been ported yet, and id's source is not imported yet.
 
-It is also a **real-world test of the OO-2**, as the DOOM port is. It runs in software first, on what the machine
-has today. As the video card, the OO-AP and OODOS gain new features, it moves onto each one and measures what it
-gained. Wolfenstein 3D is the first game in the OO-AP's plan (ooap `docs/design.md`, "Game workloads"): the OO-AP
-casts the rays, the video card draws the scaled columns, and the 65816 keeps the game.
+It is **OOGS's test bed**: it draws, plays sound, reads input and paces its frames through OOGS (repo `oogs`), and
+the two progress in tandem. It is also a **real-world test of the OO-2**, as the DOOM port is. It runs in software
+first, on what the machine has today. As the video card, the OO-AP and OODOS gain new features, it moves onto each
+one and measures what it gained. Wolfenstein 3D is the first game in the OO-AP's plan (ooap `docs/design.md`, "Game
+workloads"): the OO-AP casts the rays, the video card draws the scaled columns, and the 65816 keeps the game.
 
 | Where | What |
 | --- | --- |
@@ -25,8 +26,7 @@ Builds with the **OO-2 SDK 0.3.0** (OODOS 2.13's card, oocc 1.10).
 
 ## The game data
 
-The port needs Wolfenstein 3D's data files: the `.WL6` set from the registered game, or the `.WL1` set from the
-shareware episode (which one the port targets is an open question for the owner, PLAN.md). They are a commercial
+The port plays the `.WL6` data files of the registered game, all six episodes. They are a commercial
 game's data, under its own licence. **They are never committed, never put on a card image that is shared, and never
 uploaded anywhere public.** Bring your own copy ([docs/BUILD.md](docs/BUILD.md#the-game-data)).
 

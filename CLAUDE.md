@@ -1,8 +1,8 @@
-# Wolfenstein 3D for the OO-2: working here
+# One Off Wolfenstein: working here
 
-This is a port of id Software's Wolfenstein 3D source release to the OO-2 under OODOS 2.x, in C and 65816 assembly,
-built with the OO-2 SDK. Like the DOOM port, it is also one of the OO-2's **requirements engines**: the port runs in
-software first, then moves onto each new capability of the machine as it lands
+This is One Off Wolfenstein, a port of id Software's Wolfenstein 3D source release to the OO-2 under OODOS 2.x, in C
+and 65816 assembly, built with the OO-2 SDK. Like the DOOM port, it is also one of the OO-2's **requirements
+engines**: the port runs in software first, then moves onto each new capability of the machine as it lands
 ([docs/requirements.md](docs/requirements.md)).
 
 The spec is [spec.md](spec.md), and the units are in [PLAN.md](PLAN.md). Start with the spec, then oocs's

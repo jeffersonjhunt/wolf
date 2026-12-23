@@ -6,6 +6,9 @@ private
 *.WL6
 *.wl1
 *.wl6
+# The DOS program that comes with the data: never committed either.
+*.EXE
+*.exe
 *.img
 *.OOF
 .DS_Store

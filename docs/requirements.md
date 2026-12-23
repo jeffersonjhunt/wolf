@@ -63,5 +63,6 @@ The OO-AP must be fitted and reachable on the OO-2 for either (oo-2 issue 1, OOD
 
 The port is one of OOGS's first clients (oogs's design: games first, Wolfenstein 3D then DOOM). OOGS's G1 (core,
 display, surfaces, input and timing) and G2 (drawing) are what W5 needs, and G5 (Wolfenstein 3D rendering: scaled
-columns in software, OO-AP ray casting when present) is the library's side of W6, X3 and X4. Whether the port
-starts on OOGS or on direct `VID_` calls is open for the owner (PLAN, "The shape of it").
+columns in software, OO-AP ray casting when present) is the library's side of W6, X3 and X4. The port is
+OOGS's test bed and starts on it (the owner, 2026-12-23): a need the port finds in OOGS goes on this repo's issue for
+it, and the port waits for OOGS rather than writing its own copy.
