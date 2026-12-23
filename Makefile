@@ -13,6 +13,9 @@
 #   make goldens    the golden reference (reference/README.md): id's code as imported, built for DOS in a container,
 #                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
 #                   against reference/goldens.sha256. GATE as for make test
+#   make timing     the reference again, built with its timing log (reference/oo2ref_timing.c), into build/timing/:
+#                   its checksums must be the goldens', and tools/ref/timing.py says whether the chaingun's sound
+#                   ends where a model in game tics puts it (docs/w1-host-plan.md, section 3). GATE as for make test
 #   make clean
 #
 # The card carries the game data: it is for testing only, never published or released (CLAUDE.md).
@@ -107,10 +110,20 @@ goldens: $(GOLDENS)/GOLDEN.TXT
 $(GOLDENS)/GOLDEN.TXT: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh $(APPDATA) $(CONFIG) | $(B)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDENS)
 
+# The timing log: the same reference with -DOO2REF_TIMING, in a run of its own so the goldens stay as they are.
+TIMING := $(B)/timing
+
+timing: $(TIMING)/TIMING.BIN
+	cd $(TIMING) && sha256sum -c $(CURDIR)/reference/goldens.sha256
+	python3 -I tools/ref/timing.py $(TIMING)/TIMING.BIN
+
+$(TIMING)/TIMING.BIN: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh $(APPDATA) $(CONFIG) | $(B)
+	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(TIMING) -DOO2REF_TIMING
+
 $(B):
 	mkdir -p $(B)
 
 clean:
 	rm -rf $(B)
 
-.PHONY: all sdk data card run test goldens clean
+.PHONY: all sdk data card run test goldens timing clean

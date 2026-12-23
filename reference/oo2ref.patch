@@ -1337,7 +1337,7 @@ index 9c15460..ca69a98 100644
  		XMSProtectPage = -1;
  	}
 diff --git a/WOLFSRC/ID_SD.C b/WOLFSRC/ID_SD.C
-index 946b258..317f49b 100644
+index 946b258..d3da0a4 100644
 --- a/WOLFSRC/ID_SD.C
 +++ b/WOLFSRC/ID_SD.C
 @@ -58,6 +58,10 @@
@@ -2129,7 +2129,7 @@ index 946b258..317f49b 100644
  
  	SD_Started = false;
  }
-@@ -2137,7 +2449,11 @@ SD_PlaySound(soundnames sound)
+@@ -2137,9 +2449,17 @@ SD_PlaySound(soundnames sound)
  	if (sound == -1)
  		return(false);
  
@@ -2140,8 +2140,14 @@ index 946b258..317f49b 100644
 +#endif
  	if ((SoundMode != sdm_Off) && !s)
  		Quit("SD_PlaySound() - Uncached sound");
++#ifdef OO2REF_TIMING	/* OO-2 reference: the timing log (oo2ref_timing.c): each sound asked for, what is playing, and the priorities */
++	{ void oo2ref_timing_play (unsigned, unsigned, unsigned, unsigned, int);
++	  oo2ref_timing_play (sound, SD_SoundPlaying (), SoundPriority, s ? s->priority : 0, (DigiMode != sds_Off) && (DigiMap[sound] != -1)); }
++#endif
  
-@@ -2157,14 +2473,26 @@ SD_PlaySound(soundnames sound)
+ 	if ((DigiMode != sds_Off) && (DigiMap[sound] != -1))
+ 	{
+@@ -2157,14 +2477,26 @@ SD_PlaySound(soundnames sound)
  		}
  		else
  		{
@@ -2168,7 +2174,17 @@ index 946b258..317f49b 100644
  
  			if (s->priority < DigiPriority)
  				return(false);
-@@ -2309,8 +2637,12 @@ void
+@@ -2197,6 +2529,9 @@ SD_PlaySound(soundnames sound)
+ 
+ 	SoundNumber = sound;
+ 	SoundPriority = s->priority;
++#ifdef OO2REF_TIMING	/* OO-2 reference: the timing log (oo2ref_timing.c): the sound started, and its length in samples */
++	{ void oo2ref_timing_started (unsigned long); oo2ref_timing_started (SoundMode == sdm_AdLib ? alLengthLeft : 0); }
++#endif
+ 
+ 	return(false);
+ }
+@@ -2309,8 +2644,12 @@ void
  SD_StartMusic(MusicGroup far *music)
  {
  	SD_MusicOff();
@@ -2181,7 +2197,7 @@ index 946b258..317f49b 100644
  
  	if (MusicMode == smm_AdLib)
  	{
-@@ -2321,7 +2653,11 @@ asm	cli
+@@ -2321,7 +2660,11 @@ asm	cli
  		SD_MusicOn();
  	}
  
@@ -3188,6 +3204,20 @@ index 96fe848..37e0299 100644
  
  	SpawnNewObj (player->tilex,player->tiley+1,&s_bjrun1);
  	new->x = player->x;
+diff --git a/WOLFSRC/WL_AGENT.C b/WOLFSRC/WL_AGENT.C
+index e5d8777..867fe94 100644
+--- a/WOLFSRC/WL_AGENT.C
++++ b/WOLFSRC/WL_AGENT.C
+@@ -306,6 +306,9 @@ int	facecount;
+ 
+ void	UpdateFace (void)
+ {
++#ifdef OO2REF_TIMING	/* OO-2 reference: the timing log (oo2ref_timing.c): what UpdateFace finds playing */
++	{ void oo2ref_timing_face (unsigned); oo2ref_timing_face (SD_SoundPlaying ()); }
++#endif
+ 
+ 	if (SD_SoundPlaying() == GETGATLINGSND)
+ 	  return;
 diff --git a/WOLFSRC/WL_DEBUG.C b/WOLFSRC/WL_DEBUG.C
 index 4949081..3ee42b4 100644
 --- a/WOLFSRC/WL_DEBUG.C
@@ -4097,7 +4127,7 @@ index 4838ffe..6cfdd71 100644
  
  //
 diff --git a/WOLFSRC/WL_PLAY.C b/WOLFSRC/WL_PLAY.C
-index ff3a82c..7714608 100644
+index ff3a82c..f5ed2cf 100644
 --- a/WOLFSRC/WL_PLAY.C
 +++ b/WOLFSRC/WL_PLAY.C
 @@ -68,7 +68,12 @@ int			viewsize;
@@ -4127,7 +4157,17 @@ index ff3a82c..7714608 100644
  
  	controlx += mousexmove*10/(13-mouseadjustment);
  	controly += mouseymove*20/(13-mouseadjustment);
-@@ -1004,8 +1014,16 @@ void StopMusic(void)
+@@ -464,6 +474,9 @@ void PollControls (void)
+ 	{
+ 		while (TimeCount<lasttimecount+DEMOTICS)
+ 		;
++#ifdef OO2REF_TIMING	/* OO-2 reference: the timing log (oo2ref_timing.c): the step's start, and how late the wait found TimeCount */
++		{ void oo2ref_timing_step (long); oo2ref_timing_step ((long)(TimeCount - (lasttimecount+DEMOTICS))); }
++#endif
+ 		TimeCount = lasttimecount + DEMOTICS;
+ 		lasttimecount += DEMOTICS;
+ 		tics = DEMOTICS;
+@@ -1004,8 +1017,16 @@ void StopMusic(void)
  	for (i = 0;i < LASTMUSIC;i++)
  		if (audiosegs[STARTMUSIC + i])
  		{
@@ -4144,7 +4184,7 @@ index ff3a82c..7714608 100644
  		}
  }
  
-@@ -1037,7 +1055,11 @@ void StartMusic(void)
+@@ -1037,7 +1058,11 @@ void StartMusic(void)
  		mmerror = false;
  	else
  	{
@@ -4156,7 +4196,7 @@ index ff3a82c..7714608 100644
  		SD_StartMusic((MusicGroup far *)audiosegs[STARTMUSIC + chunk]);
  	}
  }
-@@ -1077,7 +1099,12 @@ extern 	byte	far	gamepal;
+@@ -1077,7 +1102,12 @@ extern 	byte	far	gamepal;
  
  void InitRedShifts (void)
  {
@@ -4169,7 +4209,7 @@ index ff3a82c..7714608 100644
  	int		i,j,delta;
  
  
-@@ -1427,6 +1454,10 @@ void PlayLoop (void)
+@@ -1427,6 +1457,10 @@ void PlayLoop (void)
  		#endif
  
  		gamestate.TimeCount+=tics;
