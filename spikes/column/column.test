@@ -1,0 +1,8 @@
+# S2: the scaled column's assembly against its C reference, timed (coltest.c), then the screen's pixels (mktest.py
+# appends them to build/column.test).
+fail : FAIL.
+wait SYSTEM:/>
+sleep 1000
+usb COLTEST\r
+wait column: PASS
+sleep 100
