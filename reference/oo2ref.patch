@@ -1,0 +1,4376 @@
+diff --git a/WOLFSRC/FOREIGN.H b/WOLFSRC/FOREIGN.H
+index c516543..f40a5b0 100644
+--- a/WOLFSRC/FOREIGN.H
++++ b/WOLFSRC/FOREIGN.H
+@@ -107,4 +107,3 @@
+ #define STR_SAVECHT4	"play anyway...."
+ 
+ #define	STR_SEEAGAIN	"Let's see that again!"
+-
+\ No newline at end of file
+diff --git a/WOLFSRC/ID_CA.C b/WOLFSRC/ID_CA.C
+index e1b2707..ffa2781 100644
+--- a/WOLFSRC/ID_CA.C
++++ b/WOLFSRC/ID_CA.C
+@@ -20,6 +20,9 @@ loaded into the data segment
+ #pragma warn -pro
+ #pragma warn -use
+ 
++#ifdef OO2REF	/* OO-2 reference: helpers in place of Borland inline assembly */
++#include "oo2ref_ca.h"
++#endif
+ #define THREEBYTEGRSTARTS
+ 
+ /*
+@@ -215,6 +218,23 @@ boolean CA_FarRead (int handle, byte far *dest, long length)
+ 	if (length>0xffffl)
+ 		Quit ("CA_FarRead doesn't support 64K reads yet!");
+ 
++#ifdef OO2REF	/* OO-2 reference: DOS read through int86x in place of Borland inline asm */
++	{
++		unsigned ax;
++
++		if (oo2ref_dosrw (0x3f,handle,dest,(unsigned)length,&ax))
++		{
++			errno = ax;
++			return	false;
++		}
++		if (ax != (unsigned)length)
++		{
++			errno = EINVFMT;			// user manager knows this is bad read
++			return	false;
++		}
++		return	true;
++	}
++#else
+ asm		push	ds
+ asm		mov	bx,[handle]
+ asm		mov	cx,[WORD PTR length]
+@@ -233,6 +253,7 @@ asm		je	done
+ 	return	false;
+ done:
+ 	return	true;
++#endif
+ }
+ 
+ 
+@@ -251,6 +272,23 @@ boolean CA_FarWrite (int handle, byte far *source, long length)
+ 	if (length>0xffffl)
+ 		Quit ("CA_FarWrite doesn't support 64K reads yet!");
+ 
++#ifdef OO2REF	/* OO-2 reference: DOS write through int86x in place of Borland inline asm */
++	{
++		unsigned ax;
++
++		if (oo2ref_dosrw (0x40,handle,source,(unsigned)length,&ax))
++		{
++			errno = ax;
++			return	false;
++		}
++		if (ax != (unsigned)length)
++		{
++			errno = ENOMEM;				// user manager knows this is bad write
++			return	false;
++		}
++		return	true;
++	}
++#else
+ asm		push	ds
+ asm		mov	bx,[handle]
+ asm		mov	cx,[WORD PTR length]
+@@ -270,6 +308,7 @@ asm		je	done
+ 
+ done:
+ 	return	true;
++#endif
+ }
+ 
+ 
+@@ -418,6 +457,149 @@ void CAL_OptimizeNodes (huffnode *table)
+ void CAL_HuffExpand (byte huge *source, byte huge *dest,
+   long length,huffnode *hufftable, boolean screenhack)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm decoder written out in C, step for step */
++  unsigned sourceseg,sourceoff,destseg,destoff,endoff;
++  huffnode *headptr,*node;
++  byte		mapmask;
++  unsigned	code;			// dx
++  byte		bits,bit;		// ch (al in the long path), cl
++  unsigned	si,di;
++
++  headptr = hufftable+254;	// head node is allways node 254
++
++  source = oo2ref_huge_add (source,0);	// normalize, as Borland's huge ++ and --
++  dest = oo2ref_huge_add (dest,0);
++
++  if (screenhack)
++  {
++	mapmask = 1;
++	outpw (SC_INDEX,SC_MAPMASK + 256);
++	length >>= 2;
++  }
++
++  sourceseg = FP_SEG(source);
++  sourceoff = FP_OFF(source);
++  destseg = FP_SEG(dest);
++  destoff = FP_OFF(dest);
++  endoff = destoff+length;
++
++	if (length <0xfff0)
++	{
++
++//--------------------------
++// expand less than 64k of data
++//--------------------------
++
++	node = headptr;
++	si = sourceoff;
++	di = destoff;
++
++	bits = *(byte far *)MK_FP(sourceseg,si);	// load first byte
++	si++;
++	bit = 1;
++
++	for (;;)
++	{
++		if (bits & bit)
++			code = node->bit1;		// take bit1 path
++		else
++			code = node->bit0;		// take bit0 path from node
++		if (bit & 0x80)				// shl cl,1 carries: load next byte
++		{
++			bits = *(byte far *)MK_FP(sourceseg,si);
++			si++;
++			bit = 1;				// back to first bit
++		}
++		else
++			bit <<= 1;				// advance to next bit position
++
++		if (code >> 8)				// if dx<256 its a byte, else move node
++		{
++			node = (huffnode *)code;	// next node = (huffnode *)code
++			continue;
++		}
++
++		*(byte far *)MK_FP(destseg,di) = (byte)code;
++		di++;						// write a decopmpressed byte out
++		node = headptr;				// back to the head node for next bit
++
++		if (di != endoff)			// done?
++			continue;
++
++		//
++		// perform screenhack if needed
++		//
++		if (!(screenhack & 1))
++			break;
++		mapmask <<= 1;
++		if (mapmask == 16)
++			break;					// all four planes done
++		outpw (SC_INDEX,SC_MAPMASK + ((unsigned)mapmask << 8));
++		di = destoff;
++	}
++
++	}
++	else
++	{
++
++//--------------------------
++// expand more than 64k of data
++//--------------------------
++
++  length--;
++
++	node = headptr;
++	bit = 1;
++
++	si = sourceoff;
++	di = destoff;
++
++	bits = *(byte far *)MK_FP(sourceseg,si);	// load first byte
++	si++;
++
++	for (;;)
++	{
++		if (bits & bit)
++			code = node->bit1;		// take bit1 path
++		else
++			code = node->bit0;		// take bit0 path from node
++
++		if (bit & 0x80)				// shl cl,1 carries
++		{
++			bits = *(byte far *)MK_FP(sourceseg,si);
++			si++;
++			if (si >= 0x10)			// normalize ds:si
++			{
++				sourceseg++;
++				si = 0;
++			}
++			bit = 1;				// back to first bit
++		}
++		else
++			bit <<= 1;				// advance to next bit position
++
++		if (code >> 8)				// if dx<256 its a byte, else move node
++		{
++			node = (huffnode *)code;	// next node = (huffnode *)code
++			continue;
++		}
++
++		*(byte far *)MK_FP(destseg,di) = (byte)code;
++		di++;						// write a decopmpressed byte out
++		node = headptr;				// back to the head node for next bit
++
++		if (di >= 0x10)				// normalize es:di
++		{
++			destseg++;
++			di = 0;
++		}
++
++		if (--length < 0)			// when length = ffff ffff, done
++			break;
++	}
++
++	}
++#else
+ //  unsigned bit,byte,node,code;
+   unsigned sourceseg,sourceoff,destseg,destoff,endoff;
+   huffnode *headptr;
+@@ -589,6 +771,7 @@ asm	jns	expand		// when length = ffff ffff, done
+ 
+ asm	mov	ax,ss
+ asm	mov	ds,ax
++#endif
+ 
+ }
+ 
+@@ -609,7 +792,13 @@ asm	mov	ds,ax
+ void CAL_CarmackExpand (unsigned far *source, unsigned far *dest, unsigned length)
+ {
+ 	unsigned	ch,chhigh,count,offset;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *copyptr;
++	unsigned	far *inptr;
++	unsigned	far *outptr;
++#else
+ 	unsigned	far *copyptr, far *inptr, far *outptr;
++#endif
+ 
+ 	length/=2;
+ 
+@@ -625,13 +814,21 @@ void CAL_CarmackExpand (unsigned far *source, unsigned far *dest, unsigned lengt
+ 			count = ch&0xff;
+ 			if (!count)
+ 			{				// have to insert a word containing the tag byte
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++				ch |= *(unsigned char far *)inptr; inptr = (unsigned far *)((unsigned char far *)inptr+1);
++#else
+ 				ch |= *((unsigned char far *)inptr)++;
++#endif
+ 				*outptr++ = ch;
+ 				length--;
+ 			}
+ 			else
+ 			{
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++				offset = *(unsigned char far *)inptr; inptr = (unsigned far *)((unsigned char far *)inptr+1);
++#else
+ 				offset = *((unsigned char far *)inptr)++;
++#endif
+ 				copyptr = outptr - offset;
+ 				length -= count;
+ 				while (count--)
+@@ -643,7 +840,11 @@ void CAL_CarmackExpand (unsigned far *source, unsigned far *dest, unsigned lengt
+ 			count = ch&0xff;
+ 			if (!count)
+ 			{				// have to insert a word containing the tag byte
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++				ch |= *(unsigned char far *)inptr; inptr = (unsigned far *)((unsigned char far *)inptr+1);
++#else
+ 				ch |= *((unsigned char far *)inptr)++;
++#endif
+ 				*outptr++ = ch;
+ 				length --;
+ 			}
+@@ -679,7 +880,12 @@ long CA_RLEWCompress (unsigned huge *source, long length, unsigned huge *dest,
+ {
+   long complength;
+   unsigned value,count,i;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++  unsigned huge *start;
++  unsigned huge *end;
++#else
+   unsigned huge *start,huge *end;
++#endif
+ 
+   start = dest;
+ 
+@@ -734,6 +940,53 @@ long CA_RLEWCompress (unsigned huge *source, long length, unsigned huge *dest,
+ void CA_RLEWexpand (unsigned huge *source, unsigned huge *dest,long length,
+   unsigned rlewtag)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm loop written out in C, step for step */
++  unsigned huge *end;
++  unsigned sourceseg,sourceoff,destseg,destoff,endseg,endoff;
++  unsigned value,count;
++
++  end = oo2ref_huge_add (dest,(unsigned long)((length)/2)*2);	// Borland's huge add, normalized
++  sourceseg = FP_SEG(source);
++  sourceoff = FP_OFF(source);
++  destseg = FP_SEG(dest);
++  destoff = FP_OFF(dest);
++  endseg = FP_SEG(end);
++  endoff = FP_OFF(end);
++
++  do
++  {
++	value = *(unsigned far *)MK_FP(sourceseg,sourceoff);		// lodsw
++	sourceoff += 2;
++	if (value != rlewtag)
++	{
++		*(unsigned far *)MK_FP(destseg,destoff) = value;		// stosw
++		destoff += 2;
++	}
++	else
++	{
++		count = *(unsigned far *)MK_FP(sourceseg,sourceoff);	// repeat count
++		sourceoff += 2;
++		value = *(unsigned far *)MK_FP(sourceseg,sourceoff);	// repeat value
++		sourceoff += 2;
++		while (count--)										// rep stosw
++		{
++			*(unsigned far *)MK_FP(destseg,destoff) = value;
++			destoff += 2;
++		}
++	}
++
++	if (sourceoff >= 0x10)		// normalize ds:si
++	{
++		sourceseg += sourceoff >> 4;
++		sourceoff &= 0xf;
++	}
++	if (destoff >= 0x10)		// normalize es:di
++	{
++		destseg += destoff >> 4;
++		destoff &= 0xf;
++	}
++  } while (destoff != endoff || destseg < endseg);
++#else
+ //  unsigned value,count,i;
+   unsigned huge *end;
+   unsigned sourceseg,sourceoff,destseg,destoff,endseg,endoff;
+@@ -836,6 +1089,7 @@ asm	jb	expand
+ 
+ asm	mov	ax,ss
+ asm	mov	ds,ax
++#endif
+ 
+ }
+ 
+@@ -890,7 +1144,11 @@ void CAL_SetupGrFile (void)
+ //
+ // load the data offsets from ???head.ext
+ //
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++	MM_GetPtr ((memptr *)&grstarts,(NUMCHUNKS+1)*FILEPOSSIZE);
++#else
+ 	MM_GetPtr (&(memptr)grstarts,(NUMCHUNKS+1)*FILEPOSSIZE);
++#endif
+ 
+ 	strcpy(fname,gheadname);
+ 	strcat(fname,extension);
+@@ -920,7 +1178,11 @@ void CAL_SetupGrFile (void)
+ //
+ // load the pic and sprite headers into the arrays in the data segment
+ //
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++	MM_GetPtr((memptr *)&pictable,NUMPICS*sizeof(pictabletype));
++#else
+ 	MM_GetPtr(&(memptr)pictable,NUMPICS*sizeof(pictabletype));
++#endif
+ 	CAL_GetGrChunkLength(STRUCTPIC);		// position file pointer
+ 	MM_GetPtr(&compseg,chunkcomplen);
+ 	CA_FarRead (grhandle,compseg,chunkcomplen);
+@@ -958,7 +1220,11 @@ void CAL_SetupMapFile (void)
+ 		CA_CannotOpen(fname);
+ 
+ 	length = filelength(handle);
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++	MM_GetPtr ((memptr *)&tinf,length);
++#else
+ 	MM_GetPtr (&(memptr)tinf,length);
++#endif
+ 	CA_FarRead(handle, tinf, length);
+ 	close(handle);
+ #else
+@@ -995,8 +1261,16 @@ void CAL_SetupMapFile (void)
+ 		if (pos<0)						// $FFFFFFFF start is a sparse map
+ 			continue;
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++		MM_GetPtr((memptr *)&mapheaderseg[i],sizeof(maptype));
++#else
+ 		MM_GetPtr(&(memptr)mapheaderseg[i],sizeof(maptype));
++#endif
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++		MM_SetLock((memptr *)&mapheaderseg[i],true);
++#else
+ 		MM_SetLock(&(memptr)mapheaderseg[i],true);
++#endif
+ 		lseek(maphandle,pos,SEEK_SET);
+ 		CA_FarRead (maphandle,(memptr)mapheaderseg[i],sizeof(maptype));
+ 	}
+@@ -1006,8 +1280,16 @@ void CAL_SetupMapFile (void)
+ //
+ 	for (i=0;i<MAPPLANES;i++)
+ 	{
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++		MM_GetPtr ((memptr *)&mapsegs[i],64*64*2);
++#else
+ 		MM_GetPtr (&(memptr)mapsegs[i],64*64*2);
++#endif
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++		MM_SetLock ((memptr *)&mapsegs[i],true);
++#else
+ 		MM_SetLock (&(memptr)mapsegs[i],true);
++#endif
+ 	}
+ }
+ 
+@@ -1041,7 +1323,11 @@ void CAL_SetupAudioFile (void)
+ 		CA_CannotOpen(fname);
+ 
+ 	length = filelength(handle);
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++	MM_GetPtr ((memptr *)&audiostarts,length);
++#else
+ 	MM_GetPtr (&(memptr)audiostarts,length);
++#endif
+ 	CA_FarRead(handle, (byte far *)audiostarts, length);
+ 	close(handle);
+ #else
+@@ -1142,7 +1428,11 @@ void CA_CacheAudioChunk (int chunk)
+ 
+ 	if (audiosegs[chunk])
+ 	{
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++		MM_SetPurge ((memptr *)&audiosegs[chunk],0);
++#else
+ 		MM_SetPurge (&(memptr)audiosegs[chunk],0);
++#endif
+ 		return;							// allready in memory
+ 	}
+ 
+@@ -1157,7 +1447,11 @@ void CA_CacheAudioChunk (int chunk)
+ 
+ #ifndef AUDIOHEADERLINKED
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++	MM_GetPtr ((memptr *)&audiosegs[chunk],compressed);
++#else
+ 	MM_GetPtr (&(memptr)audiosegs[chunk],compressed);
++#endif
+ 	if (mmerror)
+ 		return;
+ 
+@@ -1182,7 +1476,11 @@ void CA_CacheAudioChunk (int chunk)
+ 
+ 	expanded = *(long far *)source;
+ 	source += 4;			// skip over length
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++	MM_GetPtr ((memptr *)&audiosegs[chunk],expanded);
++#else
+ 	MM_GetPtr (&(memptr)audiosegs[chunk],expanded);
++#endif
+ 	if (mmerror)
+ 		goto done;
+ 	CAL_HuffExpand (source,audiosegs[chunk],expanded,audiohuffman,false);
+@@ -1223,7 +1521,11 @@ void CA_LoadAllSounds (void)
+ 
+ 	for (i=0;i<NUMSOUNDS;i++,start++)
+ 		if (audiosegs[start])
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++			MM_SetPurge ((memptr *)&audiosegs[start],3);		// make purgable
++#else
+ 			MM_SetPurge (&(memptr)audiosegs[start],3);		// make purgable
++#endif
+ 
+ cachein:
+ 
+@@ -1449,7 +1751,11 @@ void CA_CacheMap (int mapnum)
+ 		pos = mapheaderseg[mapnum]->planestart[plane];
+ 		compressed = mapheaderseg[mapnum]->planelength[plane];
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++		dest = (memptr *)&mapsegs[plane];
++#else
+ 		dest = &(memptr)mapsegs[plane];
++#endif
+ 
+ 		lseek(maphandle,pos,SEEK_SET);
+ 		if (compressed<=BUFFERSIZE)
+@@ -1512,7 +1818,11 @@ void CA_UpLevel (void)
+ 
+ 	for (i=0;i<NUMCHUNKS;i++)
+ 		if (grsegs[i])
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++			MM_SetPurge ((memptr *)&grsegs[i],3);
++#else
+ 			MM_SetPurge (&(memptr)grsegs[i],3);
++#endif
+ 	ca_levelbit<<=1;
+ 	ca_levelnum++;
+ }
+@@ -1603,7 +1913,11 @@ void CA_SetGrPurge (void)
+ 
+ 	for (i=0;i<NUMCHUNKS;i++)
+ 		if (grsegs[i])
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++			MM_SetPurge ((memptr *)&grsegs[i],3);
++#else
+ 			MM_SetPurge (&(memptr)grsegs[i],3);
++#endif
+ }
+ 
+ 
+@@ -1628,7 +1942,11 @@ void CA_SetAllPurge (void)
+ //
+ 	for (i=0;i<NUMSNDCHUNKS;i++)
+ 		if (audiosegs[i])
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++			MM_SetPurge ((memptr *)&audiosegs[i],3);
++#else
+ 			MM_SetPurge (&(memptr)audiosegs[i],3);
++#endif
+ 
+ //
+ // free graphics
+diff --git a/WOLFSRC/ID_IN.C b/WOLFSRC/ID_IN.C
+index 3195afd..6c3f94d 100644
+--- a/WOLFSRC/ID_IN.C
++++ b/WOLFSRC/ID_IN.C
+@@ -30,7 +30,11 @@
+ #define	MDelta		11
+ 
+ #define	MouseInt	0x33
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through oo2ref_mouse, its answer in oo2ref_mouseregs, in place of Borland pseudo-registers */
++#define	Mouse(x)	oo2ref_mouse(x)
++#else
+ #define	Mouse(x)	_AX = x,geninterrupt(MouseInt)
++#endif
+ 
+ //
+ // joystick constants
+@@ -56,10 +60,17 @@ boolean			JoyPadPresent;
+ 
+ 
+ // 	Global variables
++#ifdef OO2REF	/* OO-2 reference: written by an interrupt handler and waited on in loops: volatile, or gcc keeps it in a register (Borland reread it) */
++		volatile boolean	Keyboard[NumCodes];
++		volatile boolean	Paused;
++		volatile char		LastASCII;
++		volatile ScanCode	LastScan;
++#else
+ 		boolean		Keyboard[NumCodes];
+ 		boolean		Paused;
+ 		char		LastASCII;
+ 		ScanCode	LastScan;
++#endif
+ 
+ 		KeyboardDef	KbdDefs = {0x1d,0x38,0x47,0x48,0x49,0x4b,0x4d,0x4f,0x50,0x51};
+ 		JoystickDef	JoyDefs[MaxJoys];
+@@ -89,8 +100,13 @@ static	byte        far ASCIINames[] =		// Unshifted ASCII for scan codes
+ 	'2','3','0',127,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,	// 5
+ 	0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,	// 6
+ 	0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0		// 7
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++					};
++static	byte		far ShiftNames[] =		// Shifted ASCII for scan codes
++#else
+ 					},
+ 					far ShiftNames[] =		// Shifted ASCII for scan codes
++#endif
+ 					{
+ //	 0   1   2   3   4   5   6   7   8   9   A   B   C   D   E   F
+ 	0  ,27 ,'!','@','#','$','%','^','&','*','(',')','_','+',8  ,9  ,	// 0
+@@ -101,8 +117,13 @@ static	byte        far ASCIINames[] =		// Unshifted ASCII for scan codes
+ 	'2','3','0',127,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,	// 5
+ 	0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,	// 6
+ 	0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0   	// 7
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++					};
++static	byte		far SpecialNames[] =	// ASCII for 0xe0 prefixed codes
++#else
+ 					},
+ 					far SpecialNames[] =	// ASCII for 0xe0 prefixed codes
++#endif
+ 					{
+ //	 0   1   2   3   4   5   6   7   8   9   A   B   C   D   E   F
+ 	0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,0  ,	// 0
+@@ -218,8 +239,13 @@ static void
+ INL_GetMouseDelta(int *x,int *y)
+ {
+ 	Mouse(MDelta);
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through oo2ref_mouse, its answer in oo2ref_mouseregs, in place of Borland pseudo-registers */
++	*x = oo2ref_mouseregs.x.cx;
++	*y = oo2ref_mouseregs.x.dx;
++#else
+ 	*x = _CX;
+ 	*y = _DX;
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -234,7 +260,11 @@ INL_GetMouseButtons(void)
+ 	word	buttons;
+ 
+ 	Mouse(MButtons);
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through oo2ref_mouse, its answer in oo2ref_mouseregs, in place of Borland pseudo-registers */
++	buttons = oo2ref_mouseregs.x.bx;
++#else
+ 	buttons = _BX;
++#endif
+ 	return(buttons);
+ }
+ 
+@@ -257,6 +287,43 @@ IN_GetJoyAbs(word joy,word *xp,word *yp)
+ 	yb = 1 << ys;
+ 
+ // Read the absolute joystick values
++#ifdef OO2REF	/* OO-2 reference: C in place of Borland inline asm (port reads by inportb, interrupts off as id does) */
++	{
++	unsigned	flags,si,di,bp;
++	byte		al,bl,cl;
++
++	flags = oo2ref_pushf_cli ();	// Make sure an interrupt doesn't screw the timings
++
++	outportb (0x201,inportb (0x201));	// Clear the resistors
++
++	si = di = 0;					// Clear count registers
++	bp = MaxJoyValue;
++
++	for (;;)
++	{
++		al = inportb (0x201);		// Get bits indicating whether all are finished
++
++		if (!--bp)					// Check bounding register
++			break;					// We have a silly value - abort
++
++		bl = al & xb;				// Mask off useless bits
++		si += bl;					// Possibly increment count register
++		cl = bl;					// Save for testing later
++
++		bl = al & yb;
++		di += bl;
++
++		cl += bl;
++		if (!cl)					// If both bits were 0, drop out
++			break;
++	}
++
++	x = si >> xs;					// shift the counts
++	y = di >> ys;
++
++	oo2ref_popf (flags);			// Restore the registers
++	}
++#else
+ asm		pushf				// Save some registers
+ asm		push	si
+ asm		push	di
+@@ -310,6 +377,7 @@ asm		mov		[y],di
+ asm		pop		di
+ asm		pop		si
+ asm		popf				// Restore the registers
++#endif
+ 
+ 	*xp = x;
+ 	*yp = y;
+@@ -961,7 +1029,11 @@ byte	IN_MouseButtons (void)
+ 	if (MousePresent)
+ 	{
+ 		Mouse(MButtons);
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through oo2ref_mouse, its answer in oo2ref_mouseregs, in place of Borland pseudo-registers */
++		return oo2ref_mouseregs.x.bx;
++#else
+ 		return _BX;
++#endif
+ 	}
+ 	else
+ 		return 0;
+diff --git a/WOLFSRC/ID_IN.H b/WOLFSRC/ID_IN.H
+index 19f1ed6..ebe4180 100644
+--- a/WOLFSRC/ID_IN.H
++++ b/WOLFSRC/ID_IN.H
+@@ -107,7 +107,13 @@ typedef	byte		ScanCode;
+ #define	MDelta		11
+ 
+ #define	MouseInt	0x33
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through oo2ref_mouse, its answer in oo2ref_mouseregs, in place of Borland pseudo-registers */
++#define	Mouse(x)	oo2ref_mouse(x)
++extern	union REGS	oo2ref_mouseregs;	// the mouse driver's answer (oo2ref_lib.c)
++void	oo2ref_mouse (unsigned ax);
++#else
+ #define	Mouse(x)	_AX = x,geninterrupt(MouseInt)
++#endif
+ 
+ typedef	enum		{
+ 						demo_Off,demo_Record,demo_Playback,demo_PlayDone
+@@ -153,12 +159,21 @@ typedef	struct		{
+ 									joyMultXH,joyMultYH;
+ 					} JoystickDef;
+ // Global variables
++#ifdef OO2REF	/* OO-2 reference: written by an interrupt handler and waited on in loops: volatile, or gcc keeps it in a register (Borland reread it) */
++extern	volatile boolean	Keyboard[];
++extern	boolean		MousePresent,
++					JoysPresent[];
++extern	volatile boolean	Paused;
++extern	volatile char		LastASCII;
++extern	volatile ScanCode	LastScan;
++#else
+ extern	boolean		Keyboard[],
+ 					MousePresent,
+ 					JoysPresent[];
+ extern	boolean		Paused;
+ extern	char		LastASCII;
+ extern	ScanCode	LastScan;
++#endif
+ extern	KeyboardDef	KbdDefs;
+ extern	JoystickDef	JoyDefs[];
+ extern	ControlType	Controls[MaxPlayers];
+diff --git a/WOLFSRC/ID_MM.C b/WOLFSRC/ID_MM.C
+index 38b4a39..c9eabb9 100644
+--- a/WOLFSRC/ID_MM.C
++++ b/WOLFSRC/ID_MM.C
+@@ -26,6 +26,9 @@ EMS / XMS unmanaged routines
+ 
+ #include "ID_HEADS.H"
+ #pragma hdrstop
++#ifdef OO2REF	/* OO-2 reference: helpers in place of Borland inline assembly */
++#include "oo2ref_ca.h"
++#endif
+ 
+ #pragma warn -pro
+ #pragma warn -use
+@@ -89,8 +92,16 @@ boolean		mmstarted;
+ void far	*farheap;
+ void		*nearheap;
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++mmblocktype	far mmblocks[MAXBLOCKS];
++mmblocktype	far *mmhead;
++mmblocktype	far *mmfree;
++mmblocktype	far *mmrover;
++mmblocktype	far *mmnew;
++#else
+ mmblocktype	far mmblocks[MAXBLOCKS]
+ 			,far *mmhead,far *mmfree,far *mmrover,far *mmnew;
++#endif
+ 
+ boolean		bombonerror;
+ 
+@@ -130,6 +141,17 @@ boolean MML_CheckForXMS (void)
+ {
+ 	numUMBs = 0;
+ 
++#ifdef OO2REF	/* OO-2 reference: int86 in place of Borland inline asm */
++	{
++		union REGS r;
++
++		r.x.ax = 0x4300;
++		int86 (0x2f,&r,&r);			// query status of installed diver
++		if (r.h.al == 0x80)
++			return true;
++	}
++	return false;
++#else
+ asm {
+ 	mov	ax,0x4300
+ 	int	0x2f				// query status of installed diver
+@@ -140,6 +162,7 @@ asm {
+ 	return false;
+ good:
+ 	return true;
++#endif
+ }
+ 
+ 
+@@ -157,6 +180,44 @@ void MML_SetupXMS (void)
+ {
+ 	unsigned	base,size;
+ 
++#ifdef OO2REF	/* OO-2 reference: the XMS driver called through oo2ref_xmscall in place of Borland inline asm */
++	{
++	union REGS r;
++	struct SREGS s;
++	struct oo2ref_xmsregs x;
++
++	segread (&s);
++	r.x.ax = 0x4310;
++	int86x (0x2f,&r,&r,&s);
++	*(void far **)&XMSaddr = MK_FP(s.es,r.x.bx);	// function pointer to XMS driver
++
++	for (;;)
++	{
++		x.ax = XMS_ALLOCUMB<<8;
++		x.bx = 0;
++		x.dx = 0xffff;					// try for largest block possible
++		x.si = 0;
++		oo2ref_xmscall (*(void far **)&XMSaddr,&x);
++		if (!x.ax)
++		{
++			if ((x.bx & 0xff) != 0xb0)	// error: smaller UMB is available
++				break;
++			x.ax = XMS_ALLOCUMB<<8;
++			oo2ref_xmscall (*(void far **)&XMSaddr,&x);	// DX holds largest available UMB
++			if (!x.ax)
++				break;					// another error...
++		}
++		base = x.bx;
++		size = x.dx;
++		MML_UseSpace (base,size);
++		mminfo.XMSmem += size*16;
++		UMBbase[numUMBs] = base;
++		numUMBs++;
++		if (numUMBs >= MAXUMBS)
++			break;
++	}
++	}
++#else
+ asm	{
+ 	mov	ax,0x4310
+ 	int	0x2f
+@@ -194,6 +255,7 @@ asm	{
+ 		goto getmemory;
+ 
+ done:;
++#endif
+ }
+ 
+ 
+@@ -214,9 +276,21 @@ void MML_ShutdownXMS (void)
+ 	{
+ 		base = UMBbase[i];
+ 
++#ifdef OO2REF	/* OO-2 reference: the XMS driver called through oo2ref_xmscall in place of Borland inline asm */
++	{
++		struct oo2ref_xmsregs x;
++
++		x.ax = XMS_FREEUMB<<8;
++		x.bx = 0;
++		x.dx = base;
++		x.si = 0;
++		oo2ref_xmscall (*(void far **)&XMSaddr,&x);
++	}
++#else
+ asm	mov	ah,XMS_FREEUMB
+ asm	mov	dx,[base]
+ asm	call	[DWORD PTR XMSaddr]
++#endif
+ 	}
+ }
+ 
+@@ -236,7 +310,12 @@ asm	call	[DWORD PTR XMSaddr]
+ 
+ void MML_UseSpace (unsigned segstart, unsigned seglength)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	mmblocktype far *scan;
++	mmblocktype far *last;
++#else
+ 	mmblocktype far *scan,far *last;
++#endif
+ 	unsigned	oldend;
+ 	long		extra;
+ 
+@@ -297,7 +376,12 @@ void MML_UseSpace (unsigned segstart, unsigned seglength)
+ 
+ void MML_ClearBlock (void)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	mmblocktype far *scan;
++	mmblocktype far *last;
++#else
+ 	mmblocktype far *scan,far *last;
++#endif
+ 
+ 	scan = mmhead->next;
+ 
+@@ -434,8 +518,16 @@ void MM_Shutdown (void)
+ 
+ void MM_GetPtr (memptr *baseptr,unsigned long size)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	mmblocktype far *scan;
++	mmblocktype far *lastscan;
++	mmblocktype far *endscan;
++	mmblocktype far *purge;
++	mmblocktype far *next;
++#else
+ 	mmblocktype far *scan,far *lastscan,far *endscan
+ 				,far *purge,far *next;
++#endif
+ 	int			search;
+ 	unsigned	needed,startseg;
+ 
+@@ -489,7 +581,12 @@ tryagain:
+ 			//
+ 				purge = lastscan->next;
+ 				lastscan->next = mmnew;
++#ifdef OO2REF	/* OO-2 reference: a memptr is a far pointer: store the segment as one */
++				*baseptr = OO2REF_SEGPTR(startseg);
++				mmnew->start = startseg;
++#else
+ 				mmnew->start = *(unsigned *)baseptr = startseg;
++#endif
+ 				mmnew->next = scan;
+ 				while ( purge != scan)
+ 				{	// free the purgable block
+@@ -558,7 +655,12 @@ mmblocktype	far *savedmmnew;
+ 
+ void MM_FreePtr (memptr *baseptr)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	mmblocktype far *scan;
++	mmblocktype far *last;
++#else
+ 	mmblocktype far *scan,far *last;
++#endif
+ 
+ 	last = mmhead;
+ 	scan = last->next;
+@@ -665,7 +767,13 @@ void MM_SetLock (memptr *baseptr, boolean locked)
+ 
+ void MM_SortMem (void)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	mmblocktype far *scan;
++	mmblocktype far *last;
++	mmblocktype far *next;
++#else
+ 	mmblocktype far *scan,far *last,far *next;
++#endif
+ 	unsigned	start,length,source,dest;
+ 	int			playing;
+ 
+@@ -684,7 +792,11 @@ void MM_SortMem (void)
+ 			playing += STARTADLIBSOUNDS;
+ 			break;
+ 		}
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++		MM_SetLock((memptr *)&audiosegs[playing],true);
++#else
+ 		MM_SetLock(&(memptr)audiosegs[playing],true);
++#endif
+ 	}
+ 
+ 
+@@ -739,7 +851,11 @@ void MM_SortMem (void)
+ 					movedata(source,0,dest,0,length*16);
+ 
+ 					scan->start = start;
++#ifdef OO2REF	/* OO-2 reference: a memptr is a far pointer: store the segment as one */
++					*scan->useptr = OO2REF_SEGPTR(start);
++#else
+ 					*(unsigned *)scan->useptr = start;
++#endif
+ 				}
+ 				start = scan->start + scan->length;
+ 			}
+@@ -755,7 +871,11 @@ void MM_SortMem (void)
+ 		aftersort();
+ 
+ 	if (playing)
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++		MM_SetLock((memptr *)&audiosegs[playing],false);
++#else
+ 		MM_SetLock(&(memptr)audiosegs[playing],false);
++#endif
+ }
+ 
+ 
+@@ -821,7 +941,12 @@ void MM_ShowMemory (void)
+ 
+ void MM_DumpData (void)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	mmblocktype far *scan;
++	mmblocktype far *best;
++#else
+ 	mmblocktype far *scan,far *best;
++#endif
+ 	long	lowest,oldlowest;
+ 	unsigned	owner;
+ 	char	lock,purge;
+diff --git a/WOLFSRC/ID_PM.C b/WOLFSRC/ID_PM.C
+index 9c15460..ca69a98 100644
+--- a/WOLFSRC/ID_PM.C
++++ b/WOLFSRC/ID_PM.C
+@@ -6,6 +6,9 @@
+ 
+ #include "ID_HEADS.H"
+ #pragma hdrstop
++#ifdef OO2REF	/* OO-2 reference: helpers in place of Borland inline assembly */
++#include "oo2ref_ca.h"
++#endif
+ 
+ //	Main Mem specific variables
+ 	boolean			MainPresent;
+@@ -40,8 +43,13 @@
+ 					MainPagesUsed,
+ 					PMNumBlocks;
+ 	long			PMFrameCount;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	PageListStruct	far *PMPages;
++	PageListStruct	_seg *PMSegPages;
++#else
+ 	PageListStruct	far *PMPages,
+ 					_seg *PMSegPages;
++#endif
+ 
+ static	char		*ParmStrings[] = {"nomain","noems","noxms",nil};
+ 
+@@ -57,6 +65,17 @@ static	char		*ParmStrings[] = {"nomain","noems","noxms",nil};
+ void
+ PML_MapEMS(word logical,word physical)
+ {
++#ifdef OO2REF	/* OO-2 reference: int86 in place of Borland pseudo-registers and inline asm */
++	union REGS r;
++
++	r.h.al = physical;
++	r.x.bx = logical;
++	r.x.dx = EMSHandle;
++	r.h.ah = EMS_MAPPAGE;
++	int86 (EMS_INT,&r,&r);
++
++	if (r.h.ah)
++#else
+ 	_AL = physical;
+ 	_BX = logical;
+ 	_DX = EMSHandle;
+@@ -64,6 +83,7 @@ PML_MapEMS(word logical,word physical)
+ asm	int	EMS_INT
+ 
+ 	if (_AH)
++#endif
+ 		Quit("PML_MapEMS: Page mapping failed");
+ }
+ 
+@@ -87,6 +107,78 @@ PML_StartupEMS(void)
+ 	EMSPresent = false;			// Assume that we'll fail
+ 	EMSAvail = 0;
+ 
++#ifdef OO2REF	/* OO-2 reference: int86 in place of Borland pseudo-registers and inline asm */
++	{
++	union REGS r;
++	struct SREGS s;
++
++	segread (&s);
++	r.x.dx = (word)EMMDriverName;
++	r.x.ax = 0x3d00;
++	int86x (0x21,&r,&r,&s);		// try to open EMMXXXX0 device
++	if (r.x.cflag)
++		goto error;
++
++	r.x.bx = r.x.ax;
++	r.x.ax = 0x4400;
++	int86 (0x21,&r,&r);			// get device info
++	if (r.x.cflag)
++		goto error;
++
++	r.x.dx &= 0x80;
++	if (!r.x.dx)
++		goto error;
++
++	r.x.ax = 0x4407;
++	int86 (0x21,&r,&r);			// get status
++	if (r.x.cflag)
++		goto error;
++	if (!r.h.al)
++		goto error;
++
++	r.h.ah = 0x3e;
++	int86 (0x21,&r,&r);			// close handle
++
++	r.h.ah = EMS_STATUS;
++	int86 (EMS_INT,&r,&r);
++	if (r.h.ah)
++		goto error;				// make sure EMS hardware is present
++
++	r.h.ah = EMS_VERSION;
++	int86 (EMS_INT,&r,&r);
++	if (r.h.ah || (r.h.al < 0x32))	// only work on EMS 3.2 or greater (silly, but...)
++		goto error;
++
++	r.h.ah = EMS_GETFRAME;
++	int86 (EMS_INT,&r,&r);
++	if (r.h.ah)
++		goto error;				// find the page frame address
++	EMSPageFrame = r.x.bx;
++
++	r.h.ah = EMS_GETPAGES;
++	int86 (EMS_INT,&r,&r);
++	if (r.h.ah)
++		goto error;
++	if (r.x.bx < 2)
++		goto error;         	// Require at least 2 pages (32k)
++	EMSAvail = r.x.bx;
++
++	// Don't hog all available EMS
++	size = EMSAvail * (long)EMSPageSize;
++	if (size - (EMSPageSize * 2) > (ChunksInFile * (long)PMPageSize))
++	{
++		size = (ChunksInFile * (long)PMPageSize) + EMSPageSize;
++		EMSAvail = size / EMSPageSize;
++	}
++
++	r.h.ah = EMS_ALLOCPAGES;
++	r.x.bx = EMSAvail;
++	int86 (EMS_INT,&r,&r);
++	if (r.h.ah)
++		goto error;
++	EMSHandle = r.x.dx;
++	}
++#else
+ 	_DX = (word)EMMDriverName;
+ 	_AX = 0x3d00;
+ 	geninterrupt(0x21);			// try to open EMMXXXX0 device
+@@ -152,6 +244,7 @@ asm	jc	error
+ 	if (_AH)
+ 		goto error;
+ 	EMSHandle = _DX;
++#endif
+ 
+ 	mminfo.EMSmem += EMSAvail * (long)EMSPageSize;
+ 
+@@ -173,10 +266,19 @@ PML_ShutdownEMS(void)
+ {
+ 	if (EMSPresent)
+ 	{
++#ifdef OO2REF	/* OO-2 reference: int86 in place of Borland pseudo-registers and inline asm */
++		union REGS r;
++
++		r.h.ah = EMS_FREEPAGES;
++		r.x.dx = EMSHandle;
++		int86 (EMS_INT,&r,&r);
++		if (r.h.ah)
++#else
+ 	asm	mov	ah,EMS_FREEPAGES
+ 	asm	mov	dx,[EMSHandle]
+ 	asm	int	EMS_INT
+ 		if (_AH)
++#endif
+ 			Quit ("PML_ShutdownEMS: Error freeing EMS");
+ 	}
+ }
+@@ -199,6 +301,40 @@ PML_StartupXMS(void)
+ 	XMSPresent = false;					// Assume failure
+ 	XMSAvail = 0;
+ 
++#ifdef OO2REF	/* OO-2 reference: the XMS driver called through oo2ref_xmscall in place of XMS_CALL */
++	union REGS r;
++	struct SREGS s;
++	struct oo2ref_xmsregs x;
++
++	r.x.ax = 0x4300;
++	int86 (XMS_INT,&r,&r);         				// Check for presence of XMS driver
++	if (r.h.al != 0x80)
++		goto error;
++
++
++	segread (&s);
++	r.x.ax = 0x4310;
++	int86x (XMS_INT,&r,&r,&s);					// Get address of XMS driver
++	XMSDriver = ((longword)s.es << 16) | r.x.bx;	// function pointer to XMS driver
++
++	x.ax = XMS_QUERYFREE<<8;
++	x.bx = x.dx = x.si = 0;
++	oo2ref_xmscall ((void far *)XMSDriver,&x);	// Find out how much XMS is available
++	XMSAvail = x.ax;
++	if (!x.ax)				// AJR: bugfix 10/8/92
++		goto error;
++
++	XMSAvail &= ~(PMPageSizeKB - 1);	// Round off to nearest page size
++	if (XMSAvail < (PMPageSizeKB * 2))	// Need at least 2 pages
++		goto error;
++
++	x.dx = XMSAvail;
++	x.ax = XMS_ALLOC<<8;
++	oo2ref_xmscall ((void far *)XMSDriver,&x);	// And do the allocation
++	XMSHandle = x.dx;
++
++	if (!x.ax)				// AJR: bugfix 10/8/92
++#else
+ asm	mov	ax,0x4300
+ asm	int	XMS_INT         				// Check for presence of XMS driver
+ 	if (_AL != 0x80)
+@@ -224,6 +360,7 @@ asm	mov	[WORD PTR XMSDriver+2],es		// function pointer to XMS driver
+ 	XMSHandle = _DX;
+ 
+ 	if (!_AX)				// AJR: bugfix 10/8/92
++#endif
+ 	{
+ 		XMSAvail = 0;
+ 		goto error;
+@@ -264,12 +401,25 @@ PML_XMSCopy(boolean toxms,byte far *addr,word xmspage,word length)
+ 	copy.target_handle = toxms? XMSHandle : 0;
+ 	copy.target_offset = toxms? xoffset : (long)addr;
+ 
++#ifdef OO2REF	/* OO-2 reference: the XMS driver called through oo2ref_xmscall in place of XMS_CALL */
++	{
++		struct oo2ref_xmsregs x;
++
++		x.ax = XMS_MOVE<<8;
++		x.bx = x.dx = 0;
++		x.si = (word)&copy;
++		oo2ref_xmscall ((void far *)XMSDriver,&x);
++		if (!x.ax)
++			Quit("PML_XMSCopy: Error on copy");
++	}
++#else
+ asm	push si
+ 	_SI = (word)&copy;
+ 	XMS_CALL(XMS_MOVE);
+ asm	pop	si
+ 	if (!_AX)
+ 		Quit("PML_XMSCopy: Error on copy");
++#endif
+ }
+ 
+ #if 1
+@@ -305,9 +455,19 @@ PML_ShutdownXMS(void)
+ {
+ 	if (XMSPresent)
+ 	{
++#ifdef OO2REF	/* OO-2 reference: the XMS driver called through oo2ref_xmscall in place of XMS_CALL */
++		struct oo2ref_xmsregs x;
++
++		x.ax = XMS_FREE<<8;
++		x.bx = x.si = 0;
++		x.dx = XMSHandle;
++		oo2ref_xmscall ((void far *)XMSDriver,&x);
++		if (x.bx & 0xff)
++#else
+ 		_DX = XMSHandle;
+ 		XMS_CALL(XMS_FREE);
+ 		if (_BL)
++#endif
+ 			Quit("PML_ShutdownXMS: Error freeing XMS");
+ 	}
+ }
+@@ -502,8 +662,13 @@ PML_OpenPageFile(void)
+ 
+ 	// Allocate and clear the page list
+ 	PMNumBlocks = ChunksInFile;
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++	MM_GetPtr((memptr *)&PMSegPages,sizeof(PageListStruct) * PMNumBlocks);
++	MM_SetLock((memptr *)&PMSegPages,true);
++#else
+ 	MM_GetPtr(&(memptr)PMSegPages,sizeof(PageListStruct) * PMNumBlocks);
+ 	MM_SetLock(&(memptr)PMSegPages,true);
++#endif
+ 	PMPages = (PageListStruct far *)PMSegPages;
+ 	_fmemset(PMPages,0,sizeof(PageListStruct) * PMNumBlocks);
+ 
+@@ -538,8 +703,13 @@ PML_ClosePageFile(void)
+ 		close(PageFile);
+ 	if (PMSegPages)
+ 	{
++#ifdef OO2REF	/* OO-2 reference: gcc has no cast as an lvalue */
++		MM_SetLock((memptr *)&PMSegPages,false);
++		MM_FreePtr((memptr *)&PMSegPages);
++#else
+ 		MM_SetLock(&(memptr)PMSegPages,false);
+ 		MM_FreePtr(&(void _seg *)PMSegPages);
++#endif
+ 	}
+ }
+ 
+@@ -601,7 +771,11 @@ PML_GetEMSAddress(int page,PMLockType lock)
+ 	EMSList[emspage].lastHit = PMFrameCount;
+ 	offset = emspage * EMSPageSizeSeg;
+ 	offset += emsoff * PMPageSizeSeg;
++#ifdef OO2REF	/* OO-2 reference: a memptr is a far pointer: make one from the segment */
++	return(OO2REF_SEGPTR(EMSPageFrame + offset));
++#else
+ 	return((memptr)(EMSPageFrame + offset));
++#endif
+ }
+ #else
+ memptr
+@@ -613,8 +787,13 @@ PML_GetEMSAddress(int page,PMLockType lock)
+ 
+ 	PML_MapEMS(page / PMEMSSubPage,emspage);
+ 
++#ifdef OO2REF	/* OO-2 reference: a memptr is a far pointer: make one from the segment */
++	return(OO2REF_SEGPTR(EMSPageFrame + (emspage * EMSPageSizeSeg)
++			+ ((page & (PMEMSSubPage - 1)) * PMPageSizeSeg)));
++#else
+ 	return((memptr)(EMSPageFrame + (emspage * EMSPageSizeSeg)
+ 			+ ((page & (PMEMSSubPage - 1)) * PMPageSizeSeg)));
++#endif
+ }
+ #endif
+ 
+@@ -735,7 +914,12 @@ memptr
+ PML_TransferPageSpace(int orig,int new)
+ {
+ 	memptr			addr;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	PageListStruct	far *origpage;
++	PageListStruct	far *newpage;
++#else
+ 	PageListStruct	far *origpage,far *newpage;
++#endif
+ 
+ 	if (orig == new)
+ 		Quit("PML_TransferPageSpace: Identity replacement");
+@@ -842,7 +1026,11 @@ PML_GetPageFromXMS(int pagenum,boolean mainonly)
+ 		checkaddr = PML_GetAPageBuffer(pagenum,mainonly);
+ 		if (FP_OFF(checkaddr))
+ 			Quit("PML_GetPageFromXMS: Non segment pointer");
++#ifdef OO2REF	/* OO-2 reference: a memptr is a far pointer: make one from the segment */
++		addr = OO2REF_SEGPTR(FP_SEG(checkaddr));
++#else
+ 		addr = (memptr)FP_SEG(checkaddr);
++#endif
+ 		PML_CopyFromXMS(addr,page->xmsPage,page->length);
+ 		XMSProtectPage = -1;
+ 	}
+diff --git a/WOLFSRC/ID_SD.C b/WOLFSRC/ID_SD.C
+index 946b258..317f49b 100644
+--- a/WOLFSRC/ID_SD.C
++++ b/WOLFSRC/ID_SD.C
+@@ -58,6 +58,10 @@
+ #define	writereg(n)	outportb(alFMData,n)
+ #define	readstat()	inportb(alFMStatus)
+ 
++#ifdef OO2REF	/* OO-2 reference: helpers for the Borland inline asm replaced below */
++#include "oo2ref_sd.h"
++#endif
++
+ //	Imports from ID_SD_A.ASM
+ extern	void			SDL_SetDS(void),
+ 						SDL_IndicatePC(boolean on);
+@@ -74,7 +78,11 @@ extern	void interrupt	SDL_t0ExtremeAsmService(void),
+ 	SDMode		SoundMode;
+ 	SMMode		MusicMode;
+ 	SDSMode		DigiMode;
++#ifdef OO2REF	/* OO-2 reference: written by an interrupt handler and waited on in loops: volatile, or gcc keeps it in a register (Borland reread it) */
++	volatile longword	TimeCount;
++#else
+ 	longword	TimeCount;
++#endif
+ 	word		HackCount;
+ 	word		*SoundTable;	// Really * _seg *SoundTable, but that don't work
+ 	boolean		ssIsTandy;
+@@ -98,8 +106,13 @@ static	char			*ParmStrings[] =
+ 							nil
+ 						};
+ static	void			(*SoundUserHook)(void);
++#ifdef OO2REF	/* OO-2 reference: written by an interrupt handler and waited on in loops: volatile, or gcc keeps it in a register (Borland reread it) */
++		volatile soundnames	SoundNumber,DigiNumber;
++		volatile word		SoundPriority,DigiPriority;
++#else
+ 		soundnames		SoundNumber,DigiNumber;
+ 		word			SoundPriority,DigiPriority;
++#endif
+ 		int				LeftPosition,RightPosition;
+ 		void interrupt	(*t0OldService)(void);
+ 		long			LocalTime;
+@@ -108,7 +121,11 @@ static	void			(*SoundUserHook)(void);
+ 		word			NumDigi,DigiLeft,DigiPage;
+ 		word			_seg *DigiList;
+ 		word			DigiLastStart,DigiLastEnd;
++#ifdef OO2REF	/* OO-2 reference: written by an interrupt handler and waited on in loops: volatile, or gcc keeps it in a register (Borland reread it) */
++		volatile boolean	DigiPlaying;
++#else
+ 		boolean			DigiPlaying;
++#endif
+ static	boolean			DigiMissed,DigiLastSegment;
+ static	memptr			DigiNextAddr;
+ static	word			DigiNextLen;
+@@ -139,16 +156,30 @@ static	byte					sbpOldFMMix,sbpOldVOCMix;
+ 		volatile longword	ssLengthLeft;
+ 
+ //	PC Sound variables
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each; and pcSound,
++				   cleared by the timer interrupt and waited on, is itself volatile, or gcc keeps it in a register */
++		volatile byte	pcLastSample;
++		volatile byte	far * volatile pcSound;
++#else
+ 		volatile byte	pcLastSample,far *pcSound;
++#endif
+ 		longword		pcLengthLeft;
+ 		word			pcSoundLookup[255];
+ 
+ //	AdLib variables
+ 		boolean			alNoCheck;
++#ifdef OO2REF	/* OO-2 reference: written by an interrupt handler and waited on in loops: volatile, or gcc keeps it in a register (Borland reread it) */
++		byte			far * volatile alSound;
++#else
+ 		byte			far *alSound;
++#endif
+ 		word			alBlock;
+ 		longword		alLengthLeft;
++#ifdef OO2REF	/* OO-2 reference: written by an interrupt handler and waited on in loops: volatile, or gcc keeps it in a register (Borland reread it) */
++		volatile longword	alTimeCount;
++#else
+ 		longword		alTimeCount;
++#endif
+ 		Instrument		alZeroInst;
+ 
+ // This table maps channel numbers to carrier and modulator op cells
+@@ -164,7 +195,13 @@ static	word			alFXReg;
+ static	ActiveTrack		*tracks[sqMaxTracks],
+ 						mytracks[sqMaxTracks];
+ static	word			sqMode,sqFadeStep;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++		word			far *sqHack;
++		word			far *sqHackPtr;
++		word			sqHackLen,sqHackSeqLen;
++#else
+ 		word			far *sqHack,far *sqHackPtr,sqHackLen,sqHackSeqLen;
++#endif
+ 		long			sqHackTime;
+ 
+ //	Internal routines
+@@ -180,8 +217,12 @@ static void
+ SDL_SetTimer0(word speed)
+ {
+ #ifndef TPROF	// If using Borland's profiling, don't screw with the timer
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	outportb(0x43,0x36);				// Change timer 0
+ 	outportb(0x40,speed);
+@@ -192,7 +233,11 @@ asm	cli
+ 	else
+ 		TimerDivisor = speed;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ #else
+ 	TimerDivisor = 0x10000;
+ #endif
+@@ -264,8 +309,12 @@ SDL_SBStopSample(void)
+ {
+ 	byte	is;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	if (sbSamplePlaying)
+ 	{
+@@ -282,7 +331,11 @@ asm	cli
+ 		outportb(0x21,is);
+ 	}
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -313,8 +366,12 @@ SDL_SBPlaySeg(volatile byte huge *data,longword length)
+ 	uselen--;
+ 
+ 	// Program the DMA controller
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 	outportb(0x0a,sbDMA | 4);					// Mask off DMA on channel sbDMA
+ 	outportb(0x0c,0);							// Clear byte ptr flip-flop to lower byte
+ 	outportb(0x0b,0x49);						// Set transfer mode for D/A conv
+@@ -332,7 +389,11 @@ asm	cli
+ 	sbOut(sbWriteData,(byte)uselen);
+ 	sbWriteDelay();
+ 	sbOut(sbWriteData,(byte)(uselen >> 8));
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ 
+ 	return(uselen + 1);
+ }
+@@ -342,8 +403,15 @@ asm	popf
+ //	SDL_SBService() - Services the SoundBlaster DMA interrupt
+ //
+ ///////////////////////////////////////////////////////////////////////////
++#ifdef OO2REF	/* OO-2 reference: gcc-ia16's interrupt functions spill through DS before they load it, which breaks when
++				   the IRQ lands in code that has moved DS (ScaleLine's shape segment). Borland's loaded DS first: an
++				   assembly entry (SDL_SBServiceEntry, id_sd_a.S) does that and calls this as an ordinary function */
++void
++SDL_SBService(void)
++#else
+ static void interrupt
+ SDL_SBService(void)
++#endif
+ {
+ 	longword	used;
+ 
+@@ -356,7 +424,11 @@ SDL_SBService(void)
+ 			sbNextSegPtr = nil;
+ 		else
+ 		{
++#ifdef OO2REF	/* OO-2 reference: a huge pointer's step, normalised as Borland's */
++			sbNextSegPtr = oo2ref_huge_add((const void far *)sbNextSegPtr,used);
++#else
+ 			sbNextSegPtr += used;
++#endif
+ 			sbNextSegLen -= used;
+ 		}
+ 	}
+@@ -386,15 +458,23 @@ SDL_SBPlaySample(byte huge *data,longword len)
+ 
+ 	SDL_SBStopSample();
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	used = SDL_SBPlaySeg(data,len);
+ 	if (len <= used)
+ 		sbNextSegPtr = nil;
+ 	else
+ 	{
++#ifdef OO2REF	/* OO-2 reference: a huge pointer's step, normalised as Borland's */
++		sbNextSegPtr = oo2ref_huge_add(data,used);
++#else
+ 		sbNextSegPtr = data + used;
++#endif
+ 		sbNextSegLen = len - used;
+ 	}
+ 
+@@ -407,7 +487,11 @@ asm	cli
+ 
+ 	sbSamplePlaying = true;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -429,13 +513,21 @@ SDL_PositionSBP(int leftpos,int rightpos)
+ 	rightpos = 15 - rightpos;
+ 	v = ((leftpos & 0x0f) << 4) | (rightpos & 0x0f);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	sbOut(sbpMixerAddr,sbpmVoiceVol);
+ 	sbOut(sbpMixerData,v);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -452,6 +544,9 @@ SDL_CheckSB(int port)
+ 	sbLocation = port << 4;		// Initialize stuff for later use
+ 
+ 	sbOut(sbReset,true);		// Reset the SoundBlaster DSP
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm: the same 9 reads of port 0x388 */
++	oo2ref_inloop(0x388,9);
++#else
+ asm	mov	dx,0x388				// Wait >4usec
+ asm	in	al, dx
+ asm	in	al, dx
+@@ -462,13 +557,18 @@ asm	in	al, dx
+ asm	in	al, dx
+ asm	in	al, dx
+ asm	in	al, dx
++#endif
+ 
+ 	sbOut(sbReset,false);		// Turn off sb DSP reset
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm: the same 100 reads of port 0x388 */
++	oo2ref_inloop(0x388,100);
++#else
+ asm	mov	dx,0x388				// Wait >100usec
+ asm	mov	cx,100
+ usecloop:
+ asm	in	al,dx
+ asm	loop usecloop
++#endif
+ 
+ 	for (i = 0;i < 100;i++)
+ 	{
+@@ -557,7 +657,11 @@ SDL_StartSB(void)
+ 		Quit("SDL_StartSB: Illegal or unsupported interrupt number for SoundBlaster");
+ 
+ 	sbOldIntHand = getvect(sbIntVec);	// Get old interrupt handler
++#ifdef OO2REF	/* OO-2 reference: the assembly entry that loads DS, then calls SDL_SBService */
++	{ extern void interrupt SDL_SBServiceEntry(void); setvect(sbIntVec,SDL_SBServiceEntry); }
++#else
+ 	setvect(sbIntVec,SDL_SBService);	// Set mine
++#endif
+ 
+ 	sbWriteDelay();
+ 	sbOut(sbWriteCmd,0xd1);				// Turn on DSP speaker
+@@ -636,12 +740,24 @@ static void
+ #endif
+ SDL_SSStopSample(void)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
++#ifdef OO2REF	/* OO-2 reference: a cast as an lvalue is Borland's */
++	ssSample = 0;
++#else
+ 	(long)ssSample = 0;
++#endif
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -657,6 +773,25 @@ SDL_SSService(void)
+ 
+ 	while (ssSample)
+ 	{
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm and a cast as an lvalue, as C */
++		if (inportb(ssStatus) & 0x40)	// Check to see if FIFO is currently empty
++			goto done;					// Nope - don't push any more data out
++
++		v = *ssSample++;
++		if (!(--ssLengthLeft))
++		{
++			ssSample = 0;
++			SDL_DigitizedDone();
++		}
++
++		outportb(ssData,v);				// Pump the value out
++
++		outportb(ssControl,ssOff);		// Pulse printer select
++		oo2ref_pushpop(1);
++		outportb(ssControl,ssOn);
++
++		oo2ref_pushpop(2);				// Delay a short while
++#else
+ 	asm	mov		dx,[ssStatus]	// Check to see if FIFO is currently empty
+ 	asm	in		al,dx
+ 	asm	test	al,0x40
+@@ -685,6 +820,7 @@ SDL_SSService(void)
+ 	asm	pop		ax
+ 	asm	push	ax
+ 	asm	pop		ax
++#endif
+ 	}
+ done:;
+ }
+@@ -701,13 +837,21 @@ static void
+ #endif
+ SDL_SSPlaySample(byte huge *data,longword len)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	ssLengthLeft = len;
+ 	ssSample = (volatile byte far *)data;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -766,6 +910,28 @@ SDL_CheckSS(void)
+ 	while (TimeCount < lasttime + 4)
+ 		;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm, as C */
++	{
++	int	oo2ref_i;
++
++	if (inportb(ssStatus) & 0x40)	// Check to see if FIFO is currently empty
++		goto checkdone;				// Nope - Sound Source not here
++
++	for (oo2ref_i = 32;oo2ref_i;oo2ref_i--)	// Force FIFO overflow (FIFO is 16 bytes)
++	{
++		outportb(ssData,0x80);		// Pump a neutral value out
++
++		outportb(ssControl,ssOff);	// Pulse printer select
++		oo2ref_pushpop(1);
++		outportb(ssControl,ssOn);
++
++		oo2ref_pushpop(2);			// Delay a short while before we do this again
++	}
++
++	if (!(inportb(ssStatus) & 0x40))	// Is FIFO overflowed now?
++		goto checkdone;				// Nope, still not - Sound Source not here
++	}
++#else
+ asm	mov		dx,[ssStatus]	// Check to see if FIFO is currently empty
+ asm	in		al,dx
+ asm	test	al,0x40
+@@ -796,6 +962,7 @@ asm	mov		dx,[ssStatus]	// Is FIFO overflowed now?
+ asm	in		al,dx
+ asm	test	al,0x40
+ asm	jz		checkdone		// Nope, still not - Sound Source not here
++#endif
+ 
+ 	present = true;			// Yes - it's here!
+ 
+@@ -829,15 +996,23 @@ static void
+ #endif
+ SDL_PCPlaySample(byte huge *data,longword len)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	SDL_IndicatePC(true);
+ 
+ 	pcLengthLeft = len;
+ 	pcSound = (volatile byte far *)data;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -852,18 +1027,34 @@ static void
+ #endif
+ SDL_PCStopSample(void)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
++#ifdef OO2REF	/* OO-2 reference: a cast as an lvalue is Borland's */
++	pcSound = 0;
++#else
+ 	(long)pcSound = 0;
++#endif
+ 
+ 	SDL_IndicatePC(false);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm, as C */
++	outportb(0x61,inportb(0x61) & 0xfd);
++#else
+ asm	in	al,0x61		  	// Turn the speaker off
+ asm	and	al,0xfd			// ~2
+ asm	out	0x61,al
++#endif
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -878,14 +1069,22 @@ static void
+ #endif
+ SDL_PCPlaySound(PCSound far *sound)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	pcLastSample = -1;
+ 	pcLengthLeft = sound->common.length;
+ 	pcSound = sound->data;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -900,16 +1099,32 @@ static void
+ #endif
+ SDL_PCStopSound(void)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
++#ifdef OO2REF	/* OO-2 reference: a cast as an lvalue is Borland's */
++	pcSound = 0;
++#else
+ 	(long)pcSound = 0;
++#endif
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm, as C */
++	outportb(0x61,inportb(0x61) & 0xfd);
++#else
+ asm	in	al,0x61		  	// Turn the speaker off
+ asm	and	al,0xfd			// ~2
+ asm	out	0x61,al
++#endif
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ #if 0
+@@ -976,16 +1191,28 @@ SDL_PCService(void)
+ static void
+ SDL_ShutPC(void)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	pcSound = 0;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm, as C */
++	outportb(0x61,inportb(0x61) & 0xfc);
++#else
+ asm	in	al,0x61		  	// Turn the speaker & gate off
+ asm	and	al,0xfc			// ~3
+ asm	out	0x61,al
++#endif
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ //
+@@ -1046,8 +1273,12 @@ SD_StopDigitized(void)
+ {
+ 	int	i;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	DigiLeft = 0;
+ 	DigiNextAddr = nil;
+@@ -1072,7 +1303,11 @@ asm	cli
+ 		break;
+ 	}
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ 
+ 	for (i = DigiLastStart;i < DigiLastEnd;i++)
+ 		PM_SetPageLock(i + PMSoundStart,pml_Unlocked);
+@@ -1235,14 +1470,23 @@ void
+ SDL_SetupDigi(void)
+ {
+ 	memptr	list;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	word	far *p;
++	word	pg;
++#else
+ 	word	far *p,
+ 			pg;
++#endif
+ 	int		i;
+ 
+ 	PM_UnlockMainMem();
+ 	MM_GetPtr(&list,PMPageSize);
+ 	PM_CheckMainMem();
++#ifdef OO2REF	/* OO-2 reference: PM_GetPage's memptr is a far pointer, not a segment */
++	p = (word far *)PM_GetPage(ChunksInFile - 1);
++#else
+ 	p = (word far *)MK_FP(PM_GetPage(ChunksInFile - 1),0);
++#endif
+ 	_fmemcpy((void far *)list,(void far *)p,PMPageSize);
+ 	pg = PMSoundStart;
+ 	for (i = 0;i < PMPageSize / (sizeof(word) * 2);i++,p += 2)
+@@ -1271,6 +1515,17 @@ SDL_SetupDigi(void)
+ void
+ alOut(byte n,byte b)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm, as C: the same port writes and reads, in order */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++
++	outportb(0x388,n);
++	oo2ref_inloop(0x388,6);
++	outportb(0x389,b);
++
++	oo2ref_popf(oo2ref_flags);
++
++	oo2ref_inloop(0x388,35);
++#else
+ asm	pushf
+ asm	cli
+ 
+@@ -1328,6 +1583,7 @@ asm	in	al,dx
+ asm	in	al,dx
+ asm	in	al,dx
+ asm	in	al,dx
++#endif
+ }
+ 
+ #if 0
+@@ -1388,13 +1644,25 @@ static void
+ #endif
+ SDL_ALStopSound(void)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
++#ifdef OO2REF	/* OO-2 reference: a cast as an lvalue is Borland's */
++	alSound = 0;
++#else
+ 	(long)alSound = 0;
++#endif
+ 	alOut(alFreqH + 0,0);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ static void
+@@ -1437,27 +1705,43 @@ SDL_ALPlaySound(AdLibSound far *sound)
+ 
+ 	SDL_ALStopSound();
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	alLengthLeft = sound->common.length;
+ 	data = sound->data;
++#ifdef OO2REF	/* OO-2 reference: Borland normalises a huge pointer when it steps it */
++	data = oo2ref_huge_add(data,0);
++#else
+ 	data++;
+ 	data--;
++#endif
+ 	alSound = (byte far *)data;
+ 	alBlock = ((sound->block & 7) << 2) | 0x20;
+ 	inst = &sound->inst;
+ 
+ 	if (!(inst->mSus | inst->cSus))
+ 	{
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ 	asm	popf
++#endif
+ 		Quit("SDL_ALPlaySound() - Bad instrument");
+ 	}
+ 
+ 	SDL_AlSetFXInst(&alZeroInst);	// DEBUG
+ 	SDL_AlSetFXInst(inst);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ #if 0
+@@ -1531,15 +1815,23 @@ SDL_ALService(void)
+ static void
+ SDL_ShutAL(void)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	alOut(alEffects,0);
+ 	alOut(alFreqH + 0,0);
+ 	SDL_AlSetFXInst(&alZeroInst);
+ 	alSound = 0;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -1552,14 +1844,22 @@ SDL_CleanAL(void)
+ {
+ 	int	i;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	alOut(alEffects,0);
+ 	for (i = 1;i < 0xf5;i++)
+ 		alOut(i,0);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -1595,11 +1895,15 @@ SDL_DetectAdLib(void)
+ #if 0
+ 	SDL_Delay(TimerDelay100);
+ #else
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm: the same 100 reads of port 0x388 */
++	oo2ref_inloop(0x388,100);
++#else
+ asm	mov	dx,0x388
+ asm	mov	cx,100
+ usecloop:
+ asm	in	al,dx
+ asm	loop usecloop
++#endif
+ #endif
+ 
+ 	status2 = readstat();
+@@ -2076,14 +2380,22 @@ SD_Shutdown(void)
+ 	if (SoundSourcePresent)
+ 		SDL_ShutSS();
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ 	asm	pushf
+ 	asm	cli
++#endif
+ 
+ 	SDL_SetTimer0(0);
+ 
+ 	setvect(8,t0OldService);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ 	asm	popf
++#endif
+ 
+ 	SD_Started = false;
+ }
+@@ -2137,7 +2449,11 @@ SD_PlaySound(soundnames sound)
+ 	if (sound == -1)
+ 		return(false);
+ 
++#ifdef OO2REF	/* OO-2 reference: audiosegs holds far pointers, not segments */
++	s = (SoundCommon far *)((byte far **)SoundTable)[sound];
++#else
+ 	s = MK_FP(SoundTable[sound],0);
++#endif
+ 	if ((SoundMode != sdm_Off) && !s)
+ 		Quit("SD_PlaySound() - Uncached sound");
+ 
+@@ -2157,14 +2473,26 @@ SD_PlaySound(soundnames sound)
+ 		}
+ 		else
+ 		{
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++		unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ 		asm	pushf
+ 		asm	cli
++#endif
+ 			if (DigiPriority && !DigiNumber)
+ 			{
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++			oo2ref_popf(oo2ref_flags);
++#else
+ 			asm	popf
++#endif
+ 				Quit("SD_PlaySound: Priority without a sound");
+ 			}
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++		oo2ref_popf(oo2ref_flags);
++#else
+ 		asm	popf
++#endif
+ 
+ 			if (s->priority < DigiPriority)
+ 				return(false);
+@@ -2309,8 +2637,12 @@ void
+ SD_StartMusic(MusicGroup far *music)
+ {
+ 	SD_MusicOff();
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (pushf; cli) */
++	unsigned	oo2ref_flags = oo2ref_pushf_cli();
++#else
+ asm	pushf
+ asm	cli
++#endif
+ 
+ 	if (MusicMode == smm_AdLib)
+ 	{
+@@ -2321,7 +2653,11 @@ asm	cli
+ 		SD_MusicOn();
+ 	}
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm (popf) */
++	oo2ref_popf(oo2ref_flags);
++#else
+ asm	popf
++#endif
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+diff --git a/WOLFSRC/ID_SD.H b/WOLFSRC/ID_SD.H
+index abe6f82..aceffcd 100644
+--- a/WOLFSRC/ID_SD.H
++++ b/WOLFSRC/ID_SD.H
+@@ -170,7 +170,12 @@ typedef	struct
+ typedef	struct
+ 		{
+ 			/* This part needs to be set up by the user */
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++			word        mood;
++			word        far *moods[sqMaxMoods];
++#else
+ 			word        mood,far *moods[sqMaxMoods];
++#endif
+ 
+ 			/* The rest is set up by the code */
+ 			Instrument	inst;
+@@ -195,9 +200,17 @@ extern	boolean		AdLibPresent,
+ extern	SDMode		SoundMode;
+ extern	SDSMode		DigiMode;
+ extern	SMMode		MusicMode;
++#ifdef OO2REF	/* OO-2 reference: written by an interrupt handler and waited on in loops: volatile, or gcc keeps it in a register (Borland reread it) */
++extern	volatile boolean	DigiPlaying;
++#else
+ extern	boolean		DigiPlaying;
++#endif
+ extern	int			DigiMap[];
++#ifdef OO2REF	/* OO-2 reference: written by an interrupt handler and waited on in loops: volatile, or gcc keeps it in a register (Borland reread it) */
++extern	volatile longword	TimeCount;			// Global time in ticks
++#else
+ extern	longword	TimeCount;					// Global time in ticks
++#endif
+ 
+ // Function prototypes
+ extern	void	SD_Startup(void),
+diff --git a/WOLFSRC/ID_US_1.C b/WOLFSRC/ID_US_1.C
+index 8799d9c..6dfae0a 100644
+--- a/WOLFSRC/ID_US_1.C
++++ b/WOLFSRC/ID_US_1.C
+@@ -91,7 +91,11 @@ static	WindowRec	wr;
+ 		char		c,*s,*t;
+ 
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland's harderr hands the handler DI as errval; gcc has no _DI */
++	di = errval;
++#else
+ 	di = _DI;
++#endif
+ 
+ 	if (ax < 0)
+ 		s = "Device Error";
+@@ -121,7 +125,11 @@ static	WindowRec	wr;
+ 	VW_UpdateScreen();
+ 	IN_ClearKeysDown();
+ 
++#ifdef OO2REF	/* OO-2 reference: _enable in place of Borland inline asm */
++	_enable ();	// Let the keyboard interrupts come through
++#else
+ asm	sti	// Let the keyboard interrupts come through
++#endif
+ 
+ 	while (true)
+ 	{
+@@ -173,7 +181,11 @@ US_Startup(void)
+ 	if (US_Started)
+ 		return;
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc-ia16's library has no harderr */
++	// no harderr in gcc-ia16's library: DOS's own critical error handler stays
++#else
+ 	harderr(USL_HardError);	// Install the fatal error handler
++#endif
+ 
+ 	US_InitRndT(true);		// Initialize the random number generator
+ 
+@@ -287,7 +299,12 @@ US_SetPrintRoutines(void (*measure)(char far *,word *,word *),void (*print)(char
+ void
+ US_Print(char far *s)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	char	c;
++	char	far *se;
++#else
+ 	char	c,far *se;
++#endif
+ 	word	w,h;
+ 
+ 	while (*s)
+@@ -410,7 +427,12 @@ US_CPrintLine(char far *s)
+ void
+ US_CPrint(char far *s)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	char	c;
++	char	far *se;
++#else
+ 	char	c,far *se;
++#endif
+ 
+ 	while (*s)
+ 	{
+@@ -604,6 +626,18 @@ US_LineInput(int x,int y,char *buf,char *def,boolean escok,
+ 		if (cursorvis)
+ 			USL_XORICursor(x,y,s,cursor);
+ 
++#ifdef OO2REF	/* OO-2 reference: oo2ref_pushf_cli and oo2ref_popf in place of Borland inline asm */
++	{
++		unsigned	flags = oo2ref_pushf_cli ();
++
++		sc = LastScan;
++		LastScan = sc_None;
++		c = LastASCII;
++		LastASCII = key_None;
++
++		oo2ref_popf (flags);
++	}
++#else
+ 	asm	pushf
+ 	asm	cli
+ 
+@@ -613,6 +647,7 @@ US_LineInput(int x,int y,char *buf,char *def,boolean escok,
+ 		LastASCII = key_None;
+ 
+ 	asm	popf
++#endif
+ 
+ 		switch (sc)
+ 		{
+diff --git a/WOLFSRC/ID_VH.C b/WOLFSRC/ID_VH.C
+index 20d7899..1bd891f 100644
+--- a/WOLFSRC/ID_VH.C
++++ b/WOLFSRC/ID_VH.C
+@@ -41,7 +41,13 @@ void VW_DrawPropString (char far *string)
+ {
+ 	fontstruct	far	*font;
+ 	int		width,step,height,i;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	byte	far *source;
++	byte	far *dest;
++	byte	far *origdest;
++#else
+ 	byte	far *source, far *dest, far *origdest;
++#endif
+ 	byte	ch,mask;
+ 
+ 	font = (fontstruct far *)grsegs[STARTFONT+fontnumber];
+@@ -58,6 +64,21 @@ void VW_DrawPropString (char far *string)
+ 		{
+ 			VGAMAPMASK(mask);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same column of font pixels */
++			{
++			byte	far *si = source;
++			byte	far *di = dest;
++			unsigned	cx;
++
++			for (cx = height; cx; cx--)	// vertloop
++			{
++				if (*si)
++					*di = fontcolor;		// draw color
++				si += step;
++				di = MK_FP(FP_SEG(di),FP_OFF(di)+linewidth);
++			}
++			}
++#else
+ asm	mov	ah,[BYTE PTR fontcolor]
+ asm	mov	bx,[step]
+ asm	mov	cx,[height]
+@@ -77,6 +98,7 @@ asm	add	di,dx
+ asm	loop	vertloop
+ asm	mov	ax,ss
+ asm	mov	ds,ax
++#endif
+ 
+ 			source++;
+ 			px++;
+@@ -97,7 +119,13 @@ void VW_DrawColorPropString (char far *string)
+ {
+ 	fontstruct	far	*font;
+ 	int		width,step,height,i;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	byte	far *source;
++	byte	far *dest;
++	byte	far *origdest;
++#else
+ 	byte	far *source, far *dest, far *origdest;
++#endif
+ 	byte	ch,mask;
+ 
+ 	font = (fontstruct far *)grsegs[STARTFONT+fontnumber];
+@@ -114,6 +142,24 @@ void VW_DrawColorPropString (char far *string)
+ 		{
+ 			VGAMAPMASK(mask);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same column of font pixels */
++			{
++			byte	far *si = source;
++			byte	far *di = dest;
++			byte	ah = fontcolor;
++			unsigned	cx;
++
++			for (cx = height; cx; cx--)	// vertloop
++			{
++				if (*si)
++					*di = ah;				// draw color
++				si += step;
++				di = MK_FP(FP_SEG(di),FP_OFF(di)+linewidth);
++				if (!(cx&1))				// rcr/jc/rcl: inc font color when cx is even
++					ah++;
++			}
++			}
++#else
+ asm	mov	ah,[BYTE PTR fontcolor]
+ asm	mov	bx,[step]
+ asm	mov	cx,[height]
+@@ -140,6 +186,7 @@ asm rcl cx,1
+ asm	loop	vertloop
+ asm	mov	ax,ss
+ asm	mov	ds,ax
++#endif
+ 
+ 			source++;
+ 			px++;
+@@ -170,7 +217,13 @@ bufferwidth = ((dest+1)-origdest)*4;
+ void VL_MungePic (byte far *source, unsigned width, unsigned height)
+ {
+ 	unsigned	x,y,plane,size,pwidth;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	byte		_seg *temp;
++	byte		far *dest;
++	byte		far *srcline;
++#else
+ 	byte		_seg *temp, far *dest, far *srcline;
++#endif
+ 
+ 	size = width*height;
+ 
+@@ -180,7 +233,11 @@ void VL_MungePic (byte far *source, unsigned width, unsigned height)
+ //
+ // copy the pic to a temp buffer
+ //
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++	MM_GetPtr ((memptr *)&temp,size);
++#else
+ 	MM_GetPtr (&(memptr)temp,size);
++#endif
+ 	_fmemcpy (temp,source,size);
+ 
+ //
+@@ -199,8 +256,13 @@ void VL_MungePic (byte far *source, unsigned width, unsigned height)
+ 			srcline+=width;
+ 		}
+ 	}
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++
++	MM_FreePtr ((memptr *)&temp);
++#else
+ 
+ 	MM_FreePtr (&(memptr)temp);
++#endif
+ }
+ 
+ void VWL_MeasureString (char far *string, word *width, word *height
+@@ -490,13 +552,28 @@ boolean FizzleFade (unsigned source, unsigned dest,
+ 		if (abortable && IN_CheckAck () )
+ 			return true;
+ 
++#ifdef OO2REF	/* OO-2 reference: es is set where the pixel is copied, below */
++
++#else
+ 		asm	mov	es,[screenseg]
++#endif
+ 
+ 		for (p=0;p<pixperframe;p++)
+ 		{
+ 			//
+ 			// seperate random value into x/y pair
+ 			//
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same 32-bit shift and xor */
++			y = (y&0xff00) | (byte)((byte)rndval-1);	// low 8 bits - 1 = y xoordinate
++			x = (unsigned)((unsigned long)rndval>>8);	// next 9 bits = x xoordinate
++			//
++			// advance to next random element
++			//
++			if (rndval&1)
++				rndval = ((unsigned long)rndval>>1) ^ 0x00012000l;
++			else
++				rndval = (unsigned long)rndval>>1;
++#else
+ 			asm	mov	ax,[WORD PTR rndval]
+ 			asm	mov	dx,[WORD PTR rndval+2]
+ 			asm	mov	bx,ax
+@@ -517,6 +594,7 @@ boolean FizzleFade (unsigned source, unsigned dest,
+ noxor:
+ 			asm	mov	[WORD PTR rndval],ax
+ 			asm	mov	[WORD PTR rndval+2],dx
++#endif
+ 
+ 			if (x>width || y>height)
+ 				continue;
+@@ -530,10 +608,14 @@ noxor:
+ 			mask = maskb[mask];
+ 			VGAMAPMASK(mask);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same pixel copy */
++			*(byte far *)MK_FP(screenseg,drawofs+pagedelta) = *(byte far *)MK_FP(screenseg,drawofs);
++#else
+ 			asm	mov	di,[drawofs]
+ 			asm	mov	al,[es:di]
+ 			asm add	di,[pagedelta]
+ 			asm	mov	[es:di],al
++#endif
+ 
+ 			if (rndval == 1)		// entire sequence has been completed
+ 				return false;
+diff --git a/WOLFSRC/ID_VL.C b/WOLFSRC/ID_VL.C
+index 8022943..5af2ff3 100644
+--- a/WOLFSRC/ID_VL.C
++++ b/WOLFSRC/ID_VL.C
+@@ -25,7 +25,12 @@ unsigned	bordercolor;
+ 
+ boolean		fastpalette;				// if true, use outsb to set
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++byte		far	palette1[256][3];
++byte		far palette2[256][3];
++#else
+ byte		far	palette1[256][3],far palette2[256][3];
++#endif
+ 
+ //===========================================================================
+ 
+@@ -72,9 +77,15 @@ void	VL_Startup (void)
+ {
+ 	int i,videocard;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as gcc's */
++	__asm__ volatile ("cld");
++
++	videocard = VL_VideoID ();
++#else
+ 	asm	cld;
+ 
+ 	videocard = VL_VideoID ();
++#endif
+ 	for (i = 1;i < _argc;i++)
+ 		if (US_CheckParm(_argv[i],ParmStrings) == 0)
+ 		{
+@@ -114,8 +125,12 @@ void	VL_Shutdown (void)
+ 
+ void	VL_SetVGAPlaneMode (void)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same BIOS call */
++	{ union REGS r; r.x.ax = 0x13; int86 (0x10,&r,&r); }
++#else
+ asm	mov	ax,0x13
+ asm	int	0x10
++#endif
+ 	VL_DePlaneVGA ();
+ 	VGAMAPMASK(15);
+ 	VL_SetLineWidth (40);
+@@ -132,8 +147,12 @@ asm	int	0x10
+ 
+ void	VL_SetTextMode (void)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same BIOS call */
++	{ union REGS r; r.x.ax = 3; int86 (0x10,&r,&r); }
++#else
+ asm	mov	ax,3
+ asm	int	0x10
++#endif
+ }
+ 
+ //===========================================================================
+@@ -150,6 +169,17 @@ asm	int	0x10
+ 
+ void VL_ClearVideo (byte color)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same port writes and stores */
++	unsigned	far *di;
++	unsigned	cx;
++
++	outportb (GC_INDEX,GC_MODE);
++	outportb (GC_INDEX+1,inportb(GC_INDEX+1)&0xfc);	// write mode 0 to store directly to video
++	outport (SC_INDEX,SC_MAPMASK+15*256);			// write through all four planes
++	di = MK_FP(SCREENSEG,0);
++	for (cx = 0x8000; cx; cx--)						// 0x8000 words, clearing 8 video bytes/word
++		*di++ = color | (color<<8);
++#else
+ asm	mov	dx,GC_INDEX
+ asm	mov	al,GC_MODE
+ asm	out	dx,al
+@@ -169,6 +199,7 @@ asm	mov	ah,al
+ asm	mov	cx,0x8000			// 0x8000 words, clearing 8 video bytes/word
+ asm	xor	di,di
+ asm	rep	stosw
++#endif
+ }
+ 
+ 
+@@ -376,6 +407,11 @@ void VL_SetPalette (byte far *palette)
+ //	for (i=0;i<768;i++)
+ //		outportb(PEL_DATA,*palette++);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same bytes to the same port */
++	outportb (PEL_WRITE_ADR,0);
++	for (i=0;i<768;i++)			// rep outsb, or lodsb/out three a colour: the same bytes either way
++		outportb (PEL_DATA,*palette++);
++#else
+ 	asm	mov	dx,PEL_WRITE_ADR
+ 	asm	mov	al,0
+ 	asm	out	dx,al
+@@ -408,6 +444,7 @@ setloop:
+ done:
+ 	asm	mov	ax,ss
+ 	asm	mov	ds,ax
++#endif
+ 
+ }
+ 
+@@ -450,7 +487,12 @@ void VL_GetPalette (byte far *palette)
+ void VL_FadeOut (int start, int end, int red, int green, int blue, int steps)
+ {
+ 	int		i,j,orig,delta;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	byte	far *origptr;
++	byte	far *newptr;
++#else
+ 	byte	far *origptr, far *newptr;
++#endif
+ 
+ 	VL_WaitVBL(1);
+ 	VL_GetPalette (&palette1[0][0]);
+@@ -568,10 +610,14 @@ void VL_TestPaletteSet (void)
+ 
+ void VL_ColorBorder (int color)
+ {
++#ifdef OO2REF	/* OO-2 reference: Borland pseudo-registers as C: the same BIOS call */
++	{ union REGS r; r.x.ax = 0x1001; r.h.bh = color; int86 (0x10,&r,&r); }
++#else
+ 	_AH=0x10;
+ 	_AL=1;
+ 	_BH=color;
+ 	geninterrupt (0x10);
++#endif
+ 	bordercolor = color;
+ }
+ 
+@@ -664,7 +710,12 @@ void VL_Hlin (unsigned x, unsigned y, unsigned width, unsigned color)
+ 
+ void VL_Vlin (int x, int y, int height, int color)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	byte	far *dest;
++	byte	mask;
++#else
+ 	byte	far *dest,mask;
++#endif
+ 
+ 	mask = pixmasks[x&3];
+ 	VGAMAPMASK(mask);
+@@ -761,6 +812,9 @@ void VL_MemToLatch (byte far *source, int width, int height, unsigned dest)
+ 		VGAMAPMASK(mask);
+ 		mask <<= 1;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same copy */
++		_fmemcpy (MK_FP(SCREENSEG,dest),source,count);	// rep movsb
++#else
+ asm	mov	cx,count
+ asm mov ax,SCREENSEG
+ asm mov es,ax
+@@ -769,6 +823,7 @@ asm	lds	si,[source]
+ asm	rep movsb
+ asm mov	ax,ss
+ asm	mov	ds,ax
++#endif
+ 
+ 		source+= count;
+ 	}
+@@ -790,7 +845,13 @@ asm	mov	ds,ax
+ 
+ void VL_MemToScreen (byte far *source, int width, int height, int x, int y)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	byte    far *screen;
++	byte    far *dest;
++	byte    mask;
++#else
+ 	byte    far *screen,far *dest,mask;
++#endif
+ 	int		plane;
+ 
+ 	width>>=2;
+@@ -825,7 +886,13 @@ void VL_MemToScreen (byte far *source, int width, int height, int x, int y)
+ 
+ void VL_MaskedToScreen (byte far *source, int width, int height, int x, int y)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	byte    far *screen;
++	byte    far *dest;
++	byte    mask;
++#else
+ 	byte    far *screen,far *dest,mask;
++#endif
+ 	byte	far *maskptr;
+ 	int		plane;
+ 
+@@ -863,6 +930,22 @@ void VL_LatchToScreen (unsigned source, int width, int height, int x, int y)
+ 	VGAWRITEMODE(1);
+ 	VGAMAPMASK(15);
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same byte moves through the latches */
++	{
++	volatile byte	far *si;
++	volatile byte	far *di;
++	unsigned	cx,dx;
++
++	di = MK_FP(SCREENSEG,bufferofs+ylookup[y]+(x>>2));	// dest = bufferofs+ylookup[y]+(x>>2)
++	si = MK_FP(SCREENSEG,source);
++	for (dx = height; dx; dx--)
++	{
++		for (cx = width; cx; cx--)		// rep movsb: each read loads the latches, each write stores them
++			*di++ = *si++;
++		di += linewidth-width;
++	}
++	}
++#else
+ asm	mov	di,[y]				// dest = bufferofs+ylookup[y]+(x>>2)
+ asm	shl	di,1
+ asm	mov	di,[WORD PTR ylookup+di]
+@@ -889,6 +972,7 @@ asm	jnz	drawline
+ 
+ asm	mov	ax,ss
+ asm	mov	ds,ax
++#endif
+ 
+ 	VGAWRITEMODE(0);
+ }
+@@ -960,7 +1044,13 @@ asm	mov	ds,ax
+ void VL_DrawTile8String (char *str, char far *tile8ptr, int printx, int printy)
+ {
+ 	int		i;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *dest;
++	unsigned	far *screen;
++	unsigned	far *src;
++#else
+ 	unsigned	far *dest,far *screen,far *src;
++#endif
+ 
+ 	dest = MK_FP(SCREENSEG,bufferofs+ylookup[printy]+(printx>>2));
+ 
+@@ -1016,6 +1106,19 @@ void VL_DrawLatch8String (char *str, unsigned tile8ptr, int printx, int printy)
+ 	{
+ 		src = tile8ptr + (*str<<4);		// each character is 16 latch bytes
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same word moves through the latches */
++		{
++		volatile unsigned	far *si = MK_FP(SCREENSEG,src);
++		volatile unsigned	far *di;
++		int	row;
++
++		for (row=0;row<8;row++)			// lodsw / mov [di],ax / add di,dx, eight times
++		{
++			di = MK_FP(SCREENSEG,dest+row*linewidth);
++			*di = *si++;
++		}
++		}
++#else
+ asm	mov	si,[src]
+ asm	mov	di,[dest]
+ asm	mov	dx,[linewidth]
+@@ -1050,6 +1153,7 @@ asm	add	di,dx
+ 
+ asm	mov	ax,ss
+ asm	mov	ds,ax
++#endif
+ 
+ 		str++;
+ 		printx += 8;
+diff --git a/WOLFSRC/ID_VL.H b/WOLFSRC/ID_VL.H
+index 8c6d626..db0806f 100644
+--- a/WOLFSRC/ID_VL.H
++++ b/WOLFSRC/ID_VL.H
+@@ -98,6 +98,16 @@ extern	unsigned	bordercolor;
+ // VGA hardware routines
+ //
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same port writes */
++#define VGAWRITEMODE(x) do{\
++_disable();\
++outportb(GC_INDEX,GC_MODE);\
++outportb(GC_INDEX+1,(inportb(GC_INDEX+1)&252)|(x));\
++_enable();}while(0)
++
++#define VGAMAPMASK(x) do{_disable();outport(SC_INDEX,SC_MAPMASK+((x)<<8));_enable();}while(0)
++#define VGAREADMAP(x) do{_disable();outport(GC_INDEX,GC_READMAP+((x)<<8));_enable();}while(0)
++#else
+ #define VGAWRITEMODE(x) asm{\
+ cli;\
+ mov dx,GC_INDEX;\
+@@ -112,6 +122,7 @@ sti;}
+ 
+ #define VGAMAPMASK(x) asm{cli;mov dx,SC_INDEX;mov al,SC_MAPMASK;mov ah,x;out dx,ax;sti;}
+ #define VGAREADMAP(x) asm{cli;mov dx,GC_INDEX;mov al,GC_READMAP;mov ah,x;out dx,ax;sti;}
++#endif
+ 
+ 
+ void VL_Startup (void);
+diff --git a/WOLFSRC/VERSION.H b/WOLFSRC/VERSION.H
+index c425da6..5c6152a 100644
+--- a/WOLFSRC/VERSION.H
++++ b/WOLFSRC/VERSION.H
+@@ -7,4 +7,3 @@
+ //#define DEBCHECK
+ #define CARMACIZED
+ //#define UPLOAD
+-
+\ No newline at end of file
+diff --git a/WOLFSRC/WL_ACT1.C b/WOLFSRC/WL_ACT1.C
+index 911b18d..fbd6347 100644
+--- a/WOLFSRC/WL_ACT1.C
++++ b/WOLFSRC/WL_ACT1.C
+@@ -146,7 +146,11 @@ void SpawnStatic (int tilex, int tiley, int type)
+ 	switch (statinfo[type].type)
+ 	{
+ 	case block:
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++		*(unsigned *)&actorat[tilex][tiley] = 1;		// consider it a blocking tile
++#else
+ 		(unsigned)actorat[tilex][tiley] = 1;		// consider it a blocking tile
++#endif
+ 	case dressing:
+ 		laststatobj->flags = 0;
+ 		break;
+@@ -361,8 +365,13 @@ void SpawnDoor (int tilex, int tiley, boolean vertical, int lock)
+ 	lastdoorobj->vertical = vertical;
+ 	lastdoorobj->lock = lock;
+ 	lastdoorobj->action = dr_closed;
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++
++	*(unsigned *)&actorat[tilex][tiley] = doornum | 0x80;	// consider it a solid wall
++#else
+ 
+ 	(unsigned)actorat[tilex][tiley] = doornum | 0x80;	// consider it a solid wall
++#endif
+ 
+ //
+ // make the door tile a special tile, and mark the adjacent tiles
+@@ -479,7 +488,11 @@ void CloseDoor (int door)
+ //
+ // make the door space solid
+ //
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++	*(unsigned *)&actorat[tilex][tiley]
++#else
+ 	(unsigned)actorat[tilex][tiley]
++#endif
+ 		= door | 0x80;
+ }
+ 
+@@ -749,7 +762,11 @@ void PushWall (int checkx, int checky, int dir)
+ 			SD_PlaySound (NOWAYSND);
+ 			return;
+ 		}
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++		*(unsigned *)&actorat[checkx][checky-1] =
++#else
+ 		(unsigned)actorat[checkx][checky-1] =
++#endif
+ 		tilemap[checkx][checky-1] = oldtile;
+ 		break;
+ 
+@@ -759,7 +776,11 @@ void PushWall (int checkx, int checky, int dir)
+ 			SD_PlaySound (NOWAYSND);
+ 			return;
+ 		}
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++		*(unsigned *)&actorat[checkx+1][checky] =
++#else
+ 		(unsigned)actorat[checkx+1][checky] =
++#endif
+ 		tilemap[checkx+1][checky] = oldtile;
+ 		break;
+ 
+@@ -769,7 +790,11 @@ void PushWall (int checkx, int checky, int dir)
+ 			SD_PlaySound (NOWAYSND);
+ 			return;
+ 		}
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++		*(unsigned *)&actorat[checkx][checky+1] =
++#else
+ 		(unsigned)actorat[checkx][checky+1] =
++#endif
+ 		tilemap[checkx][checky+1] = oldtile;
+ 		break;
+ 
+@@ -779,7 +804,11 @@ void PushWall (int checkx, int checky, int dir)
+ 			SD_PlaySound (NOWAYSND);
+ 			return;
+ 		}
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++		*(unsigned *)&actorat[checkx-1][checky] =
++#else
+ 		(unsigned)actorat[checkx-1][checky] =
++#endif
+ 		tilemap[checkx-1][checky] = oldtile;
+ 		break;
+ 	}
+@@ -826,7 +855,11 @@ void MovePWalls (void)
+ 		// the tile can now be walked into
+ 		//
+ 		tilemap[pwallx][pwally] = 0;
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++		*(unsigned *)&actorat[pwallx][pwally] = 0;
++#else
+ 		(unsigned)actorat[pwallx][pwally] = 0;
++#endif
+ 		*(mapsegs[0]+farmapylookup[pwally]+pwallx) = player->areanumber+AREATILE;
+ 
+ 		//
+@@ -851,7 +884,11 @@ void MovePWalls (void)
+ 					pwallstate = 0;
+ 					return;
+ 				}
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++				*(unsigned *)&actorat[pwallx][pwally-1] =
++#else
+ 				(unsigned)actorat[pwallx][pwally-1] =
++#endif
+ 				tilemap[pwallx][pwally-1] = oldtile;
+ 				break;
+ 
+@@ -862,7 +899,11 @@ void MovePWalls (void)
+ 					pwallstate = 0;
+ 					return;
+ 				}
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++				*(unsigned *)&actorat[pwallx+1][pwally] =
++#else
+ 				(unsigned)actorat[pwallx+1][pwally] =
++#endif
+ 				tilemap[pwallx+1][pwally] = oldtile;
+ 				break;
+ 
+@@ -873,7 +914,11 @@ void MovePWalls (void)
+ 					pwallstate = 0;
+ 					return;
+ 				}
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++				*(unsigned *)&actorat[pwallx][pwally+1] =
++#else
+ 				(unsigned)actorat[pwallx][pwally+1] =
++#endif
+ 				tilemap[pwallx][pwally+1] = oldtile;
+ 				break;
+ 
+@@ -884,7 +929,11 @@ void MovePWalls (void)
+ 					pwallstate = 0;
+ 					return;
+ 				}
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++				*(unsigned *)&actorat[pwallx-1][pwally] =
++#else
+ 				(unsigned)actorat[pwallx-1][pwally] =
++#endif
+ 				tilemap[pwallx-1][pwally] = oldtile;
+ 				break;
+ 			}
+diff --git a/WOLFSRC/WL_ACT2.C b/WOLFSRC/WL_ACT2.C
+index 96fe848..37e0299 100644
+--- a/WOLFSRC/WL_ACT2.C
++++ b/WOLFSRC/WL_ACT2.C
+@@ -846,7 +846,12 @@ statetype s_gretelshoot8 	= {false,SPR_GRETEL_SHOOT1,10,NULL,NULL,&s_gretelchase
+ 
+ void SpawnStand (enemy_t which, int tilex, int tiley, int dir)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	switch (which)
+ 	{
+@@ -935,7 +940,12 @@ void SpawnDeadGuard (int tilex, int tiley)
+ 
+ void SpawnBoss (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	SpawnNewObj (tilex,tiley,&s_bossstand);
+ 	new->speed = SPDPATROL;
+@@ -958,7 +968,12 @@ void SpawnBoss (int tilex, int tiley)
+ 
+ void SpawnGretel (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	SpawnNewObj (tilex,tiley,&s_gretelstand);
+ 	new->speed = SPDPATROL;
+@@ -1245,7 +1260,12 @@ statetype s_transshoot8 	= {false,SPR_TRANS_SHOOT1,10,NULL,NULL,&s_transchase1};
+ 
+ void SpawnTrans (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	if (SoundBlasterPresent && DigiMode != sds_Off)
+ 		s_transdie01.tictime = 105;
+@@ -1326,7 +1346,12 @@ statetype s_ubershoot7 	= {false,SPR_UBER_SHOOT1,12,NULL,NULL,&s_uberchase1};
+ 
+ void SpawnUber (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	if (SoundBlasterPresent && DigiMode != sds_Off)
+ 		s_uberdie01.tictime = 70;
+@@ -1425,7 +1450,12 @@ statetype s_willshoot6 	= {false,SPR_WILL_SHOOT4,10,NULL,T_Shoot,&s_willchase1};
+ 
+ void SpawnWill (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	if (SoundBlasterPresent && DigiMode != sds_Off)
+ 		s_willdie2.tictime = 70;
+@@ -1600,7 +1630,12 @@ statetype s_deathshoot5 	= {false,SPR_DEATH_SHOOT4,10,NULL,T_Shoot,&s_deathchase
+ 
+ void SpawnDeath (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	if (SoundBlasterPresent && DigiMode != sds_Off)
+ 		s_deathdie2.tictime = 105;
+@@ -1793,7 +1828,12 @@ void A_Breathing (objtype *ob)
+ 
+ void SpawnAngel (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 
+ 	if (SoundBlasterPresent && DigiMode != sds_Off)
+@@ -1912,7 +1952,12 @@ statetype s_spectrewake	= {false,SPR_SPECTRE_F4,10,NULL,A_Dormant,&s_spectrewake
+ 
+ void SpawnSpectre (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	SpawnNewObj (tilex,tiley,&s_spectrewait1);
+ 	new->obclass = spectreobj;
+@@ -1993,7 +2038,12 @@ moveok:
+ 
+ void SpawnGhosts (int which, int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	switch(which)
+ 	{
+@@ -2211,7 +2261,12 @@ statetype s_fatshoot6 	= {false,SPR_FAT_SHOOT4,10,NULL,T_Shoot,&s_fatchase1};
+ 
+ void SpawnSchabbs (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	if (DigiMode != sds_Off)
+ 		s_schabbdie2.tictime = 140;
+@@ -2240,7 +2295,12 @@ void SpawnSchabbs (int tilex, int tiley)
+ 
+ void SpawnGift (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	if (DigiMode != sds_Off)
+ 	  s_giftdie2.tictime = 140;
+@@ -2269,7 +2329,12 @@ void SpawnGift (int tilex, int tiley)
+ 
+ void SpawnFat (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	if (DigiMode != sds_Off)
+ 	  s_fatdie2.tictime = 140;
+@@ -2825,7 +2890,12 @@ statetype s_hitlershoot6 	= {false,SPR_HITLER_SHOOT2,10,NULL,T_Shoot,&s_hitlerch
+ 
+ void SpawnFakeHitler (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 
+ 	if (DigiMode != sds_Off)
+@@ -2855,7 +2925,12 @@ void SpawnFakeHitler (int tilex, int tiley)
+ 
+ void SpawnHitler (int tilex, int tiley)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	if (DigiMode != sds_Off)
+ 		s_hitlerdie2.tictime = 140;
+@@ -2885,7 +2960,13 @@ void SpawnHitler (int tilex, int tiley)
+ 
+ void A_HitlerMorph (objtype *ob)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++	unsigned	hitpoints[4]={500,700,800,900};
++#else
+ 	unsigned	far *map,tile,hitpoints[4]={500,700,800,900};
++#endif
+ 
+ 
+ 	SpawnNewObj (ob->tilex,ob->tiley,&s_hitlerchase1);
+@@ -3620,7 +3701,12 @@ statetype s_deathcam = {false,0,0,NULL,NULL,NULL};
+ 
+ void SpawnBJVictory (void)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++#else
+ 	unsigned	far *map,tile;
++#endif
+ 
+ 	SpawnNewObj (player->tilex,player->tiley+1,&s_bjrun1);
+ 	new->x = player->x;
+diff --git a/WOLFSRC/WL_DEBUG.C b/WOLFSRC/WL_DEBUG.C
+index 4949081..3ee42b4 100644
+--- a/WOLFSRC/WL_DEBUG.C
++++ b/WOLFSRC/WL_DEBUG.C
+@@ -139,7 +139,12 @@ void PicturePause (void)
+ 	int			i;
+ 	byte		p;
+ 	unsigned	x;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	byte		far	*dest;
++	byte		far *src;
++#else
+ 	byte		far	*dest,far *src;
++#endif
+ 	memptr		buffer;
+ 
+ 	VW_ColorBorder (15);
+@@ -184,8 +189,12 @@ void PicturePause (void)
+ 	}
+ #endif
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same BIOS call */
++	{ union REGS r; r.x.ax = 0x13; int86 (0x10,&r,&r); }
++#else
+ 	asm	mov	ax,0x13
+ 	asm	int	0x10
++#endif
+ 
+ 	dest = MK_FP(0xa000,0);
+ 	_fmemcpy (dest,buffer,64000);
+@@ -268,7 +277,11 @@ static	char	buf[10];
+ 
+ 		US_Print("\n Address: ");
+ 		addr = PM_GetPageAddress(i);
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++		sprintf(buf,"0x%04x",FP_SEG(addr));
++#else
+ 		sprintf(buf,"0x%04x",(word)addr);
++#endif
+ 		US_Print(buf);
+ 
+ 		if (addr)
+@@ -281,7 +294,11 @@ static	char	buf[10];
+ 				bufferofs += 32*SCREENWIDTH;
+ 				postx = 128;
+ 				postwidth = 1;
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++				postsource = ((long)FP_SEG(addr))<<16;
++#else
+ 				postsource = ((long)((unsigned)addr))<<16;
++#endif
+ 				for (x=0;x<64;x++,postx++,postsource+=64)
+ 				{
+ 					wallheight[postx] = 256;
+@@ -314,7 +331,11 @@ static	char	buf[10];
+ 			}
+ 			else
+ 			{
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++				byte far *dp = (byte far *)(byte far *)addr;
++#else
+ 				byte far *dp = (byte far *)MK_FP(addr,0);
++#endif
+ 				for (j = 0;j < NumDigi;j++)
+ 				{
+ 					k = (DigiList[(j * 2) + 1] + (PMPageSize - 1)) / PMPageSize;
+diff --git a/WOLFSRC/WL_DEF.H b/WOLFSRC/WL_DEF.H
+index 345e11e..7850534 100644
+--- a/WOLFSRC/WL_DEF.H
++++ b/WOLFSRC/WL_DEF.H
+@@ -783,7 +783,12 @@ extern	int		mouseadjustment;
+ //
+ extern	int			pixelangle[MAXVIEWWIDTH];
+ extern	long		far finetangent[FINEANGLES/4];
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++extern	fixed 		far sintable[];
++extern	fixed 		far *costable;
++#else
+ extern	fixed 		far sintable[],far *costable;
++#endif
+ 
+ //
+ // derived constants
+@@ -908,7 +913,11 @@ extern	int			controlx,controly;		// range from -100 to 100
+ extern	boolean		buttonstate[NUMBUTTONS];
+ 
+ extern	boolean		demorecord,demoplayback;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++extern	char		far *demoptr, *lastdemoptr;
++#else
+ extern	char		far *demoptr, far *lastdemoptr;
++#endif
+ extern	memptr		demobuffer;
+ 
+ 
+@@ -981,7 +990,12 @@ extern	fixed	mindist;
+ //
+ extern	int			pixelangle[MAXVIEWWIDTH];
+ extern	long		far finetangent[FINEANGLES/4];
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++extern	fixed 		far sintable[];
++extern	fixed 		far *costable;
++#else
+ extern	fixed 		far sintable[],far *costable;
++#endif
+ 
+ //
+ // derived constants
+diff --git a/WOLFSRC/WL_DRAW.C b/WOLFSRC/WL_DRAW.C
+index 658ad24..6c233f7 100644
+--- a/WOLFSRC/WL_DRAW.C
++++ b/WOLFSRC/WL_DRAW.C
+@@ -50,7 +50,16 @@ fixed	mindist		= MINDIST;
+ //
+ int			pixelangle[MAXVIEWWIDTH];
+ long		far finetangent[FINEANGLES/4];
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each. And one
++				   entry more: BuildTables writes sintable[ANGLES+ANGLES/4], one past the end. Borland put sintable
++				   last in this file's far segment, so that write fell in the paragraph's padding; gcc puts
++				   finetangent after it, and finetangent[0] became 65535, which sent the straight-ahead ray
++				   through the walls and wrote spotvis all over the data segment */
++fixed 		far sintable[ANGLES+ANGLES/4+1];
++fixed 		far *costable = sintable+(ANGLES/4);
++#else
+ fixed 		far sintable[ANGLES+ANGLES/4],far *costable = sintable+(ANGLES/4);
++#endif
+ 
+ //
+ // refresh variables
+@@ -138,6 +147,30 @@ void AsmRefresh (void);			// in WL_DR_A.ASM
+ 
+ #pragma warn -rvl			// I stick the return value in with ASMs
+ 
++#ifdef OO2REF	/* OO-2 reference: id's mul/neg sequence as unsigned 32-bit C, bit for bit */
++fixed FixedByFrac (fixed a, fixed b)
++{
++	unsigned	si,ax,cx,bx,di;
++	unsigned long	r;
++
++	si = (unsigned)((unsigned long)b>>16);		// sign of result = sign of fraction
++	ax = (unsigned)a;
++	cx = (unsigned)((unsigned long)a>>16);
++	if (cx & 0x8000)							// negative?
++	{
++		r = 0-(((unsigned long)cx<<16)|ax);		// neg cx / neg ax / sbb cx,0
++		ax = (unsigned)r;
++		cx = (unsigned)(r>>16);
++		si ^= 0x8000;							// toggle sign of result
++	}
++	bx = (unsigned)b;
++	di = (unsigned)(((unsigned long)ax*bx)>>16);	// fraction*fraction: di is low word of result
++	r = (unsigned long)cx*bx + di;				// units*fraction, add, adc
++	if (si & 0x8000)							// is the result negative?
++		r = 0-r;
++	return (fixed)r;
++}
++#else
+ fixed FixedByFrac (fixed a, fixed b)
+ {
+ //
+@@ -179,6 +212,7 @@ asm	sbb	dx,0
+ ansok:;
+ 
+ }
++#endif
+ 
+ #pragma warn +rvl
+ 
+@@ -252,11 +286,17 @@ void TransformActor (objtype *ob)
+ //
+ // calculate height (heightnumerator/(nx>>8))
+ //
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same 32/16 signed divide */
++	// idiv [WORD PTR nx+1]: dx:ax / the word at nx's bytes 1-2; quotient in ax, remainder in dx
++	temp = (unsigned)(int)(heightnumerator/(int)(nx>>8))
++		| ((unsigned long)(unsigned)(int)(heightnumerator%(int)(nx>>8))<<16);
++#else
+ 	asm	mov	ax,[WORD PTR heightnumerator]
+ 	asm	mov	dx,[WORD PTR heightnumerator+2]
+ 	asm	idiv	[WORD PTR nx+1]			// nx>>8
+ 	asm	mov	[WORD PTR temp],ax
+ 	asm	mov	[WORD PTR temp+2],dx
++#endif
+ 
+ 	ob->viewheight = temp;
+ }
+@@ -325,11 +365,17 @@ boolean TransformTile (int tx, int ty, int *dispx, int *dispheight)
+ //
+ // calculate height (heightnumerator/(nx>>8))
+ //
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same 32/16 signed divide */
++	// idiv [WORD PTR nx+1]: dx:ax / the word at nx's bytes 1-2; quotient in ax, remainder in dx
++	temp = (unsigned)(int)(heightnumerator/(int)(nx>>8))
++		| ((unsigned long)(unsigned)(int)(heightnumerator%(int)(nx>>8))<<16);
++#else
+ 	asm	mov	ax,[WORD PTR heightnumerator]
+ 	asm	mov	dx,[WORD PTR heightnumerator+2]
+ 	asm	idiv	[WORD PTR nx+1]			// nx>>8
+ 	asm	mov	[WORD PTR temp],ax
+ 	asm	mov	[WORD PTR temp+2],dx
++#endif
+ 
+ 	*dispheight = temp;
+ 
+@@ -377,10 +423,15 @@ int	CalcHeight (void)
+ 	if (nx<mindist)
+ 		nx=mindist;			// don't let divide overflow
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same 32/16 signed divide, returned in ax */
++	return (int)(heightnumerator/(int)(nx>>8));	// idiv [WORD PTR nx+1]: the quotient, in ax
++}
++#else
+ 	asm	mov	ax,[WORD PTR heightnumerator]
+ 	asm	mov	dx,[WORD PTR heightnumerator+2]
+ 	asm	idiv	[WORD PTR nx+1]			// nx>>8
+ }
++#endif
+ 
+ 
+ //==========================================================================
+@@ -397,6 +448,9 @@ long		postsource;
+ unsigned	postx;
+ unsigned	postwidth;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm that uses bp: moved whole into an assembly file */
++// ScalePost is in wl_draw_a.S, translated instruction for instruction
++#else
+ void	near ScalePost (void)		// VGA version
+ {
+ 	asm	mov	ax,SCREENSEG
+@@ -456,6 +510,7 @@ nomore:
+ 	asm	mov	ax,ss
+ 	asm	mov	ds,ax
+ }
++#endif
+ 
+ void  FarScalePost (void)				// just so other files can call
+ {
+@@ -500,7 +555,11 @@ void HitVertWall (void)
+ 		else
+ 		{
+ 			ScalePost ();
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++			*(unsigned *)&postsource = texture;
++#else
+ 			(unsigned)postsource = texture;
++#endif
+ 			postwidth = 1;
+ 			postx = pixx;
+ 		}
+@@ -529,8 +588,16 @@ void HitVertWall (void)
+ 		else
+ 			wallpic = vertwall[tilehit];
+ 
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++		*( ((unsigned *)&postsource)+1) = FP_SEG(PM_GetPage(wallpic));
++#else
+ 		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(wallpic);
++#endif
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++		*(unsigned *)&postsource = texture;
++#else
+ 		(unsigned)postsource = texture;
++#endif
+ 
+ 	}
+ }
+@@ -572,7 +639,11 @@ void HitHorizWall (void)
+ 		else
+ 		{
+ 			ScalePost ();
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++			*(unsigned *)&postsource = texture;
++#else
+ 			(unsigned)postsource = texture;
++#endif
+ 			postwidth = 1;
+ 			postx = pixx;
+ 		}
+@@ -601,8 +672,16 @@ void HitHorizWall (void)
+ 		else
+ 			wallpic = horizwall[tilehit];
+ 
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++		*( ((unsigned *)&postsource)+1) = FP_SEG(PM_GetPage(wallpic));
++#else
+ 		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(wallpic);
++#endif
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++		*(unsigned *)&postsource = texture;
++#else
+ 		(unsigned)postsource = texture;
++#endif
+ 	}
+ 
+ }
+@@ -639,7 +718,11 @@ void HitHorizDoor (void)
+ 		else
+ 		{
+ 			ScalePost ();
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++			*(unsigned *)&postsource = texture;
++#else
+ 			(unsigned)postsource = texture;
++#endif
+ 			postwidth = 1;
+ 			postx = pixx;
+ 		}
+@@ -670,8 +753,16 @@ void HitHorizDoor (void)
+ 			break;
+ 		}
+ 
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++		*( ((unsigned *)&postsource)+1) = FP_SEG(PM_GetPage(doorpage));
++#else
+ 		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(doorpage);
++#endif
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++		*(unsigned *)&postsource = texture;
++#else
+ 		(unsigned)postsource = texture;
++#endif
+ 	}
+ }
+ 
+@@ -707,7 +798,11 @@ void HitVertDoor (void)
+ 		else
+ 		{
+ 			ScalePost ();
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++			*(unsigned *)&postsource = texture;
++#else
+ 			(unsigned)postsource = texture;
++#endif
+ 			postwidth = 1;
+ 			postx = pixx;
+ 		}
+@@ -738,8 +833,16 @@ void HitVertDoor (void)
+ 			break;
+ 		}
+ 
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++		*( ((unsigned *)&postsource)+1) = FP_SEG(PM_GetPage(doorpage+1));
++#else
+ 		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(doorpage+1);
++#endif
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++		*(unsigned *)&postsource = texture;
++#else
+ 		(unsigned)postsource = texture;
++#endif
+ 	}
+ }
+ 
+@@ -786,7 +889,11 @@ void HitHorizPWall (void)
+ 		else
+ 		{
+ 			ScalePost ();
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++			*(unsigned *)&postsource = texture;
++#else
+ 			(unsigned)postsource = texture;
++#endif
+ 			postwidth = 1;
+ 			postx = pixx;
+ 		}
+@@ -803,8 +910,16 @@ void HitHorizPWall (void)
+ 
+ 		wallpic = horizwall[tilehit&63];
+ 
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++		*( ((unsigned *)&postsource)+1) = FP_SEG(PM_GetPage(wallpic));
++#else
+ 		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(wallpic);
++#endif
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++		*(unsigned *)&postsource = texture;
++#else
+ 		(unsigned)postsource = texture;
++#endif
+ 	}
+ 
+ }
+@@ -850,7 +965,11 @@ void HitVertPWall (void)
+ 		else
+ 		{
+ 			ScalePost ();
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++			*(unsigned *)&postsource = texture;
++#else
+ 			(unsigned)postsource = texture;
++#endif
+ 			postwidth = 1;
+ 			postx = pixx;
+ 		}
+@@ -867,8 +986,16 @@ void HitVertPWall (void)
+ 
+ 		wallpic = vertwall[tilehit&63];
+ 
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++		*( ((unsigned *)&postsource)+1) = FP_SEG(PM_GetPage(wallpic));
++#else
+ 		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(wallpic);
++#endif
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word of postsource */
++		*(unsigned *)&postsource = texture;
++#else
+ 		(unsigned)postsource = texture;
++#endif
+ 	}
+ 
+ }
+@@ -971,6 +1098,32 @@ void VGAClearScreen (void)
+ {
+  unsigned ceiling=vgaCeiling[gamestate.episode*10+mapon];
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same rep stosw rows (id's loop left ch as it found it, 0) */
++  //
++  // clear the screen
++  //
++	{
++	unsigned	far *di;
++	unsigned	dx,bl,bh,cx;
++
++	outport (SC_INDEX,SC_MAPMASK+15*256);	// write through all planes
++	dx = 80-(viewwidth>>2);					// bytes to the next row
++	bl = (viewwidth>>3)&0xff;				// words a row
++	di = MK_FP(screenseg,bufferofs);
++	for (bh = (viewheight&0xff)>>1; bh; bh--)	// half height
++	{
++		for (cx = bl; cx; cx--)
++			*di++ = ceiling;
++		di = MK_FP(screenseg,FP_OFF(di)+dx);
++	}
++	for (bh = (viewheight&0xff)>>1; bh; bh--)
++	{
++		for (cx = bl; cx; cx--)
++			*di++ = 0x1919;
++		di = MK_FP(screenseg,FP_OFF(di)+dx);
++	}
++	}
++#else
+   //
+   // clear the screen
+   //
+@@ -1009,6 +1162,7 @@ asm	rep	stosw
+ asm	add	di,dx
+ asm	dec	bh
+ asm	jnz	bottomloop
++#endif
+ }
+ 
+ //==========================================================================
+@@ -1343,12 +1497,16 @@ void	ThreeDRefresh (void)
+ //
+ // clear out the traced array
+ //
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: clear spotvis */
++	memset (spotvis,0,sizeof(spotvis));	// 64*64 bytes
++#else
+ asm	mov	ax,ds
+ asm	mov	es,ax
+ asm	mov	di,OFFSET spotvis
+ asm	xor	ax,ax
+ asm	mov	cx,2048							// 64*64 / 2
+ asm	rep stosw
++#endif
+ 
+ 	bufferofs += screenofs;
+ 
+@@ -1380,6 +1538,12 @@ asm	rep stosw
+ 	bufferofs -= screenofs;
+ 	displayofs = bufferofs;
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm as C: the same CRTC writes */
++	_disable ();
++	outportb (0x3d4,0x0c);		// CRTC start address high register
++	outportb (0x3d5,displayofs>>8);	// set the high byte
++	_enable ();
++#else
+ 	asm	cli
+ 	asm	mov	cx,[displayofs]
+ 	asm	mov	dx,3d4h		// CRTC address register
+@@ -1389,6 +1553,7 @@ asm	rep stosw
+ 	asm	mov	al,ch
+ 	asm	out	dx,al   	// set the high byte
+ 	asm	sti
++#endif
+ 
+ 	bufferofs += SCREENSIZE;
+ 	if (bufferofs > PAGE3START)
+diff --git a/WOLFSRC/WL_GAME.C b/WOLFSRC/WL_GAME.C
+index 437793f..e6542a7 100644
+--- a/WOLFSRC/WL_GAME.C
++++ b/WOLFSRC/WL_GAME.C
+@@ -625,7 +625,13 @@ void ScanInfoPlane (void)
+ void SetupGameLevel (void)
+ {
+ 	int	x,y,i;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	unsigned	far *map;
++	unsigned	tile;
++	unsigned	spot;
++#else
+ 	unsigned	far *map,tile,spot;
++#endif
+ 
+ 
+ 	if (!loadedgame)
+@@ -671,13 +677,21 @@ void SetupGameLevel (void)
+ 			{
+ 			// solid wall
+ 				tilemap[x][y] = tile;
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++				*(unsigned *)&actorat[x][y] = tile;
++#else
+ 				(unsigned)actorat[x][y] = tile;
++#endif
+ 			}
+ 			else
+ 			{
+ 			// area floor
+ 				tilemap[x][y] = 0;
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word through a pointer, as Borland did */
++				*(unsigned *)&actorat[x][y] = 0;
++#else
+ 				(unsigned)actorat[x][y] = 0;
++#endif
+ 			}
+ 		}
+ 
+@@ -1066,7 +1080,11 @@ void PlayDemo (int demonumber)
+ 	NewGame (1,0);
+ 	gamestate.mapon = *demoptr++;
+ 	gamestate.difficulty = gd_hard;
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: read the word, then step past it */
++	length = *(unsigned far *)demoptr, demoptr += 2;
++#else
+ 	length = *((unsigned far *)demoptr)++;
++#endif
+ 	demoptr++;
+ 	lastdemoptr = demoptr-4+length;
+ 
+@@ -1084,7 +1102,13 @@ void PlayDemo (int demonumber)
+ 	PM_CheckMainMem ();
+ 	fizzlein = true;
+ 
++#ifdef OO2REF	/* OO-2 reference: the golden checksums, step 0 before the first refresh */
++	{ void oo2ref_golden_begin (int); oo2ref_golden_begin (demonumber); }
++#endif
+ 	PlayLoop ();
++#ifdef OO2REF	/* OO-2 reference: the golden checksums, the demo's end */
++	{ void oo2ref_golden_end (void); oo2ref_golden_end (); }
++#endif
+ 
+ #ifdef DEMOSEXTERN
+ 	UNCACHEGRCHUNK(dems[demonumber]);
+diff --git a/WOLFSRC/WL_MAIN.C b/WOLFSRC/WL_MAIN.C
+index 8f80eb8..40938cb 100644
+--- a/WOLFSRC/WL_MAIN.C
++++ b/WOLFSRC/WL_MAIN.C
+@@ -782,8 +782,10 @@ void FinishSignon (void)
+ 
+ 	#endif
+ 
++#ifndef OO2REF	/* OO-2 reference: headless: no waiting for a key */
+ 	if (!NoWait)
+ 		IN_Ack ();
++#endif
+ 
+ 	#ifndef JAPAN
+ 	VW_Bar (0,189,300,11,peekb(0xa000,0));
+@@ -1176,7 +1178,11 @@ void InitGame (void)
+ 		CA_CacheGrChunk (ERRORSCREEN);
+ 		screen = grsegs[ERRORSCREEN];
+ 		ShutdownId();
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++		movedata (FP_SEG(screen),7+7*160,0xb800,0,17*160);
++#else
+ 		movedata ((unsigned)screen,7+7*160,0xb800,0,17*160);
++#endif
+ 		gotoxy (1,23);
+ 		exit(1);
+ 	}
+@@ -1246,6 +1252,10 @@ close(profilehandle);
+ #endif
+ 
+ 	NewViewSize (viewsize);
++#ifdef OO2REF_TABLES	/* OO-2 reference: the tables BuildTables and CalcProjection made, at the demos' view size, to
++						   TABLES.BIN, for the port's host-made tables to be checked against (W1) */
++	{ void oo2ref_tables_dump (void); oo2ref_tables_dump (); }
++#endif
+ 
+ 
+ //
+@@ -1261,7 +1271,11 @@ close(profilehandle);
+ 	if (virtualreality)
+ 	{
+ 		NoWait = true;
++#ifdef OO2REF	/* OO-2 reference: Borland's geninterrupt as libi86's int86 */
++		{ union REGS r; int86 (0x60,&r,&r); }
++#else
+ 		geninterrupt(0x60);
++#endif
+ 	}
+ }
+ 
+@@ -1349,7 +1363,11 @@ void Quit (char *error)
+ 	memptr	screen;
+ 
+ 	if (virtualreality)
++#ifdef OO2REF	/* OO-2 reference: Borland's geninterrupt as libi86's int86 */
++		{ union REGS r; int86 (0x61,&r,&r); }
++#else
+ 		geninterrupt(0x61);
++#endif
+ 
+ 	ClearMemory ();
+ 	if (!*error)
+@@ -1370,7 +1388,11 @@ void Quit (char *error)
+ 
+ 	if (error && *error)
+ 	{
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++	  movedata (FP_SEG(screen),7,0xb800,0,7*160);
++#else
+ 	  movedata ((unsigned)screen,7,0xb800,0,7*160);
++#endif
+ 	  gotoxy (10,4);
+ 	  puts(error);
+ 	  gotoxy (1,8);
+@@ -1381,7 +1403,11 @@ void Quit (char *error)
+ 	{
+ 		clrscr();
+ 		#ifndef JAPAN
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++		movedata (FP_SEG(screen),7,0xb800,0,4000);
++#else
+ 		movedata ((unsigned)screen,7,0xb800,0,4000);
++#endif
+ 		gotoxy(1,24);
+ 		#endif
+ //asm	mov	bh,0
+@@ -1444,6 +1470,21 @@ void    DemoLoop (void)
+ 	}
+ 
+ 
++#ifdef OO2REF	/* OO-2 reference: headless: id's four demos in the attract loop's order, then quit */
++	{
++		void oo2ref_golden_close (void);
++
++		for (i = 0;i < 4;i++)
++		{
++			PlayDemo (LastDemo++%4);
++			if (playstate == ex_abort)
++				break;
++		}
++		oo2ref_golden_close ();
++		Quit ("");
++	}
++#endif
++
+ //
+ // main game cycle
+ //
+diff --git a/WOLFSRC/WL_MENU.C b/WOLFSRC/WL_MENU.C
+index 4e18c49..f04a8f2 100644
+--- a/WOLFSRC/WL_MENU.C
++++ b/WOLFSRC/WL_MENU.C
+@@ -100,7 +100,11 @@ MainMenu[]=
+ #endif
+ },
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, so every declarator after the first is far already */
++SndMenu[]=
++#else
+ far SndMenu[]=
++#endif
+ {
+ #ifdef JAPAN
+ 	{1,"",0},
+@@ -131,7 +135,11 @@ far SndMenu[]=
+ #endif
+ },
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, so every declarator after the first is far already */
++CtlMenu[]=
++#else
+ far CtlMenu[]=
++#endif
+ {
+ #ifdef JAPAN
+ 	{0,"",0},
+@@ -153,7 +161,11 @@ far CtlMenu[]=
+ #pragma warn +sus
+ 
+ #ifndef SPEAR
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, so every declarator after the first is far already */
++NewEmenu[]=
++#else
+ far NewEmenu[]=
++#endif
+ {
+ #ifdef JAPAN
+ #ifdef JAPDEMO
+@@ -226,7 +238,11 @@ far NewEmenu[]=
+ #endif
+ 
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, so every declarator after the first is far already */
++NewMenu[]=
++#else
+ far NewMenu[]=
++#endif
+ {
+ #ifdef JAPAN
+ 	{1,"",0},
+@@ -241,7 +257,11 @@ far NewMenu[]=
+ #endif
+ },
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, so every declarator after the first is far already */
++LSMenu[]=
++#else
+ far LSMenu[]=
++#endif
+ {
+ 	{1,"",0},
+ 	{1,"",0},
+@@ -255,7 +275,11 @@ far LSMenu[]=
+ 	{1,"",0}
+ },
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, so every declarator after the first is far already */
++CusMenu[]=
++#else
+ far CusMenu[]=
++#endif
+ {
+ 	{1,"",0},
+ 	{0,"",0},
+@@ -307,15 +331,27 @@ static byte
+ 	"\x13","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?",
+ 	"?","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?",
+ 	"?","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?"
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++					};	// DEBUG - consolidate these
++static byte
++					far ExtScanCodes[] =	// Scan codes with >1 char names
++#else
+ 					},	// DEBUG - consolidate these
+ 					far ExtScanCodes[] =	// Scan codes with >1 char names
++#endif
+ 					{
+ 	1,0xe,0xf,0x1d,0x2a,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,
+ 	0x3f,0x40,0x41,0x42,0x43,0x44,0x57,0x59,0x46,0x1c,0x36,
+ 	0x37,0x38,0x47,0x49,0x4f,0x51,0x52,0x53,0x45,0x48,
+ 	0x50,0x4b,0x4d,0x00
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++					};
++static byte
++					*ExtScanNames[] =	// Names corresponding to ExtScanCodes
++#else
+ 					},
+ 					*ExtScanNames[] =	// Names corresponding to ExtScanCodes
++#endif
+ 					{
+ 	"Esc","BkSp","Tab","Ctrl","LShft","Space","CapsLk","F1","F2","F3","F4",
+ 	"F5","F6","F7","F8","F9","F10","F11","F12","ScrlLk","Enter","RShft",
+@@ -627,8 +663,12 @@ void CP_ReadThis(void)
+ void BossKey(void)
+ {
+ 	SD_MusicOff();
++#ifdef OO2REF	/* OO-2 reference: Borland pseudo-registers as C: the same BIOS call */
++	{ union REGS r; r.x.ax = 3; int86 (0x10,&r,&r); }
++#else
+ 	_AX = 3;
+ 	geninterrupt(0x10);
++#endif
+ 	printf("C>");
+ 	while (!Keyboard[sc_Escape])
+ 	IN_ClearKeysDown();
+@@ -1781,8 +1821,12 @@ void CP_Control(void)
+ 		{
+ 			case MOUSEENABLE:
+ 				mouseenabled^=1;
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through int86, in place of Borland pseudo-registers */
++				{ union REGS r; r.x.ax = 4; r.x.cx = r.x.dx = CENTER; int86 (MouseInt,&r,&r); }
++#else
+ 				_CX=_DX=CENTER;
+ 				Mouse(4);
++#endif
+ 				DrawCtlScreen();
+ 				CusItems.curpos=-1;
+ 				ShootSnd();
+@@ -2226,7 +2270,11 @@ void EnterCtrlData(int index,CustomCtrls *cust,void (*DrawRtn)(int),void (*Print
+ 	{
+ 	 case MOUSE:
+ 	   Mouse(3);
++#ifdef OO2REF	/* OO-2 reference: the mouse driver's answer, in place of Borland pseudo-registers */
++	   button=oo2ref_mouseregs.x.bx;
++#else
+ 	   button=_BX;
++#endif
+ 	   switch(button)
+ 	   {
+ 	case 1: result=1; break;
+@@ -3076,8 +3124,12 @@ void SetupControlPanel(void)
+ 	//
+ 	// CENTER MOUSE
+ 	//
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through int86, in place of Borland pseudo-registers */
++	{ union REGS r; r.x.ax = 4; r.x.cx = r.x.dx = CENTER; int86 (MouseInt,&r,&r); }
++#else
+ 	_CX=_DX=CENTER;
+ 	Mouse(4);
++#endif
+ }
+ 
+ 
+@@ -3504,38 +3556,59 @@ void ReadAnyControl(ControlInfo *ci)
+ 		// CHECK MOUSE BUTTONS
+ 
+ 		Mouse(3);
++#ifdef OO2REF	/* OO-2 reference: the mouse driver's answer, in place of Borland pseudo-registers */
++		mousex=oo2ref_mouseregs.x.cx;
++		mousey=oo2ref_mouseregs.x.dx;
++#else
+ 		mousex=_CX;
+ 		mousey=_DX;
++#endif
+ 
+ 		if (mousey<CENTER-SENSITIVE)
+ 		{
+ 			ci->dir=dir_North;
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through int86, in place of Borland pseudo-registers */
++			{ union REGS r; r.x.ax = 4; r.x.cx = r.x.dx = CENTER; int86 (MouseInt,&r,&r); }
++#else
+ 			_CX=_DX=CENTER;
+ 			Mouse(4);
++#endif
+ 			mouseactive=1;
+ 		}
+ 		else
+ 		if (mousey>CENTER+SENSITIVE)
+ 		{
+ 			ci->dir=dir_South;
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through int86, in place of Borland pseudo-registers */
++			{ union REGS r; r.x.ax = 4; r.x.cx = r.x.dx = CENTER; int86 (MouseInt,&r,&r); }
++#else
+ 			_CX=_DX=CENTER;
+ 			Mouse(4);
++#endif
+ 			mouseactive=1;
+ 		}
+ 
+ 		if (mousex<CENTER-SENSITIVE)
+ 		{
+ 			ci->dir=dir_West;
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through int86, in place of Borland pseudo-registers */
++			{ union REGS r; r.x.ax = 4; r.x.cx = r.x.dx = CENTER; int86 (MouseInt,&r,&r); }
++#else
+ 			_CX=_DX=CENTER;
+ 			Mouse(4);
++#endif
+ 			mouseactive=1;
+ 		}
+ 		else
+ 		if (mousex>CENTER+SENSITIVE)
+ 		{
+ 			ci->dir=dir_East;
++#ifdef OO2REF	/* OO-2 reference: the mouse driver called through int86, in place of Borland pseudo-registers */
++			{ union REGS r; r.x.ax = 4; r.x.cx = r.x.dx = CENTER; int86 (MouseInt,&r,&r); }
++#else
+ 			_CX=_DX=CENTER;
+ 			Mouse(4);
++#endif
+ 			mouseactive=1;
+ 		}
+ 
+@@ -3781,7 +3854,11 @@ void StartCPMusic(int song)
+ 		mmerror = false;
+ 	else
+ 	{
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++		MM_SetLock((memptr *)&audiosegs[STARTMUSIC + chunk],true);
++#else
+ 		MM_SetLock(&((memptr)audiosegs[STARTMUSIC + chunk]),true);
++#endif
+ 		SD_StartMusic((MusicGroup far *)audiosegs[STARTMUSIC + chunk]);
+ 	}
+ }
+diff --git a/WOLFSRC/WL_MENU.H b/WOLFSRC/WL_MENU.H
+index 4838ffe..6cfdd71 100644
+--- a/WOLFSRC/WL_MENU.H
++++ b/WOLFSRC/WL_MENU.H
+@@ -104,7 +104,11 @@ typedef struct {
+ 		int allowed[4];
+ 		} CustomCtrls;
+ 
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++extern CP_itemtype far MainMenu[],NewEMenu[];
++#else
+ extern CP_itemtype far MainMenu[],far NewEMenu[];
++#endif
+ extern CP_iteminfo MainItems;
+ 
+ //
+diff --git a/WOLFSRC/WL_PLAY.C b/WOLFSRC/WL_PLAY.C
+index ff3a82c..7714608 100644
+--- a/WOLFSRC/WL_PLAY.C
++++ b/WOLFSRC/WL_PLAY.C
+@@ -68,7 +68,12 @@ int			viewsize;
+ boolean		buttonheld[NUMBUTTONS];
+ 
+ boolean		demorecord,demoplayback;
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++char		far *demoptr;
++char		far *lastdemoptr;
++#else
+ char		far *demoptr, far *lastdemoptr;
++#endif
+ memptr		demobuffer;
+ 
+ //
+@@ -378,8 +383,13 @@ void PollMouseMove (void)
+ 	int	mousexmove,mouseymove;
+ 
+ 	Mouse(MDelta);
++#ifdef OO2REF	/* OO-2 reference: the mouse driver's answer, in place of Borland pseudo-registers */
++	mousexmove = oo2ref_mouseregs.x.cx;
++	mouseymove = oo2ref_mouseregs.x.dx;
++#else
+ 	mousexmove = _CX;
+ 	mouseymove = _DX;
++#endif
+ 
+ 	controlx += mousexmove*10/(13-mouseadjustment);
+ 	controly += mouseymove*20/(13-mouseadjustment);
+@@ -1004,8 +1014,16 @@ void StopMusic(void)
+ 	for (i = 0;i < LASTMUSIC;i++)
+ 		if (audiosegs[STARTMUSIC + i])
+ 		{
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++			MM_SetPurge((memptr *)&audiosegs[STARTMUSIC + i],3);
++#else
+ 			MM_SetPurge(&((memptr)audiosegs[STARTMUSIC + i]),3);
++#endif
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++			MM_SetLock((memptr *)&audiosegs[STARTMUSIC + i],false);
++#else
+ 			MM_SetLock(&((memptr)audiosegs[STARTMUSIC + i]),false);
++#endif
+ 		}
+ }
+ 
+@@ -1037,7 +1055,11 @@ void StartMusic(void)
+ 		mmerror = false;
+ 	else
+ 	{
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++		MM_SetLock((memptr *)&audiosegs[STARTMUSIC + chunk],true);
++#else
+ 		MM_SetLock(&((memptr)audiosegs[STARTMUSIC + chunk]),true);
++#endif
+ 		SD_StartMusic((MusicGroup far *)audiosegs[STARTMUSIC + chunk]);
+ 	}
+ }
+@@ -1077,7 +1099,12 @@ extern 	byte	far	gamepal;
+ 
+ void InitRedShifts (void)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	byte	far *workptr;
++	byte	far *baseptr;
++#else
+ 	byte	far *workptr, far *baseptr;
++#endif
+ 	int		i,j,delta;
+ 
+ 
+@@ -1427,6 +1454,10 @@ void PlayLoop (void)
+ 		#endif
+ 
+ 		gamestate.TimeCount+=tics;
++#ifdef OO2REF	/* OO-2 reference: the golden checksums, one a step of id's demo playback */
++		if (demoplayback)
++		{ void oo2ref_golden_step (void); oo2ref_golden_step (); }
++#endif
+ 
+ 		SD_Poll ();
+ 		UpdateSoundLoc();	// JAB
+diff --git a/WOLFSRC/WL_SCALE.C b/WOLFSRC/WL_SCALE.C
+index 5b4a415..e48d90b 100644
+--- a/WOLFSRC/WL_SCALE.C
++++ b/WOLFSRC/WL_SCALE.C
+@@ -75,7 +75,11 @@ void SetupScaling (int maxscaleheight)
+ 	for (i=1;i<MAXSCALEHEIGHT;i++)
+ 	{
+ 		if (scaledirectory[i])
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++			MM_FreePtr ((memptr *)&scaledirectory[i]);
++#else
+ 			MM_FreePtr (&(memptr)scaledirectory[i]);
++#endif
+ 		if (i>=stepbytwo)
+ 			i += 2;
+ 	}
+@@ -87,15 +91,27 @@ void SetupScaling (int maxscaleheight)
+ // build the compiled scalers
+ //
+ 	stepbytwo = viewheight/2;	// save space by double stepping
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++	MM_GetPtr ((memptr *)&work,20000);
++#else
+ 	MM_GetPtr (&(memptr)work,20000);
++#endif
+ 
+ 	for (i=1;i<=maxscaleheight;i++)
+ 	{
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++		BuildCompScale (i*2,(memptr *)&scaledirectory[i]);
++#else
+ 		BuildCompScale (i*2,&(memptr)scaledirectory[i]);
++#endif
+ 		if (i>=stepbytwo)
+ 			i+= 2;
+ 	}
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++	MM_FreePtr ((memptr *)&work);
++#else
+ 	MM_FreePtr (&(memptr)work);
++#endif
+ 
+ //
+ // compact memory and lock down scalers
+@@ -103,8 +119,16 @@ void SetupScaling (int maxscaleheight)
+ 	MM_SortMem ();
+ 	for (i=1;i<=maxscaleheight;i++)
+ 	{
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the same address, as a memptr * */
++		MM_SetLock ((memptr *)&scaledirectory[i],true);
++#else
+ 		MM_SetLock (&(memptr)scaledirectory[i],true);
++#endif
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++		fullscalefarcall[i] = FP_SEG(scaledirectory[i]);
++#else
+ 		fullscalefarcall[i] = (unsigned)scaledirectory[i];
++#endif
+ 		fullscalefarcall[i] <<=16;
+ 		fullscalefarcall[i] += scaledirectory[i]->codeofs[0];
+ 		if (i>=stepbytwo)
+@@ -210,7 +234,11 @@ unsigned BuildCompScale (int height, memptr *finalspot)
+ 			*code++ = 0x26;
+ 			*code++ = 0x88;
+ 			*code++ = 0x85;
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: store the word, then step past it */
++			*(unsigned far *)code = startpix*SCREENBWIDE, code += 2;
++#else
+ 			*((unsigned far *)code)++ = startpix*SCREENBWIDE;
++#endif
+ 		}
+ 
+ 	}
+@@ -246,6 +274,9 @@ extern	unsigned	maskword;
+ byte	mask1,mask2,mask3;
+ 
+ 
++#ifdef OO2REF	/* OO-2 reference: Borland inline asm that uses bp: moved whole into an assembly file */
++// ScaleLine is in wl_draw_a.S, translated instruction for instruction
++#else
+ void near ScaleLine (void)
+ {
+ asm	mov	cx,WORD PTR [linescale+2]
+@@ -392,6 +423,7 @@ asm	jmp	scaletriple					// do the next segment
+ 
+ 
+ }
++#endif
+ 
+ 
+ /*
+@@ -434,9 +466,18 @@ void ScaleShape (int xcenter, int shapenum, unsigned height)
+ 	if (!scale || scale>maxscale)
+ 		return;								// too close or far away
+ 	comptable = scaledirectory[scale];
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++
++	*(((unsigned *)&linescale)+1)=FP_SEG(comptable);	// seg of far call
++#else
+ 
+ 	*(((unsigned *)&linescale)+1)=(unsigned)comptable;	// seg of far call
++#endif
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++	*(((unsigned *)&linecmds)+1)=FP_SEG(shape);		// seg of shape
++#else
+ 	*(((unsigned *)&linecmds)+1)=(unsigned)shape;		// seg of shape
++#endif
+ 
+ //
+ // scale to the left (from pixel 31 to shape->leftpix)
+@@ -448,7 +489,11 @@ void ScaleShape (int xcenter, int shapenum, unsigned height)
+ 
+ 	while ( --srcx >=stopx && slinex>0)
+ 	{
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word (offset) of linecmds */
++		*(unsigned *)&linecmds = *cmdptr--;
++#else
+ 		(unsigned)linecmds = *cmdptr--;
++#endif
+ 		if ( !(slinewidth = comptable->width[srcx]) )
+ 			continue;
+ 
+@@ -531,7 +576,11 @@ void ScaleShape (int xcenter, int shapenum, unsigned height)
+ 
+ 	while ( ++srcx <= stopx && (slinex+=slinewidth)<viewwidth)
+ 	{
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word (offset) of linecmds */
++		*(unsigned *)&linecmds = *cmdptr++;
++#else
+ 		(unsigned)linecmds = *cmdptr++;
++#endif
+ 		if ( !(slinewidth = comptable->width[srcx]) )
+ 			continue;
+ 
+@@ -636,9 +685,18 @@ void SimpleScaleShape (int xcenter, int shapenum, unsigned height)
+ 
+ 	scale = height>>1;
+ 	comptable = scaledirectory[scale];
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++
++	*(((unsigned *)&linescale)+1)=FP_SEG(comptable);	// seg of far call
++#else
+ 
+ 	*(((unsigned *)&linescale)+1)=(unsigned)comptable;	// seg of far call
++#endif
++#ifdef OO2REF	/* OO-2 reference: a _seg pointer is a far pointer here: take its segment */
++	*(((unsigned *)&linecmds)+1)=FP_SEG(shape);		// seg of shape
++#else
+ 	*(((unsigned *)&linecmds)+1)=(unsigned)shape;		// seg of shape
++#endif
+ 
+ //
+ // scale to the left (from pixel 31 to shape->leftpix)
+@@ -650,7 +708,11 @@ void SimpleScaleShape (int xcenter, int shapenum, unsigned height)
+ 
+ 	while ( --srcx >=stopx )
+ 	{
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word (offset) of linecmds */
++		*(unsigned *)&linecmds = *cmdptr--;
++#else
+ 		(unsigned)linecmds = *cmdptr--;
++#endif
+ 		if ( !(slinewidth = comptable->width[srcx]) )
+ 			continue;
+ 
+@@ -678,7 +740,11 @@ void SimpleScaleShape (int xcenter, int shapenum, unsigned height)
+ 
+ 	while ( ++srcx <= stopx )
+ 	{
++#ifdef OO2REF	/* OO-2 reference: a cast is not an lvalue in gcc: the low word (offset) of linecmds */
++		*(unsigned *)&linecmds = *cmdptr++;
++#else
+ 		(unsigned)linecmds = *cmdptr++;
++#endif
+ 		if ( !(slinewidth = comptable->width[srcx]) )
+ 			continue;
+ 
+diff --git a/WOLFSRC/WL_TEXT.C b/WOLFSRC/WL_TEXT.C
+index 9ed3ec1..6f4a3f0 100644
+--- a/WOLFSRC/WL_TEXT.C
++++ b/WOLFSRC/WL_TEXT.C
+@@ -542,7 +542,12 @@ void BackPage (void)
+ */
+ void CacheLayoutGraphics (void)
+ {
++#ifdef OO2REF	/* OO-2 reference: gcc's far qualifies the type, not each declarator: one declaration each */
++	char	far *bombpoint;
++	char	far *textstart;
++#else
+ 	char	far *bombpoint, far *textstart;
++#endif
+ 	char	ch;
+ 
+ 	textstart = text;
