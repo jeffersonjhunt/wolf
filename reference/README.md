@@ -15,7 +15,8 @@ make goldens GATE="<oocs>/tools/gate.sh build/goldens.log"
 `make goldens` ([../tools/ref/goldens.sh](../tools/ref/goldens.sh)):
 
 1. takes id's code from git as it was imported: the tree named in [REF](REF), which is `wolf3d/`'s in W1's first
-   commit and id's own tree at commit `05167784` byte for byte. Later changes to `wolf3d/` (the port's) can't move
+   commit: id's tree at commit `05167784`, every file byte for byte, less the installer and id's built programs,
+   which the build doesn't use (THIRD-PARTY.md). Later changes to `wolf3d/` (the port's) can't move
    the goldens;
 2. builds the image, named by the Dockerfile's hash. gcc-ia16's packages are amd64 only, so on an arm64 host it runs
    under the container runtime's emulation; the runs are deterministic in cycles, so that can't change a result;
