@@ -1,0 +1,9 @@
+# W0: the card boots, WOLF3D starts from its bundle on WOLF:, starts OOGS and finds every data file at its size.
+# Any "wolf: FAIL" line (a data file missing or the wrong size, or OOGS not starting) fails the test.
+fail wolf: FAIL
+# COM1's prompt, then the screen's: the card's Startup makes WOLF: current, where WOLF3D.APP is
+wait SYSTEM:/>
+wait-screen WOLF:/>
+usb WOLF3D\r
+wait wolf: OOGS
+wait wolf: ready

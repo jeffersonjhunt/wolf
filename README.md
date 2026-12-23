@@ -17,12 +17,12 @@ workloads"): the OO-AP casts the rays, the video card draws the scaled columns, 
 | [spec.md](spec.md) | what the port is, what "done" means, the platform's rules |
 | [PLAN.md](PLAN.md) | the work: Phase A the software port, Phase B the requirements, Phase C the move onto new capabilities |
 | [docs/requirements.md](docs/requirements.md) | what the cards and the machine could add, and what each would gain |
-| [docs/BUILD.md](docs/BUILD.md) | the SDK, `OO2SDK`, and getting the game data |
+| [docs/BUILD.md](docs/BUILD.md) | the build: the SDK, `OO2SDK`, the card, the test, and getting the game data |
 | [CLAUDE.md](CLAUDE.md) | how to work here (for people and agents) |
 
 The work is tracked as issues in this repository, on the OOCS board.
 
-Builds with the **OO-2 SDK 0.3.0** (OODOS 2.13's card, oocc 1.10).
+Builds with the **OO-2 SDK 0.4.0** (OODOS 2.14's card, oocc 1.11.0, kit oo2/0.15), and the OOGS it carries.
 
 ## The game data
 

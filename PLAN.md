@@ -36,12 +36,12 @@ Phase C   X1 DMA frame (O1) ─> X2 stride port (V6) ─> X3 scaled column (V4) 
 
 **The port is OOGS's test bed, and the two progress in tandem** (the owner, 2026-12-23). The port draws, plays
 sound, reads input and paces its frames through OOGS, and never keeps its own copy of something OOGS does;
-`src/oo2/` holds only what OOGS doesn't cover (files, memory, the bundle). W0-W4 need no OOGS: they are the window in
-which oogs's G1 (core) and G2 (drawing) are built. Then:
+`src/oo2/` holds only what OOGS doesn't cover (files, memory, the bundle). OOGS comes with the SDK: 0.4.0 carries its
+G1 (core) and G2 (drawing) (the owner, 2026-12-23). W1-W4 need no more of it than W0's link. Then:
 
 | The port's unit | Needs from OOGS |
 | --- | --- |
-| W0 | the library linked at a pinned commit of oogs's `main` |
+| W0 | the library linked as the pinned SDK carries it (`oogs.lib`, `gs.h`; SDK 0.4.0: oogs `99c1a668`) |
 | W5 video and 2D | G1 (display, surfaces, transfers) and G2 (drawing) |
 | W6 renderer | G5's software path (S2's scaled column is offered to it) |
 | W7 input and loop | G1's input and frame clock |
@@ -80,11 +80,13 @@ Wolfenstein 3D's own.
 
 ## W0 — Scaffold
 
-- A `Makefile` modelled on oocs `examples/starter` and DOOM's: `OO2SDK` with the version pinned in the README, the
-  oogs library built from its pinned commit,
+- A `Makefile` modelled on oocs `examples/starter` and DOOM's: `OO2SDK` with the version pinned in the README (SDK
+  0.4.0, the owner, 2026-12-23), OOGS linked as that SDK carries it (`oogs.lib`; nothing built from oogs's source),
   `cl65 -t oodos -O` with warnings as errors, `make data` (fetches the game data into `private/` and checks it),
   `make card`, `make run`, `make test` and `make clean`.
 - `tools/` in `python3 -I`, standard library only where possible.
+- A minimal program in `src/`: it starts OOGS and reads the caps, and checks each data file's size where the card puts
+  it.
 - `test/wolf.test`: boot, run the program, wait for its ready line.
 - **Done:** `make clean test` passes from a fresh clone that has only the SDK and `private/`'s data.
 
