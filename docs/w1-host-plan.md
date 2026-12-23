@@ -3,7 +3,7 @@
 Issue 6. The host build is "the port's code, built natively with oocc's widths (16-bit `int`), so the host tests
 what the card runs" ([PLAN.md](../PLAN.md), W1). It is done when it matches the goldens on every step of id's four
 demos (`make goldens`, [reference/README.md](../reference/README.md)). This is the plan for it: nothing of it is
-written yet. The questions for the owner are at the end.
+written yet. The owner's decisions on its questions are at the end (section 5).
 
 It rests on a survey of id's code as imported (`wolf3d/WOLFSRC`) and on what spike S4 found
 ([spikes/golden/README.md](../spikes/golden/README.md)). DOOM's D1 is the model: its host build is id's code with a
@@ -79,8 +79,8 @@ The options:
      `long`, `char` and the system headers alone). id's files stay as they are; the rewrite is mechanical and
      checked by a test that it changed only those tokens. `sizeof`, structs and stores are then 16-bit, as on the
      card.
-   - **The compiler flags match oocc's choices:** `-fsigned-char` with oocc's `-j`, or unsigned on both if the owner
-     prefers (question 2); `-fshort-enums`, as oocc's enums; `#pragma pack(1)`, as oocc and Borland pack.
+   - **The compiler flags match oocc's choices:** `-funsigned-char`, as oocc's plain `char` (decision 2: id's code is
+     changed where it needs a sign); `-fshort-enums`, as oocc's enums; `#pragma pack(1)`, as oocc and Borland pack.
    - **Promotion, the part rewriting can't fix,** is found by an audit: a clang syntax-tree pass (DOOM's
      `tools/audit16/ast16.py` in reverse) that lists every expression whose operands are 16-bit and whose value is
      used at more than 16 bits before it is stored: compared, divided, shifted right, widened to `long`, used as an
@@ -224,33 +224,40 @@ About three to four weeks in all, most of it in steps 3 to 5.
 - **Byte-sized enums on oocc** (section 1): beyond ReadConfig, every struct holding an enum changes size on the
   card, saved games among them (W10). The host with `-fshort-enums` shows the same layout as the card.
 
-## 5. Questions for the owner
+## 5. The owner's decisions
+
+The owner, 2026-12-23, on wolf issue 6: **"L1 yes, L2 yes, 1-6 as recommended"**. L1 and L2 were about the import
+(THIRD-PARTY.md). For the six questions below, "as recommended" took the coordinator's recommendation, which
+differs from this plan's own on question 2 only; each decision is given under its question.
 
 1. **How the host keeps 16-bit `int`:** a native build with id's `int` and `unsigned` rewritten to 16-bit types at
    build time, oocc's `char` and enum choices as compiler flags, and a clang audit plus a sanitizer run for promotion
-   (section 1, option 4), or one of the others? *Recommendation: option 4.* It keeps id's files as they are, and the
-   host stays a native build that can be debugged and run in every test; run816 (option 3) is worth keeping in mind
-   as a second check, but it shares the card's compiler and so can't catch that compiler's mistakes.
-2. **Plain `char`:** build the port with oocc's `-j` (signed, as Borland's), and the host with `-fsigned-char`, or
-   keep oocc's unsigned `char` and change id's code where it needs a sign (the demo's moves, at least)?
-   *Recommendation: `-j` on the card and `-fsigned-char` on the host.* id's code was written for a signed `char`;
-   with it, the places that depend on it need no change, and the host and the card agree.
+   (section 1, option 4), or one of the others?
+   **Decided: option 4.** It keeps id's files as they are, and the host stays a native build that can be debugged and
+   run in every test; run816 (option 3) stays in mind as a second check, but it shares the card's compiler and so
+   can't catch that compiler's mistakes.
+2. **Plain `char`:** build the port with oocc's `-j` (signed, as Borland's), or keep oocc's unsigned `char` and change
+   id's code where it needs a sign?
+   **Decided: oocc's unsigned `char` on the card, `-funsigned-char` on the host, and id's code changed where it needs
+   a sign** (the demo's moves in PollControls, at least, read through `char far *demoptr`), each change marked
+   `/* OO-2: */`, as DOOM did. DOOM found that the SDK's C library is built for an unsigned `char`, so oocc's `-j`
+   can't be used. The audit (section 1) and the goldens find the places that need a sign: any `char` compared with,
+   or widened into, a signed value.
 3. **If the sound timing matters** (section 3, found by step 1): model the reference's drawing time on the host
-   with a fixed charge a step, taken from the log; or change the port so the sound is timed in game tics (the
-   effect's service stepped by the logic, not the interrupt), which is deterministic on every machine but would make
-   the goldens' reference differ in the same way? *Recommendation: find out first (step 1); if it matters, time
-   the sound in game tics in both the port and the reference (one change under a define in the reference patch),
-   and make new goldens.* That keeps the demos in sync on the card, whatever its drawing costs, and the change is
-   small. The cost is goldens one step away from id's exact behaviour, and that should be the owner's call.
-4. **The enum size on oocc:** fix each `sizeof` read and write of an enum in id's code (ReadConfig, WriteConfig, the
-   saved games) with a 16-bit temporary, or ask oocc for an option that makes enums `int`-sized (to go on this repo's
-   issue for the need, for the owner to file)? *Recommendation: ask oocc for the option, and fix ReadConfig and
-   WriteConfig in id's code meanwhile;* the option would also make every struct match Borland's without auditing them
-   one by one, and DOOM's requirement C5 is about the same property.
-5. **The tables on the card:** made on the host by `tools/mktables.c` for every view size and built into the
-   program, or computed on the card by integer code? *Recommendation: made on the host.* `pixelangle` for all of
-   id's view sizes (4 to 19 in its menu, and 20) is about 6.5 KB, and `finetangent` and `sintable` 5.4 KB; the check against TABLES.BIN covers them all, and the card has no
-   floating point.
-6. **How much of the renderer the W1 host draws:** nothing (the pixel calls are stubs, and the renderer's logic
-   runs), or a frame buffer from the start? *Recommendation: nothing in W1;* the frame buffer is W5's and W6's, and
-   the goldens don't depend on pixels.
+   with a fixed charge a step, or time the sound in game tics in the port and the reference?
+   **Decided: find out first (step 1); if it matters, time the sound in game tics in both the port and the reference
+   (one change under a define in the reference patch), and make new goldens.** That keeps the demos in sync on the
+   card whatever its drawing costs; the goldens are then one step away from id's exact behaviour, which the owner
+   accepted.
+4. **The enum size on oocc:** fix each `sizeof` read and write of an enum in id's code, or ask oocc for an option that
+   makes enums `int`-sized?
+   **Decided: ask oocc for the option, and fix ReadConfig and WriteConfig in id's code meanwhile.** The need is
+   requirement C1 in [requirements.md](requirements.md) ("The compiler"), for the owner to file in oocc.
+5. **The tables on the card:** made on the host for every view size and built into the program, or computed on the
+   card by integer code?
+   **Decided: made on the host** by `tools/mktables.c`. `pixelangle` for all of id's view sizes (4 to 19 in its menu,
+   and 20) is about 6.5 KB, and `finetangent` and `sintable` 5.4 KB; the check against TABLES.BIN covers them, and the
+   card has no floating point.
+6. **How much of the renderer the W1 host draws:** nothing, or a frame buffer from the start?
+   **Decided: nothing in W1.** The pixel calls are stubs and the renderer's logic runs; the frame buffer is W5's and
+   W6's, and the goldens don't depend on pixels.
