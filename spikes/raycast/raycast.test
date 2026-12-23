@@ -1,0 +1,6 @@
+# S1: the ray cast's views on the card (main.c). It runs on COM1's terminal, so its lines reach COM1 as they are.
+# Only the last line is waited for: each wait stops the machine, and its debugger output would split a line.
+fail rc: FAIL
+wait SYSTEM:/> 
+type RAYCAST\r
+wait rc: done
