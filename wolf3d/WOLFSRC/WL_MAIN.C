@@ -1176,7 +1176,7 @@ void InitGame (void)
 		CA_CacheGrChunk (ERRORSCREEN);
 		screen = grsegs[ERRORSCREEN];
 		ShutdownId();
-		movedata ((unsigned)screen,7+7*160,0xb800,0,17*160);
+		OO2_TextScreen ((byte far *)screen+7+7*160,17*160);	/* OO-2: the text screen is the platform's: no segments */
 		gotoxy (1,23);
 		exit(1);
 	}
@@ -1370,7 +1370,7 @@ void Quit (char *error)
 
 	if (error && *error)
 	{
-	  movedata ((unsigned)screen,7,0xb800,0,7*160);
+	  OO2_TextScreen ((byte far *)screen+7,7*160);	/* OO-2: the text screen is the platform's: no segments */
 	  gotoxy (10,4);
 	  puts(error);
 	  gotoxy (1,8);
@@ -1381,7 +1381,7 @@ void Quit (char *error)
 	{
 		clrscr();
 		#ifndef JAPAN
-		movedata ((unsigned)screen,7,0xb800,0,4000);
+		OO2_TextScreen ((byte far *)screen+7,4000);	/* OO-2: the text screen is the platform's: no segments */
 		gotoxy(1,24);
 		#endif
 //asm	mov	bh,0

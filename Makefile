@@ -13,6 +13,8 @@
 #   make goldens    the golden reference (reference/README.md): id's code as imported, built for DOS in a container,
 #                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
 #                   against reference/goldens.sha256. GATE as for make test
+#   make host       build/host/wolf3d: id's code with the port's changes, built on this machine with oocc's widths,
+#                   headless (docs/w1-host-plan.md)
 #   make timing     the reference again, built with its timing log (reference/oo2ref_timing.c), into build/timing/:
 #                   its checksums must be the goldens', and tools/ref/timing.py says whether the chaingun's sound
 #                   ends where a model in game tics puts it (docs/w1-host-plan.md, section 3). GATE as for make test
@@ -110,6 +112,51 @@ goldens: $(GOLDENS)/GOLDEN.TXT
 $(GOLDENS)/GOLDEN.TXT: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh $(APPDATA) $(CONFIG) | $(B)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDENS)
 
+# The host build (docs/w1-host-plan.md): id's files, rewritten at build time to oocc's widths (tools/host16.py,
+# checked by its own test as it runs), with oocc's plain char and enums, and the port's replacements for id's
+# assembly and Borland's library (src/port/) and the headless devices (src/host/). Built from wolf3d/ as it is
+# in the worktree, with the port's changes. HOSTID are id's files it compiles; the others (ID_MM, ID_PM, ID_VL,
+# ID_IN, ID_VH, ID_SD, WL_SCALE and the .ASM files) are the machine's, replaced.
+HOSTCC     ?= cc
+HB         := $(B)/host
+HOSTID     := WL_MAIN WL_TEXT WL_MENU WL_INTER WL_GAME WL_PLAY WL_DEBUG WL_DRAW WL_STATE WL_AGENT WL_ACT1 WL_ACT2 \
+              ID_CA ID_US_1
+HOSTPORT   := $(wildcard src/port/*.c)
+HOSTDEV    := $(wildcard src/host/*.c)
+HOSTGOLD   := reference/oo2ref_golden.c
+HOSTCFLAGS := -x c -std=gnu89 -O1 -g -funsigned-char -fshort-enums -fwrapv -fno-strict-aliasing \
+              -fno-delete-null-pointer-checks -DOO2_HOST -DOO2_GOLDEN -include src/port/borland.h \
+              -I$(HB)/src -Isrc/port -Isrc/host -idirafter $(HB)/shim
+# Warnings that mean an assumption the host can't keep: a pointer held in a 16-bit integer, or a call to nothing
+# declared (whose result would be taken as a 32-bit int).
+HOSTWARN   := -Werror=int-to-pointer-cast -Werror=pointer-to-int-cast -Werror=implicit-function-declaration \
+              -Werror=int-conversion
+IDH        := $(wildcard wolf3d/WOLFSRC/*.H)
+
+host: $(HB)/wolf3d
+
+# id's files rewritten, each checked; their lower-case names (WL_MENU.C includes "wl_def.h") and Borland's empty
+# headers (borland.h includes the real ones).
+$(HB)/src/.done: $(addprefix wolf3d/WOLFSRC/,$(addsuffix .C,$(HOSTID))) $(IDH) tools/host16.py | $(B)
+	rm -rf $(HB)/src $(HB)/shim
+	mkdir -p $(HB)/src $(HB)/shim/SYS
+	python3 -I tools/host16.py rewrite $(HB)/src $(filter wolf3d/%,$^)
+	for f in $(filter wolf3d/%,$^); do python3 -I tools/host16.py check $$f $(HB)/src/$$(basename $$f) || exit 1; done
+	for f in $(HB)/src/*.H; do b=$$(basename $$f); l=$$(echo $$b | tr A-Z a-z); \
+		[ -e $(HB)/src/$$l ] || ln -s $$b $(HB)/src/$$l; done   # on a file system that minds case
+	for h in ALLOC CTYPE DOS ERRNO FCNTL IO MEM PROCESS STDIO STDLIB STRING VALUES DIR BIOS MATH TIME CONIO; do \
+		: > $(HB)/shim/$$h.H; done
+	: > '$(HB)/shim/SYS\STAT.H'
+	touch $@
+
+# The golden checksums number states by name: every statetype object id's code defines, as compiled here.
+$(HB)/oo2ref_states.c: $(HB)/src/.done reference/mkstates.py src/port/borland.h
+	for f in $(HOSTID); do $(HOSTCC) $(HOSTCFLAGS) -w -E $(HB)/src/$$f.C || exit 1; done | python3 -I reference/mkstates.py > $@
+
+$(HB)/wolf3d: $(HB)/src/.done $(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) $(HB)/oo2ref_states.c $(wildcard src/port/*.h src/host/*.h) Makefile
+	$(HOSTCC) $(HOSTCFLAGS) $(HOSTWARN) -o $@ $(addprefix $(HB)/src/,$(addsuffix .C,$(HOSTID))) \
+		$(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) $(HB)/oo2ref_states.c -lm
+
 # The timing log: the same reference with -DOO2REF_TIMING, in a run of its own so the goldens stay as they are.
 TIMING := $(B)/timing
 
@@ -126,4 +173,4 @@ $(B):
 clean:
 	rm -rf $(B)
 
-.PHONY: all sdk data card run test goldens timing clean
+.PHONY: all sdk data card run test goldens timing host clean

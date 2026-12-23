@@ -62,7 +62,7 @@ long	playerxmove,playerymove;
 
 struct atkinf
 {
-	char	tics,attack,frame;		// attack is 1 for gun, 2 for knife
+	signed char	tics,attack,frame;		// attack is 1 for gun, 2 for knife	/* OO-2: signed, as Borland's char: attack -1 ends a sequence */
 } attackinfo[4][14] =
 
 {

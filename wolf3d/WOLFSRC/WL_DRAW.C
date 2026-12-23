@@ -138,47 +138,7 @@ void AsmRefresh (void);			// in WL_DR_A.ASM
 
 #pragma warn -rvl			// I stick the return value in with ASMs
 
-fixed FixedByFrac (fixed a, fixed b)
-{
-//
-// setup
-//
-asm	mov	si,[WORD PTR b+2]	// sign of result = sign of fraction
-
-asm	mov	ax,[WORD PTR a]
-asm	mov	cx,[WORD PTR a+2]
-
-asm	or	cx,cx
-asm	jns	aok:				// negative?
-asm	neg	cx
-asm	neg	ax
-asm	sbb	cx,0
-asm	xor	si,0x8000			// toggle sign of result
-aok:
-
-//
-// multiply  cx:ax by bx
-//
-asm	mov	bx,[WORD PTR b]
-asm	mul	bx					// fraction*fraction
-asm	mov	di,dx				// di is low word of result
-asm	mov	ax,cx				//
-asm	mul	bx					// units*fraction
-asm add	ax,di
-asm	adc	dx,0
-
-//
-// put result dx:ax in 2's complement
-//
-asm	test	si,0x8000		// is the result negative?
-asm	jz	ansok:
-asm	neg	dx
-asm	neg	ax
-asm	sbb	dx,0
-
-ansok:;
-
-}
+/* OO-2: FixedByFrac's inline asm is replaced by C, in src/port/fixed.c */
 
 #pragma warn +rvl
 
@@ -252,11 +212,8 @@ void TransformActor (objtype *ob)
 //
 // calculate height (heightnumerator/(nx>>8))
 //
-	asm	mov	ax,[WORD PTR heightnumerator]
-	asm	mov	dx,[WORD PTR heightnumerator+2]
-	asm	idiv	[WORD PTR nx+1]			// nx>>8
-	asm	mov	[WORD PTR temp],ax
-	asm	mov	[WORD PTR temp+2],dx
+	temp = OO2_IDiv (heightnumerator,(int)(nx>>8));	/* OO-2: idiv [WORD PTR nx+1] in C (src/port/fixed.c):
+								   the quotient in temp's low word, the remainder in its high */
 
 	ob->viewheight = temp;
 }
@@ -325,11 +282,8 @@ boolean TransformTile (int tx, int ty, int *dispx, int *dispheight)
 //
 // calculate height (heightnumerator/(nx>>8))
 //
-	asm	mov	ax,[WORD PTR heightnumerator]
-	asm	mov	dx,[WORD PTR heightnumerator+2]
-	asm	idiv	[WORD PTR nx+1]			// nx>>8
-	asm	mov	[WORD PTR temp],ax
-	asm	mov	[WORD PTR temp+2],dx
+	temp = OO2_IDiv (heightnumerator,(int)(nx>>8));	/* OO-2: idiv [WORD PTR nx+1] in C (src/port/fixed.c):
+								   the quotient in temp's low word, the remainder in its high */
 
 	*dispheight = temp;
 
@@ -377,9 +331,7 @@ int	CalcHeight (void)
 	if (nx<mindist)
 		nx=mindist;			// don't let divide overflow
 
-	asm	mov	ax,[WORD PTR heightnumerator]
-	asm	mov	dx,[WORD PTR heightnumerator+2]
-	asm	idiv	[WORD PTR nx+1]			// nx>>8
+	return (int)OO2_IDiv (heightnumerator,(int)(nx>>8));	/* OO-2: idiv [WORD PTR nx+1] in C: the quotient, in ax */
 }
 
 
@@ -399,62 +351,7 @@ unsigned	postwidth;
 
 void	near ScalePost (void)		// VGA version
 {
-	asm	mov	ax,SCREENSEG
-	asm	mov	es,ax
-
-	asm	mov	bx,[postx]
-	asm	shl	bx,1
-	asm	mov	bp,WORD PTR [wallheight+bx]		// fractional height (low 3 bits frac)
-	asm	and	bp,0xfff8				// bp = heightscaler*4
-	asm	shr	bp,1
-	asm	cmp	bp,[maxscaleshl2]
-	asm	jle	heightok
-	asm	mov	bp,[maxscaleshl2]
-heightok:
-	asm	add	bp,OFFSET fullscalefarcall
-	//
-	// scale a byte wide strip of wall
-	//
-	asm	mov	bx,[postx]
-	asm	mov	di,bx
-	asm	shr	di,2						// X in bytes
-	asm	add	di,[bufferofs]
-
-	asm	and	bx,3
-	asm	shl	bx,3						// bx = pixel*8+pixwidth
-	asm	add	bx,[postwidth]
-
-	asm	mov	al,BYTE PTR [mapmasks1-1+bx]	// -1 because no widths of 0
-	asm	mov	dx,SC_INDEX+1
-	asm	out	dx,al						// set bit mask register
-	asm	lds	si,DWORD PTR [postsource]
-	asm	call DWORD PTR [bp]				// scale the line of pixels
-
-	asm	mov	al,BYTE PTR [ss:mapmasks2-1+bx]   // -1 because no widths of 0
-	asm	or	al,al
-	asm	jz	nomore
-
-	//
-	// draw a second byte for vertical strips that cross two bytes
-	//
-	asm	inc	di
-	asm	out	dx,al						// set bit mask register
-	asm	call DWORD PTR [bp]				// scale the line of pixels
-
-	asm	mov	al,BYTE PTR [ss:mapmasks3-1+bx]	// -1 because no widths of 0
-	asm	or	al,al
-	asm	jz	nomore
-	//
-	// draw a third byte for vertical strips that cross three bytes
-	//
-	asm	inc	di
-	asm	out	dx,al						// set bit mask register
-	asm	call DWORD PTR [bp]				// scale the line of pixels
-
-
-nomore:
-	asm	mov	ax,ss
-	asm	mov	ds,ax
+	OO2_ScalePost ();	/* OO-2: the drawing is the platform's (src/host: nothing in W1) */
 }
 
 void  FarScalePost (void)				// just so other files can call
@@ -500,7 +397,7 @@ void HitVertWall (void)
 		else
 		{
 			ScalePost ();
-			(unsigned)postsource = texture;
+			postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 			postwidth = 1;
 			postx = pixx;
 		}
@@ -529,8 +426,9 @@ void HitVertWall (void)
 		else
 			wallpic = vertwall[tilehit];
 
-		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(wallpic);
-		(unsigned)postsource = texture;
+		PM_GetPage(wallpic);	/* OO-2: the high word names the page, not its segment (there are none) */
+		postsource = (postsource & 0xffffl) | ((long)(wallpic)<<16);
+		postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 
 	}
 }
@@ -572,7 +470,7 @@ void HitHorizWall (void)
 		else
 		{
 			ScalePost ();
-			(unsigned)postsource = texture;
+			postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 			postwidth = 1;
 			postx = pixx;
 		}
@@ -601,8 +499,9 @@ void HitHorizWall (void)
 		else
 			wallpic = horizwall[tilehit];
 
-		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(wallpic);
-		(unsigned)postsource = texture;
+		PM_GetPage(wallpic);	/* OO-2: the high word names the page, not its segment (there are none) */
+		postsource = (postsource & 0xffffl) | ((long)(wallpic)<<16);
+		postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 	}
 
 }
@@ -639,7 +538,7 @@ void HitHorizDoor (void)
 		else
 		{
 			ScalePost ();
-			(unsigned)postsource = texture;
+			postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 			postwidth = 1;
 			postx = pixx;
 		}
@@ -670,8 +569,9 @@ void HitHorizDoor (void)
 			break;
 		}
 
-		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(doorpage);
-		(unsigned)postsource = texture;
+		PM_GetPage(doorpage);	/* OO-2: the high word names the page, not its segment (there are none) */
+		postsource = (postsource & 0xffffl) | ((long)(doorpage)<<16);
+		postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 	}
 }
 
@@ -707,7 +607,7 @@ void HitVertDoor (void)
 		else
 		{
 			ScalePost ();
-			(unsigned)postsource = texture;
+			postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 			postwidth = 1;
 			postx = pixx;
 		}
@@ -738,8 +638,9 @@ void HitVertDoor (void)
 			break;
 		}
 
-		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(doorpage+1);
-		(unsigned)postsource = texture;
+		PM_GetPage(doorpage+1);	/* OO-2: the high word names the page, not its segment (there are none) */
+		postsource = (postsource & 0xffffl) | ((long)(doorpage+1)<<16);
+		postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 	}
 }
 
@@ -786,7 +687,7 @@ void HitHorizPWall (void)
 		else
 		{
 			ScalePost ();
-			(unsigned)postsource = texture;
+			postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 			postwidth = 1;
 			postx = pixx;
 		}
@@ -803,8 +704,9 @@ void HitHorizPWall (void)
 
 		wallpic = horizwall[tilehit&63];
 
-		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(wallpic);
-		(unsigned)postsource = texture;
+		PM_GetPage(wallpic);	/* OO-2: the high word names the page, not its segment (there are none) */
+		postsource = (postsource & 0xffffl) | ((long)(wallpic)<<16);
+		postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 	}
 
 }
@@ -850,7 +752,7 @@ void HitVertPWall (void)
 		else
 		{
 			ScalePost ();
-			(unsigned)postsource = texture;
+			postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 			postwidth = 1;
 			postx = pixx;
 		}
@@ -867,8 +769,9 @@ void HitVertPWall (void)
 
 		wallpic = vertwall[tilehit&63];
 
-		*( ((unsigned *)&postsource)+1) = (unsigned)PM_GetPage(wallpic);
-		(unsigned)postsource = texture;
+		PM_GetPage(wallpic);	/* OO-2: the high word names the page, not its segment (there are none) */
+		postsource = (postsource & 0xffffl) | ((long)(wallpic)<<16);
+		postsource = (postsource & 0xffff0000l) | texture;	/* OO-2: a cast is not an lvalue: the low word */
 	}
 
 }
@@ -971,44 +874,7 @@ void VGAClearScreen (void)
 {
  unsigned ceiling=vgaCeiling[gamestate.episode*10+mapon];
 
-  //
-  // clear the screen
-  //
-asm	mov	dx,SC_INDEX
-asm	mov	ax,SC_MAPMASK+15*256	// write through all planes
-asm	out	dx,ax
-
-asm	mov	dx,80
-asm	mov	ax,[viewwidth]
-asm	shr	ax,2
-asm	sub	dx,ax					// dx = 40-viewwidth/2
-
-asm	mov	bx,[viewwidth]
-asm	shr	bx,3					// bl = viewwidth/8
-asm	mov	bh,BYTE PTR [viewheight]
-asm	shr	bh,1					// half height
-
-asm	mov	es,[screenseg]
-asm	mov	di,[bufferofs]
-asm	mov	ax,[ceiling]
-
-toploop:
-asm	mov	cl,bl
-asm	rep	stosw
-asm	add	di,dx
-asm	dec	bh
-asm	jnz	toploop
-
-asm	mov	bh,BYTE PTR [viewheight]
-asm	shr	bh,1					// half height
-asm	mov	ax,0x1919
-
-bottomloop:
-asm	mov	cl,bl
-asm	rep	stosw
-asm	add	di,dx
-asm	dec	bh
-asm	jnz	bottomloop
+	OO2_ClearView (ceiling);	/* OO-2: the drawing is the platform's (src/host: nothing in W1) */
 }
 
 //==========================================================================
@@ -1343,12 +1209,7 @@ void	ThreeDRefresh (void)
 //
 // clear out the traced array
 //
-asm	mov	ax,ds
-asm	mov	es,ax
-asm	mov	di,OFFSET spotvis
-asm	xor	ax,ax
-asm	mov	cx,2048							// 64*64 / 2
-asm	rep stosw
+	memset (spotvis,0,sizeof(spotvis));	/* OO-2: rep stosw in C */
 
 	bufferofs += screenofs;
 
@@ -1380,15 +1241,7 @@ asm	rep stosw
 	bufferofs -= screenofs;
 	displayofs = bufferofs;
 
-	asm	cli
-	asm	mov	cx,[displayofs]
-	asm	mov	dx,3d4h		// CRTC address register
-	asm	mov	al,0ch		// start address high register
-	asm	out	dx,al
-	asm	inc	dx
-	asm	mov	al,ch
-	asm	out	dx,al   	// set the high byte
-	asm	sti
+	OO2_ShowPage (displayofs);	/* OO-2: the CRTC's start address is the platform's */
 
 	bufferofs += SCREENSIZE;
 	if (bufferofs > PAGE3START)

@@ -126,6 +126,7 @@ void TicDelay(int count);
 void CacheLump(int lumpstart,int lumpend);
 void UnCacheLump(int lumpstart,int lumpend);
 void StartCPMusic(int song);
+void FreeMusic (void);	/* OO-2: declared, as the port's compilers want every call declared */
 int  Confirm(char far *string);
 void Message(char far *string);
 void CheckPause(void);

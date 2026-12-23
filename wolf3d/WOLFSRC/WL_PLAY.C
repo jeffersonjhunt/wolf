@@ -499,8 +499,8 @@ void PollControls (void)
 			buttonbits >>= 1;
 		}
 
-		controlx = *demoptr++;
-		controly = *demoptr++;
+		controlx = (signed char)*demoptr++;	/* OO-2: signed, as Borland's char: a move left or back is negative */
+		controly = (signed char)*demoptr++;
 
 		if (demoptr == lastdemoptr)
 			playstate = ex_completed;		// demo is done
@@ -1004,8 +1004,8 @@ void StopMusic(void)
 	for (i = 0;i < LASTMUSIC;i++)
 		if (audiosegs[STARTMUSIC + i])
 		{
-			MM_SetPurge(&((memptr)audiosegs[STARTMUSIC + i]),3);
-			MM_SetLock(&((memptr)audiosegs[STARTMUSIC + i]),false);
+			MM_SetPurge((memptr *)&audiosegs[STARTMUSIC + i],3);	/* OO-2: the address of a cast is not C */
+			MM_SetLock((memptr *)&audiosegs[STARTMUSIC + i],false);	/* OO-2: the address of a cast is not C */
 		}
 }
 
@@ -1037,7 +1037,7 @@ void StartMusic(void)
 		mmerror = false;
 	else
 	{
-		MM_SetLock(&((memptr)audiosegs[STARTMUSIC + chunk]),true);
+		MM_SetLock((memptr *)&audiosegs[STARTMUSIC + chunk],true);	/* OO-2: the address of a cast is not C */
 		SD_StartMusic((MusicGroup far *)audiosegs[STARTMUSIC + chunk]);
 	}
 }

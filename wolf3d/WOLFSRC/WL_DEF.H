@@ -941,6 +941,7 @@ void LevelCompleted (void);
 void	CheckHighScore (long score,word other);
 void Victory (void);
 void ClearSplitVWB (void);
+void PG13 (void);	/* OO-2: declared, as the port's compilers want every call declared */
 
 
 /*
@@ -1256,6 +1257,8 @@ void SpawnDeath (int tilex, int tiley);
 void SpawnAngel (int tilex, int tiley);
 void SpawnSpectre (int tilex, int tiley);
 void SpawnGhosts (int which, int tilex, int tiley);
+void A_DeathScream (objtype *ob);	/* OO-2: declared, as the port's compilers want every call declared */
+void SpawnBJVictory (void);	/* OO-2: declared, as the port's compilers want every call declared */
 void SpawnSchabbs (int tilex, int tiley);
 void SpawnGift (int tilex, int tiley);
 void SpawnFat (int tilex, int tiley);
