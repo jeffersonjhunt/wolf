@@ -10,6 +10,9 @@
  *   current folder (FS_CHDIR is the program's own), so id's bare names (VSWAP.WL6, WOLFTAB.BIN) are found there
  *   and CheckForEpisodes' search sees the data.
  * - id's settings are in SYSTEM:/Data/WOLF3D/ (OO2_SETTINGS), made here if it isn't there.
+ * - Given -oosums (taken out of the command line before id sees it), it prints the data sums after the ready line
+ *   (src/port/sums.c), then the machine time they took and the memory OODOS gives the program, a record for the
+ *   report, never compared.
  * - What it prints reaches COM1 (src/oo2/oosay.c). A line "wolf: FAIL" fails the card's test, after the line that
  *   says why (oo2-test stops at the marker's first characters, so a reason after it would be lost); an end before
  *   the ready line fails it too.
@@ -26,7 +29,7 @@
 #define NEEDMINOR	14
 
 static struct gs_caps	caps;
-static boolean			ready;
+static boolean			ready, sums;
 static char				path[512];	/* the program's file, then its folder: OODOS's paths are 511 characters at most */
 
 /* the reason, then the marker the card's test fails on */
@@ -99,7 +102,7 @@ static void atend (void)
 {
 	gs_shutdown ();
 	if (!ready)
-		fail ("the program ended before id's start-up and shutdown were done");
+		fail ("the program ended before id's start-up, the sums it was asked for and the shutdown were done");
 	stackreport ();
 }
 
@@ -107,7 +110,22 @@ static void atend (void)
    fails the test (review finding Q2 on #11) */
 void OO2_Started (void)
 {
+	unsigned long		t;
+	struct mem_info		m;
+
 	OO2_Ready ();
+	if (sums)
+	{
+		t = tm_ms ();
+		OO2_Sums ();
+		t = tm_ms () - t;
+		memset (&m, 0, sizeof m);
+		m.len = sizeof m;
+		mem_info (&m);
+		printf ("wolf: the sums took %lu ms; the program holds %u blocks of OODOS's memory, %u pages, %u of them "
+				"the page manager's %u banks; %u pages free\n", t, m.blocks, m.bpages, oo2_pagebanks * OO2_BANKSLOTS * 16,
+				oo2_pagebanks, m.free);
+	}
 	ShutdownId ();
 	ready = true;
 	exit (0);
@@ -186,7 +204,12 @@ int main (int argc, char **argv)
 			caps.version & 0xFF, caps.os_version >> 8, caps.os_version & 0xFF, caps.flags, caps.vid_fw >> 8,
 			caps.vid_fw & 0xFF);
 
-	_argc = argc;
+	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums is the port's: id never sees it */
+		if (!strcmp (argv[e], "-oosums"))
+			sums = true;
+		else
+			argv[len++] = argv[e];
+	_argc = argc < 1 ? argc : (int)len;
 	_argv = argv;
 	OO2_Main ();
 	return 0;

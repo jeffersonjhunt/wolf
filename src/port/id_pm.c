@@ -21,6 +21,7 @@ static uint32_t	framecount;
 
 #define SLOTS	OO2_BANKSLOTS	/* 4 KB slots a bank: the 16th would end at the bank's end (oo2port.h) */
 static byte		*bank;			/* the bank slots are being cut from */
+uint16_t		oo2_pagebanks;	/* the banks taken (oo2port.h) */
 static uint16_t	slotsleft;
 
 /* A zeroed slot for a page */
@@ -33,6 +34,7 @@ static memptr newslot (void)
 		bank = OO2_AllocBank ();
 		if (!bank)
 			Quit ("PM_GetPage: out of memory");
+		oo2_pagebanks++;
 		slotsleft = SLOTS;
 	}
 	slot = bank + (SLOTS - slotsleft) * (uint16_t)PMPageSize;

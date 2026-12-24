@@ -62,7 +62,7 @@ void OO2_LoadTables (int32_t **finetangent, int32_t **sintable)
 		bad ("is the wrong length");
 	MM_GetPtr (&tables,length);
 	t = tables;
-	if (read (file,t,(unsigned)length) != (int)length)
+	if (!CA_FarRead (file,t,length))	/* one read, at most 32 KB: never read's negative int */
 		bad ("can't be read");
 	close (file);
 	if (memcmp (t,"WOLFTAB1",8) || get32 (t + 8) != 0x04030201ul || get16 (t + 12) != 900 || get16 (t + 14) != 451

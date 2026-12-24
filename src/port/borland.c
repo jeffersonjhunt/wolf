@@ -113,7 +113,7 @@ char *strlwr (char *s)
 
 unsigned _dos_write (int handle, const void *buf, unsigned n, uint16_t *written)
 {
-	long w = write (handle, buf, n);
+	long w = OO2_FileWrite (handle, buf, n);	/* not write: its int answer is negative past 32 KB (P1 on #11) */
 
 	if (w < 0)
 		return errno;

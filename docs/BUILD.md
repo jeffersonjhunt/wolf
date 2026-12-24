@@ -12,7 +12,7 @@ make clean test                                      # build, make the card, and
 | `make data` | fetches the game data into `private/` and checks it (below); fetches nothing if `private/` already matches |
 | `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
-| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line with the host build's (`tools/cardcheck.py`) |
+| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`) |
 | `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
 | `make host`, `make hosttest` | the host build, and its tests against the goldens ([w1-host-plan.md](w1-host-plan.md)) |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
@@ -72,9 +72,10 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   and W8 put OOGS in their place); id's memory manager over the heap (oocc's `malloc`, which takes its memory from
   OODOS and keeps a block within one bank: at most 65,529 bytes, and the host keeps the same limit); the page
   manager, whose 4 KB pages are slots cut from blocks of 15 at a bank's start (`mem_alloc` on the card); the tables'
-  reader (`WOLFTAB.BIN`, below); `findfirst`; and the ready line.
+  reader (`WOLFTAB.BIN`, below); `findfirst`; the ready line; and the data sums (`sums.c`, below).
 - **`src/oo2/`, the card's own:** the start (`main.c`: OODOS 2.14 or later, the bundle, the settings folder, OOGS,
-  the stack's report), the POSIX file calls over OODOS's (`posix.c`, DOOM's), the folder's names for `findfirst`,
+  the stack's report), the POSIX file calls over OODOS's (`posix.c`, DOOM's) and id's big transfers over
+  `fs_read` and `fs_write` (below), the folder's names for `findfirst`,
   `printf` and `puts` copied to COM1 (`oosay.c`, DOOM's), and id's linked palette. Built with
   `--warnings-as-errors`.
 - **The code banks:** `tools/oo2link.py` (DOOM's, with the libraries as an argument) packs the files' code into
@@ -96,11 +97,31 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   its folder, the bundle, the current folder, so id's bare names find the data, and an older OODOS, which can't
   give the path, is refused with a line that says so. id's `CONFIG.WL6` is in
   `SYSTEM:/Data/WOLF3D/` (`OO2_SETTINGS`), which the program makes if it isn't there.
+- **Big reads are DMA from end to end** (the owner's "Big reads" on issue 11). `CA_FarRead` and `CA_FarWrite`,
+  which every page, chunk, map and save goes through, and `_dos_write` and the tables' reader, make one call of up
+  to 65,535 bytes to the platform's `OO2_FileRead` or `OO2_FileWrite` (`src/port/oo2port.h`). On the card that
+  call is OODOS's `fs_read` or `fs_write` itself. FS_READ moves the sectors from the SD card into the kernel's
+  sector cache on DMA channel 0, and from the cache into the buffer on channel 3, so the CPU copies none of them.
+  The calls don't go through POSIX `read` and `write`, whose `int` answer is negative past 32,767 bytes. The
+  64,000-byte title picture is one `fs_read`. On the host the same calls are `read` and `write`.
+- **The pictures are expanded at build time** (S3's decision on issue 11). `tools/mkvgaexp.py` writes
+  `build/VGAXHEAD.WL6` and `build/VGAXGRPH.WL6`, which are id's `VGAHEAD` and `VGAGRAPH` with the Huffman taken
+  out: each chunk is laid out as `CAL_ExpandGrChunk` leaves it. The card's `CA_CacheGrChunk` (under
+  `OO2_RAWGRAPHICS`) reads a chunk straight into its block. The tile8 chunk holds 35 of id's 72 tiles, so it is
+  expanded only as far as its own bytes go, and the rest of its block stays zero, on both builds. The host build
+  keeps id's Huffman over `VGAGRAPH`, and the data sums check the tool against it.
 - **In W2 the card stops once id's start-up is done.** id's main runs `CheckForEpisodes`, then `InitGame` in full:
-  the memory and page managers, the sound model, the cache manager's start (the headers and dictionaries, and the
-  two small graphics chunks it decodes with id's Huffman: the picture table and the start font), `ReadConfig`, the
-  tables and the view, the red shifts. Then the platform's `OO2_Started` prints the ready line (`src/port/ready.c`)
-  and ends, before the title screen's first picture read. The host build does the same with `-ooready`.
+  the memory and page managers, the sound model, the cache manager's start (the headers, the picture table and the
+  start font), `ReadConfig`, the tables and the view, the red shifts. Then the platform's `OO2_Started` prints the
+  ready line (`src/port/ready.c`) and ends, before the title screen. The host build does the same with
+  `-ooready`.
+- **The data sums** (`-oosums`, on both builds: `src/port/sums.c`): after the ready line, the program reads all of
+  the game's data through id's own calls. That is every VSWAP chunk by `PM_GetPage` (walls, sprites, sounds), every
+  map by `CA_CacheMap`, every graphics chunk by `CA_CacheGrChunk`, every audio chunk by `CA_CacheAudioChunk`, and
+  the settings' globals as start-up leaves them (after `ReadConfig`'s fix-ups and the `SD_Set*Mode` calls, the values
+  the ready line also shows). It prints a CRC-32 of each, one `wolf: sum` line apiece, then a `wolf: sums` line with
+  the count of each kind. The card also prints the machine time the sums took and the memory it holds, a record
+  that is never compared.
 
 ## The card
 
@@ -110,7 +131,8 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   `SYSTEM.OOF`. At boot the card's `Startup` mounts it read-only as `WOLF:` and makes it the current folder.
 - On it **`WOLF3D.APP`,** the bundle (spec.md, "What it is"; a folder flagged as one, as DOOM's `DOOM.APP`): the
   program as `COMMAND.816`, its manifest `INFO` (`src/oo2/INFO`: `NAME`, `CREATOR`, `REQUIRES` and `COMMAND`),
-  `WOLFTAB.BIN`, and the eight data files. The folder's type is `APPL` and its creator `wolf`, a private code, all
+  `WOLFTAB.BIN`, and the data files. These are the eight `.WL6` files, except that in place of `VGAGRAPH`, `VGAHEAD`
+  and `VGADICT` the bundle has `VGAXGRPH` and `VGAXHEAD`, the pictures expanded (above). The folder's type is `APPL` and its creator `wolf`, a private code, all
   lower case, until the owner's registration of `WOLF` reaches an SDK (the owner's decisions 4 and 5 on issue 11).
   Typing `WOLF3D` runs it: the shell finds `WOLF3D.APP` in the current folder, and the program finds its bundle by
   its own path.
@@ -124,17 +146,23 @@ card carries the game data, so it is for the owner's own testing, never publishe
 
 ## The test
 
-`test/wolf.test` boots the card, waits for the screen's `WOLF:/>` prompt, types `WOLF3D`, and waits for the
-program's OOGS line, its `wolf: ready` line and its stack's report. A `wolf: FAIL` line fails the test, after a line
-that says why: OODOS older than 2.14, the bundle not found, OOGS not starting, or the program ending before id's
-start-up and shutdown were done (a `Quit`, whose message reaches COM1 too); so does a stack that overflowed, or a
-line that never comes.
+`test/wolf.test` boots the card, waits for the screen's `WOLF:/>` prompt, and types `WOLF3D -oosums`. It waits for
+the program's OOGS line and then its stack's report, which comes after the ready line and the sums. A `wolf: FAIL`
+line fails the test, after a line that says why. The reasons are: OODOS older than 2.14, the bundle not found,
+OOGS not starting, or the program ending before id's start-up, the sums and the shutdown were done (a `Quit`,
+whose message reaches COM1 too). A stack that overflowed fails the test too, and so does a line that never comes.
 
 The ready line says what id's start-up read and made: the data's extension, the view size and the view it gave, the
 sound, music and digitised sound modes, the mouse and joystick settings and a CRC of the keys and buttons, a CRC of
 the high scores (all from `CONFIG.WL6`), the page file's header, the digitised sounds' count, the projection's scale
-and a CRC of the tables. `make test` runs the host build to the same point (`-ooready`, in `build/host/ready/`), and
-`tools/cardcheck.py` fails if the card's line is not the host's, naming the fields that differ.
+and a CRC of the tables. `make test` runs the host build the same way (`-oosums`, in `build/host/ready/`). Then
+`tools/cardcheck.py` fails if the card's ready line is not the host's, and names the fields that differ.
+
+`tools/sumcheck.py` compares the two lists of sums entry by entry. It names each entry that differs, is missing
+from the card, is extra, or appears twice. It also fails if a kind has no entries, if a `wolf: sums` count doesn't
+match the entries, or if every one of the host's CRCs is the same. The host reads the pictures from `VGAGRAPH` by
+id's Huffman, and the card reads them from the expanded files, so the compare is also the check of
+`tools/mkvgaexp.py`.
 
 ## The game data
 

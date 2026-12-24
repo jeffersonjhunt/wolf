@@ -86,8 +86,13 @@ extern	byte	audiodict;
 
 
 char extension[5],	// Need a string, not constant to change cache files
+#ifdef OO2_RAWGRAPHICS	/* OO-2: the card reads the chunks as tools/mkvgaexp.py expanded them (oo2port.h) */
+     gheadname[10]="VGAXHEAD.",
+     gfilename[10]="VGAXGRPH.",
+#else
      gheadname[10]=GREXT"HEAD.",
      gfilename[10]=GREXT"GRAPH.",
+#endif
      gdictname[10]=GREXT"DICT.",
      mheadname[10]="MAPHEAD.",
      mfilename[10]="MAPTEMP.",
@@ -215,8 +220,9 @@ boolean CA_FarRead (int handle, byte far *dest, long length)
 	if (length>0xffffl)
 		Quit ("CA_FarRead doesn't support 64K reads yet!");
 
-	{	/* OO-2: DOS's read through C's, not inline asm: the same answers */
-		long n = read (handle,dest,(unsigned)length);
+	{	/* OO-2: DOS's read by the platform's one call of up to 64 KB (OO2_FileRead: on the card OODOS's fs_read,
+		   DMA from end to end), not inline asm, and not read, whose int answer is negative past 32 KB: the same answers */
+		long n = OO2_FileRead (handle,dest,(unsigned)length);
 
 		if (n < 0)
 			return	false;
@@ -245,8 +251,9 @@ boolean CA_FarWrite (int handle, byte far *source, long length)
 	if (length>0xffffl)
 		Quit ("CA_FarWrite doesn't support 64K reads yet!");
 
-	{	/* OO-2: DOS's write through C's, not inline asm: the same answers */
-		long n = write (handle,source,(unsigned)length);
+	{	/* OO-2: DOS's write by the platform's one call of up to 64 KB (OO2_FileWrite: on the card OODOS's
+		   fs_write), not inline asm, and not write, whose int answer is negative past 32 KB: the same answers */
+		long n = OO2_FileWrite (handle,source,(unsigned)length);
 
 		if (n < 0)
 			return	false;
@@ -610,6 +617,7 @@ void CAL_SetupGrFile (void)
 // load ???dict.ext (huffman dictionary for graphics files)
 //
 
+#ifndef OO2_RAWGRAPHICS	/* OO-2: the card's chunks are expanded already: no dictionary */
 	strcpy(fname,gdictname);
 	strcat(fname,extension);
 
@@ -620,6 +628,7 @@ void CAL_SetupGrFile (void)
 	read(handle, &grhuffman, sizeof(grhuffman));
 	close(handle);
 	CAL_OptimizeNodes (grhuffman);
+#endif
 //
 // load the data offsets from ???head.ext
 //
@@ -655,10 +664,16 @@ void CAL_SetupGrFile (void)
 //
 	MM_GetPtr((memptr *)&pictable,NUMPICS*sizeof(pictabletype));	/* OO-2: the address of a cast is not C */
 	CAL_GetGrChunkLength(STRUCTPIC);		// position file pointer
+#ifdef OO2_RAWGRAPHICS	/* OO-2: stored expanded: read as it is */
+	if (chunkexplen != NUMPICS*sizeof(pictabletype) || chunkcomplen != chunkexplen
+	|| !CA_FarRead (grhandle,(memptr)pictable,chunkexplen))
+		Quit ("CAL_SetupGrFile: VGAXGRPH's picture table is damaged");
+#else
 	MM_GetPtr(&compseg,chunkcomplen);
 	CA_FarRead (grhandle,compseg,chunkcomplen);
 	CAL_HuffExpand (compseg, (byte huge *)pictable,NUMPICS*sizeof(pictabletype),grhuffman,false);
 	MM_FreePtr(&compseg);
+#endif
 }
 
 //==========================================================================
@@ -991,9 +1006,23 @@ cachein:
 ======================
 */
 
+/* OO-2: the bytes a chunk has in the file, up to the next chunk that has any, as CA_CacheGrChunk measures them */
+static long CAL_GrChunkHeld (int chunk)
+{
+	int		next;
+
+	next = chunk +1;
+	while (GRFILEPOS(next) == -1)		// skip past any sparse tiles
+		next++;
+	return GRFILEPOS(next)-GRFILEPOS(chunk);
+}
+
+/* OO-2: on the card (OO2_RAWGRAPHICS) the chunk is stored expanded, and source is NULL: the file is at the chunk's
+   start, and the chunk is read from there straight into its block, by one fs_read (DMA from end to end) */
 void CAL_ExpandGrChunk (int chunk, byte far *source)
 {
 	long	expanded;
+	long	held = CAL_GrChunkHeld (chunk);	/* OO-2: the chunk's bytes in the file */
 
 
 	if (chunk >= STARTTILE8 && chunk < STARTEXTERNS)
@@ -1023,8 +1052,14 @@ void CAL_ExpandGrChunk (int chunk, byte far *source)
 	//
 	// everything else has an explicit size longword
 	//
+#ifdef OO2_RAWGRAPHICS	/* OO-2: read from the file */
+		if (held < 4 || !CA_FarRead (grhandle,(byte far *)&expanded,4))
+			Quit ("CAL_ExpandGrChunk: a chunk of VGAXGRPH is damaged");
+#else
 		expanded = *(long far *)source;
 		source += 4;			// skip over length
+#endif
+		held -= 4;	/* OO-2 */
 	}
 
 //
@@ -1034,7 +1069,22 @@ void CAL_ExpandGrChunk (int chunk, byte far *source)
 	MM_GetPtr (&grsegs[chunk],expanded);
 	if (mmerror)
 		return;
-	CAL_HuffExpand (source,grsegs[chunk],expanded,grhuffman,false);
+#ifdef OO2_RAWGRAPHICS
+	/* OO-2: the chunk's bytes, read straight into its block. Only the tile8 chunk may hold fewer than its size
+	   (S3's decision on #11; the same rule as tools/mkvgaexp.py's and the host's, review S4), and the rest of its
+	   block stays zero, as MM_GetPtr gave it; every other chunk holds exactly its size. */
+	if (held > expanded || (held != expanded && !(chunk >= STARTTILE8 && chunk < STARTTILE8M))
+	|| !CA_FarRead (grhandle,grsegs[chunk],held))
+		Quit ("CAL_ExpandGrChunk: a chunk of VGAXGRPH is damaged");
+#else
+	/* OO-2: decoded only as far as the chunk's own bytes go, never past them into whatever follows in the buffer.
+	   Only the tile8 chunk may come out short (it holds 35 of NUMTILE8's 72 tiles: S3's decision on #11), and the
+	   rest of its block stays zero, as on the card; any other short chunk is refused, the rule the card and
+	   tools/mkvgaexp.py keep (review S4). A whole chunk decodes as CAL_HuffExpand would. */
+	if (OO2_HuffExpandHeld (source,held,grsegs[chunk],expanded,(unsigned *)grhuffman) != expanded
+	&& !(chunk >= STARTTILE8 && chunk < STARTTILE8M))
+		Quit ("CAL_ExpandGrChunk: a chunk of VGAGRAPH is short");
+#endif
 }
 
 
@@ -1077,6 +1127,11 @@ void CA_CacheGrChunk (int chunk)
 	compressed = GRFILEPOS(next)-pos;
 
 	lseek(grhandle,pos,SEEK_SET);
+
+#ifdef OO2_RAWGRAPHICS	/* OO-2: stored expanded: CAL_ExpandGrChunk reads it straight into its block, with no buffer */
+	CAL_ExpandGrChunk (chunk,NULL);
+	return;
+#endif
 
 	if (compressed<=BUFFERSIZE)
 	{
@@ -1409,6 +1464,17 @@ void CA_CacheMarks (void)
 
 	if (!numcache)			// nothing to cache!
 		return;
+
+#ifdef OO2_RAWGRAPHICS	/* OO-2: stored expanded: each chunk is read straight into its block, with no buffer to fill */
+	for (i=0;i<NUMCHUNKS;i++)
+		if ( (grneeded[i]&ca_levelbit) && !grsegs[i])
+		{
+			CA_CacheGrChunk (i);
+			if (mmerror)
+				return;
+		}
+	return;
+#endif
 
 
 //

@@ -2,11 +2,12 @@
  * main.c: the host build's start, and its hooks for the golden checksums (reference/oo2ref_golden.c, shared with
  * the reference as it is, so both write the same GOLDEN.TXT).
  *
- *   wolf3d [-oostop DEMO STEP] [-ooready] [id's options]
+ *   wolf3d [-oostop DEMO STEP] [-ooready] [-oosums] [id's options]
  *
  * runs id's headless DemoLoop (OO2_GOLDEN: the four demos, then quit) in the current folder, which holds the game
  * data; GOLDEN.TXT and TABLES.BIN are written there. -oostop ends the run after the step STEP of demo DEMO is
- * written. -ooready ends it once InitGame is done, with the line OO2_Ready prints, as the card does in W2.
+ * written. -ooready ends it once InitGame is done, with the line OO2_Ready prints, as the card does in W2;
+ * -oosums does the same, and after the ready line prints the data sums (src/port/sums.c), as the card does.
  */
 #include "WL_DEF.H"
 
@@ -15,7 +16,7 @@ void oo2ref_golden_step (void);
 void oo2ref_golden_end (void);
 void oo2ref_golden_close (void);
 
-static int stopdemo = -1, stopstep = -1, demo, step, ready;
+static int stopdemo = -1, stopstep = -1, demo, step, ready, sums;
 
 static void stopped (void)
 {
@@ -63,12 +64,14 @@ boolean CheckIs386 (void) { return true; }
 /* JABHACK.ASM's patch of Borland's long divide: there is none */
 void jabhack2 (void) {}
 
-/* id's start-up is done: with -ooready, its line, and the end, as on the card */
+/* id's start-up is done: with -ooready, its line, and the end, as on the card; with -oosums the data sums too */
 void OO2_Started (void)
 {
 	if (!ready)
 		return;
 	OO2_Ready ();
+	if (sums)
+		OO2_Sums ();
 	ShutdownId ();
 	exit (0);
 }
@@ -97,6 +100,8 @@ int main (int argc, char **argv)
 		}
 		else if (!strcmp (argv[i], "-ooready"))
 			ready = 1;
+		else if (!strcmp (argv[i], "-oosums"))
+			ready = sums = 1;
 		else
 			argv[n++] = argv[i];
 	_argc = n;

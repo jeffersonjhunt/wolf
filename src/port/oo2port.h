@@ -14,9 +14,30 @@ uint32_t OO2_IDiv (int32_t num, int16_t div);
 /* CAL_HuffExpand's decoder (src/port/huff.c): length bytes from source into dest, by id's Huffman tree, its 255
    nodes as pairs of 16-bit words (bit0, bit1): 0-255 a byte, 256 up the node 256 less */
 void OO2_HuffExpand (const unsigned char *source, unsigned char *dest, int32_t length, const uint16_t *nodes);
+/* The same, but it stops when the source's held bytes run out too, and returns the bytes it put out */
+int32_t OO2_HuffExpandHeld (const unsigned char *source, uint32_t held, unsigned char *dest, int32_t length,
+		const uint16_t *nodes);
+
+/* The card reads VGAGRAPH's chunks as tools/mkvgaexp.py expanded them at build time (VGAXHEAD and VGAXGRPH in the
+   bundle), straight into their blocks, with no Huffman (S3's decision on #11). The host keeps id's Huffman over
+   VGAGRAPH, which is the check of that tool: the sums of the two builds are compared (make test). */
+#ifndef OO2_HOST
+#define OO2_RAWGRAPHICS
+#endif
 
 /* The text screen id leaves on the way out: n bytes of characters and attributes, 80x25 */
 void OO2_TextScreen (const unsigned char *text, unsigned n);
+
+/* id's big transfers: CA_FarRead and CA_FarWrite (and through them the pages, the chunks, the maps and the saves),
+   _dos_write, and the tables' file. length bytes, 0 to 65,535, into or out of one block within a bank, in one
+   call. On the card they are OODOS's fs_read and fs_write themselves, with their unsigned count, not POSIX's read
+   and write, whose int answer makes a transfer of more than 32,767 bytes look like a failure (review finding P1
+   on #11). FS_READ moves the sectors by DMA from end to end: from the SD card into the kernel's sector cache on
+   channel 0, and from the cache into the buffer on channel 3. The CPU copies none of them (the owner's "Big
+   reads", 2026-12-24, on #11). On the host they are read and write, for the same answers. They return the bytes
+   moved, or -1 on an error. Fewer than length means the end of the file, or a full disk. */
+int32_t OO2_FileRead (int handle, void *dest, uint16_t length);
+int32_t OO2_FileWrite (int handle, const void *source, uint16_t length);
 
 /* The golden checksums (reference/oo2ref_golden.c), by the platform's hooks: the demo's start, each step, its end,
    and after the last demo */
@@ -33,6 +54,18 @@ void OO2_Main (void);
    start-up read and made (src/port/ready.c), the same line on both builds. */
 void OO2_Started (void);
 void OO2_Ready (void);
+
+/* The data sums (src/port/sums.c), which OO2_Started runs after the ready line when the program is given -oosums:
+   a CRC-32 of each VSWAP chunk, map, graphics chunk and audio chunk, and of the settings, each read through id's
+   own calls, one line each, which make test compares between the two builds (tools/sumcheck.py) */
+void OO2_Sums (void);
+
+/* The size a memory manager block was asked for, by its owner (src/port/id_mm.c): a memptr *, which is void ** */
+uint32_t OO2_BlockSize (void **baseptr);
+
+/* The blocks of OO2_BANKSLOTS pages the page manager has taken from the platform (src/port/id_pm.c): on the card,
+   OODOS's memory runs */
+extern uint16_t oo2_pagebanks;
 
 /* Where id's settings file is kept, as a prefix to its name (WL_MAIN.C's configname): on the card
    SYSTEM:/Data/WOLF3D/, outside the bundle (spec.md, "Saves and settings"), which the card's main makes; on the
