@@ -27,5 +27,13 @@ byte IN_MouseButtons (void) { return 0; }
 void IN_StartAck (void) {}
 boolean IN_CheckAck (void) { return false; }
 void IN_Ack (void) {}
-boolean IN_UserInput (longword delay) { (void)delay; return false; }
+/* IN_UserInput waits delay tics for a key, as id's: no key comes, so it waits them all */
+boolean IN_UserInput (longword delay)
+{
+	longword lasttime = TimeCount;
+
+	while (TimeCount - lasttime < delay)
+		pl_idle ();
+	return false;
+}
 char IN_WaitForASCII (void) { return key_Escape; }

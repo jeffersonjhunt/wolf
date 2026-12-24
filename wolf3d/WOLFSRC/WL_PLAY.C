@@ -463,7 +463,7 @@ void PollControls (void)
 	if (demoplayback)
 	{
 		while (TimeCount<lasttimecount+DEMOTICS)
-		;
+			pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 		TimeCount = lasttimecount + DEMOTICS;
 		lasttimecount += DEMOTICS;
 		tics = DEMOTICS;
@@ -474,7 +474,7 @@ void PollControls (void)
 // take DEMOTICS or more tics, and modify Timecount to reflect time taken
 //
 		while (TimeCount<lasttimecount+DEMOTICS)
-		;
+			pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 		TimeCount = lasttimecount + DEMOTICS;
 		lasttimecount += DEMOTICS;
 		tics = DEMOTICS;

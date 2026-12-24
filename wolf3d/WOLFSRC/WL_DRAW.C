@@ -1114,6 +1114,8 @@ void CalcTics (void)
 	{
 		newtime = TimeCount;
 		tics = newtime-lasttimecount;
+		if (!tics)
+			pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 	} while (!tics);			// make sure at least one tic passes
 
 	lasttimecount = newtime;

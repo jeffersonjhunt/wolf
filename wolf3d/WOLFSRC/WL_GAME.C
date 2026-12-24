@@ -1297,7 +1297,7 @@ startplayloop:
 
 				while(TimeCount < lasttimecount+150)
 				//while(DigiPlaying!=false)
-					SD_Poll();
+					SD_Poll(), pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 			}
 			else
 				SD_WaitSoundDone();

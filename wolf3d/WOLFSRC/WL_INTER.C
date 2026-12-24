@@ -67,7 +67,8 @@ void EndSpear(void)
 	VW_UpdateScreen ();
 	IN_StartAck ();
 	TimeCount = 0;
-	while (!IN_CheckAck () && TimeCount < 700);
+	while (!IN_CheckAck () && TimeCount < 700)
+		pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 
 	PrintX = 0;
 	PrintY = 180;
@@ -77,7 +78,8 @@ void EndSpear(void)
 	VW_UpdateScreen ();
 	IN_StartAck ();
 	TimeCount = 0;
-	while (!IN_CheckAck () && TimeCount < 700);
+	while (!IN_CheckAck () && TimeCount < 700)
+		pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 
 	VW_FadeOut ();
 
@@ -394,7 +396,7 @@ void BJ_Breathe(void)
 	static int which=0,max=10;
 	int pics[2]={L_GUYPIC,L_GUY2PIC};
 
-
+	pl_idle ();	/* OO-2: id's callers wait in a loop on BJ_Breathe (the sound, a key): time passes */
 	if (TimeCount>max)
 	{
 		which^=1;

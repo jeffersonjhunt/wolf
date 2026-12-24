@@ -28,6 +28,11 @@ void OO2_GoldenClose (void);
 /* id's main, which the platform's calls */
 void OO2_Main (void);
 
+/* The clock (src/host/id_sd.c): id's busy waits call pl_idle (); on the host it runs one timer interrupt,
+   sd_tick (), 700 a second, so time moves only while id's code waits */
+void pl_idle (void);
+void sd_tick (void);
+
 /* The platform's seed for US_InitRndT (TRUE): DOS's clock was id's; the host's is 0, so no run takes the time */
 unsigned OO2_RandomSeed (void);
 

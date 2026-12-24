@@ -39,8 +39,14 @@ void VL_VGAWriteMode (int16_t x) { (void)x; }
 void VL_VGAMapMask (int16_t x) { (void)x; }
 void VL_VGAReadMap (int16_t x) { (void)x; }
 
-/* The vertical blank: no time passes on the host in W1 (the clock is plan step 4's) */
-void VL_WaitVBL (int16_t vbls) { (void)vbls; }
+/* The vertical blank, 70 a second as the reference's VGA: a tic of the clock for each */
+void VL_WaitVBL (int16_t vbls)
+{
+	int16_t i;
+
+	for (i = 0; i < vbls * 10; i++)
+		pl_idle ();
+}
 
 void VW_UpdateScreen (void) {}
 int16_t VW_MarkUpdateBlock (int16_t x1, int16_t y1, int16_t x2, int16_t y2)
