@@ -7,6 +7,7 @@ the program's lines are in ESC _ ... ESC \\ strings (src/oo2/oosay.c). Each side
 
     wolf: level MAP PHASE PIECE N BYTES CRC         one line for each piece of the level's state
     wolf: level 0 PHASE actor|static|door I ... CRC   on E1M1, one line for each record as well
+    wolf: level MAP PHASE unknown N                 after the pieces: N pointers written as 0xfffe
     wolf: levels maps M lines N all CRC             at the end
 
 The entries are keyed by map, phase, piece and record, and compared one by one. It fails (exit 1), naming each
@@ -14,6 +15,9 @@ entry, on:
 - an entry that differs;
 - an entry missing from the card, one the card has and the host doesn't, or one that is there twice;
 - a "wolf: levels" line that is missing, or doesn't match the maps and lines counted;
+- an "unknown" count other than 0, on either side: a pointer that was none of the things it should be (a state
+  not in id's table, an actor outside objlist), written as 0xfffe, which both builds could write alike; or a map
+  and phase with pieces and no "unknown" line;
 - a host with no E1M1 entries at load and at the tic, no per-record lines for E1M1, or a piece missing from a
   phase it prints;
 - E1M1's tic lines the same as its load lines in actors, gamestate, globals or spotvis: the tic changed nothing;
@@ -47,7 +51,18 @@ def entries(path, name, problems):
     for l in lines(path):
         if l.startswith("wolf: level "):
             f = l.split()[2:]
-            ok = len(f) >= 5 and f[0].isdigit() and f[1] in ("load", "tic") and CRC.match(f[-1])
+            ok = len(f) >= 4 and f[0].isdigit() and f[1] in ("load", "tic")
+            if ok and f[2] == "unknown" and len(f) == 4 and f[3].isdigit():
+                key = (int(f[0]), f[1], f[2], -1)
+                nlines += 1
+                if key in got:
+                    problems.append("%s: %s is there twice" % (name, show(key)))
+                elif f[3] != "0":
+                    problems.append("%s: map %s %s: %s pointers are none of the things they should be (written "
+                                    "as 0xfffe)" % (name, f[0], f[1], f[3]))
+                got[key] = f[3:]
+                continue
+            ok = ok and CRC.match(f[-1])
             if ok and f[2] in PIECES:
                 key = (int(f[0]), f[1], f[2], -1)
                 ok = len(f) == 6
@@ -72,6 +87,9 @@ def entries(path, name, problems):
     else:
         said = dict(zip(total[0::2], total[1::2]))
         maps = len({k[0] for k in got if k[1] == "load" and k[3] < 0})
+        for mp in sorted({k[:2] for k in got if k[2] in PIECES}):
+            if mp + ("unknown", -1) not in got:
+                problems.append("%s: map %d %s has no 'unknown' line" % (name, mp[0], mp[1]))
         if said.get("maps") != str(maps) or said.get("lines") != str(nlines):
             problems.append("%s: its 'wolf: levels' line says maps %s lines %s, but it has %d and %d"
                             % (name, said.get("maps"), said.get("lines"), maps, nlines))
@@ -85,7 +103,8 @@ def show(key):
 
 def order(key):
     m, phase, what, i = key
-    return (m, phase != "load", what in RECORDS, PIECES.index(what) if what in PIECES else RECORDS.index(what), i)
+    return (m, phase != "load", what in RECORDS, (PIECES + ("unknown",)).index(what) if what not in RECORDS
+            else RECORDS.index(what), i)
 
 
 def guards(host, problems):
@@ -140,7 +159,7 @@ def main(argv):
     maps = len({k[0] for k in host if k[3] < 0})
     n = lambda f: sum(1 for k in host if f(k))
     counts = "%d maps, %d load and %d tic pieces, %d actor, %d static and %d door records" % (
-        maps, n(lambda k: k[1] == "load" and k[3] < 0), n(lambda k: k[1] == "tic" and k[3] < 0),
+        maps, n(lambda k: k[1] == "load" and k[2] in PIECES), n(lambda k: k[1] == "tic" and k[2] in PIECES),
         n(lambda k: k[2] == "actor"), n(lambda k: k[2] == "static"), n(lambda k: k[2] == "door"))
     if problems:
         for p in problems[:40]:

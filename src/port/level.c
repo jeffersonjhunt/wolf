@@ -20,7 +20,7 @@
  *
  *   planes       the two map planes as SetupGameLevel leaves them          tilemap, spotvis   as they are
  *   actorat      each tile, 16 bits: a wall's tile or a door's 0x80|n as it is, an actor 0x8000|its index,
- *                anything else 0xfffe, which fails the compare
+ *                anything else 0xfffe (below)
  *   actors       every field of each actor, in the list's order, then lastobj and objfreelist
  *   statics      every field of each static, up to laststatobj
  *   doors        every field of each door and its position, then lastdoorobj and the push wall's fields
@@ -35,6 +35,12 @@
  * written as a number: an actor as its index in objlist (0xffff for none), a state as its number in id's states
  * sorted by name (the goldens' oo2ref_states.c), a static's visspot as its offset in spotvis. id's stale fields
  * (a door's ticcount, a dressing's itemnumber) are written too: the two builds run the same code.
+ *
+ * A pointer that is none of those (a state not in the table, an actor outside objlist, a visspot outside spotvis,
+ * an actorat entry that is neither a tile nor an actor) is written as 0xfffe, which both builds could write alike,
+ * so each is counted too, and after the pieces of each map and phase comes
+ *
+ *   wolf: level MAP PHASE unknown N                 N such pointers: tools/levelcheck.py fails on any
  *
  * On E1M1 (map 0) each actor, static and door has a line of its own as well, so that a mismatch names it:
  *
@@ -124,6 +130,15 @@ static void putbytes (const void *p, uint16_t n)
 	bytes += n;
 }
 
+/* a pointer that is none of the things it should be: counted, and written as 0xfffe */
+static unsigned unknowns;
+
+static unsigned unknown (void)
+{
+	unknowns++;
+	return 0xfffe;
+}
+
 static unsigned statenum (statetype *s)
 {
 	int	i;
@@ -133,7 +148,7 @@ static unsigned statenum (statetype *s)
 	for (i = 0; i < oo2ref_nstates; i++)
 		if (oo2ref_statetab[i] == s)
 			return i;
-	return 0xfffe;					/* not one of id's named states: shows as a mismatch */
+	return unknown ();				/* not one of id's named states */
 }
 
 static unsigned objnum (objtype *o)
@@ -142,7 +157,7 @@ static unsigned objnum (objtype *o)
 		return 0xffff;
 	if (o >= objlist && o < objlist + MAXACTORS)
 		return (unsigned)(o - objlist);
-	return 0xfffe;
+	return unknown ();
 }
 
 /* ------------------------------------------------------------------------------------------------------------ */
@@ -221,7 +236,8 @@ static void statics (void)
 	for (st = statobjlist, i = 0; st < laststatobj; st++, i++)
 	{
 		put8 (st->tilex); put8 (st->tiley);
-		put16 (st->visspot ? (unsigned)(st->visspot - &spotvis[0][0]) : 0xffff);
+		put16 (!st->visspot ? 0xffff : st->visspot >= &spotvis[0][0] && st->visspot < &spotvis[0][0] + sizeof spotvis
+			   ? (unsigned)(st->visspot - &spotvis[0][0]) : unknown ());
 		put16 (st->shapenum); put8 (st->flags); put8 (st->itemnumber);
 		sprintf (clear, "shape %d tile %u,%u", st->shapenum, st->tilex, st->tiley);
 		record ("static", i, clear);
@@ -269,7 +285,7 @@ static void actorat_ (void)
 			else if (o >= objlist && o < objlist + MAXACTORS)
 				put16 (0x8000 | (unsigned)(o - objlist));
 			else
-				put16 (0xfffe);
+				put16 (unknown ());
 		}
 		flush ();
 	}
@@ -353,8 +369,11 @@ static void state (int m, const char *ph)
 	int		i;
 	unsigned long	t = NOW ();
 
+	char	text[32];
+
 	map = m;
 	phase = ph;
+	unknowns = 0;
 	nmaps += ph[0] == 'l';
 	if (ph[0] == 'l')
 		golden ();
@@ -380,6 +399,8 @@ static void state (int m, const char *ph)
 	gamestate_ ();
 	globals ();
 	cache ();
+	sprintf (text, "%d %s unknown %u", map, phase, unknowns);
+	say (text);
 	tstate = NOW () - t;
 }
 
