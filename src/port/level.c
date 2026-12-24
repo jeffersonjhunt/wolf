@@ -10,9 +10,10 @@
  * level's state. PlayLoop then runs its first pass with no input: CalcTics waits on the shared virtual clock
  * (src/port/id_sd.c), so tics is 1 on both builds, then the doors, the push wall, each actor and the cast
  * (ThreeDRefresh) run. After it PlayLoop calls OO2_Tic, which prints the state again. With "all", the maps after
- * E1M1 are then set up one after another as GameLoop goes from one level to the next (StopMusic, ClearMemory,
- * SetupGameLevel, StartMusic, PM_CheckMainMem; no intermission), each printed at load. Then the program ends by the
- * platform's normal end (OO2_Finish).
+ * E1M1 are then set up one after another by the calls GameLoop makes between levels that change the state
+ * (StopMusic, ClearMemory, SetupGameLevel, StartMusic, PM_CheckMainMem), each printed at load. The loop skips the
+ * intermission, DrawPlayScreen, PreloadGraphics and DrawLevel, and runs no tic or cast on those maps. Then the
+ * program ends by the platform's normal end (OO2_Finish).
  *
  * The state is one line for each piece, a CRC-32 (src/port/crc.c) of its fields:
  *
@@ -465,7 +466,7 @@ void OO2_Tic (void)
 	timeline ("tic's state lines", tstate);
 	if (all)
 	{
-		for (m = 1; m < NUMMAPS; m++)	/* as GameLoop goes from one level to the next, with no intermission */
+		for (m = 1; m < NUMMAPS; m++)	/* GameLoop's calls between levels, less the drawing (above) */
 		{
 			t = NOW ();
 			StopMusic ();

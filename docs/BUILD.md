@@ -135,8 +135,10 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   chunks and pages are in memory): a CRC-32 of every field, each written at a fixed width, with pointers as
   numbers (an actor as its index, a state as its number in id's states sorted by name), so the two builds' layouts
   don't matter. On E1M1 each actor, static and door has a line of its own too. `-oolevel all` is E1M1 at load and
-  a tic later, then each of the other 59 maps at load, set up one after another as `GameLoop` goes from level to
-  level. A map's state at load depends on the one before it in the same run (a door's `ticcount`, the push wall,
+  a tic later, then each of the other 59 maps at load, set up one after another by the calls `GameLoop` makes
+  between levels that change the state (`StopMusic`, `ClearMemory`, `SetupGameLevel`, `StartMusic`,
+  `PM_CheckMainMem`). It skips the intermission, `DrawPlayScreen`, `PreloadGraphics` and `DrawLevel`, and runs no
+  tic or cast on those maps. A map's state at load depends on the one before it in the same run (a door's `ticcount`, the push wall,
   a dressing's `itemnumber`), the same on both builds. At load there is also a `golden` line, the golden
   checksums' own fields, which `make hostunit` compares with demo 0's step 0 on E4M8 (`-oolevel 3 7`). The card
   also prints the machine time of each part, a record never compared.
@@ -192,9 +194,12 @@ piece and record, with sumcheck's rules: an entry that differs, is missing, is e
 so does a `wolf: levels` count that doesn't match. It also fails if the host has no E1M1 line at load or at the
 tic for a piece or a kind of record, if E1M1's tic lines are its load lines in the actors, `gamestate`, the
 globals or `spotvis` (the tic changed nothing), if no actor's state or `ticcount` differs between the two (no
-actor thought: the cast alone changes the clock, `spotvis` and the view), if a kind of record's CRCs are all the same, or if a piece's
-CRCs are the same on every map (except `grcached`: no level load caches a graphics chunk, so it is the same on
-each).
+actor thought: the cast alone changes the clock, `spotvis` and the view), or if a kind of record's CRCs are all
+the same. With `-oolevel all` it also fails if a piece's CRCs at load are the same on every one of maps 1 to 59
+(E1M1 left out, so its own load and tic can't make the two values). `spotvis`, `pages` and `grcached` are left out
+of that, being the same on those maps by what the loop does: the first two are what E1M1's tic left, as only the
+cast marks `spotvis` and asks for wall pages, and no level load caches a graphics chunk. They are still compared
+entry by entry.
 
 **Every map, at a milestone** (the owner's decision on issue 12): change `-oolevel 0 0` in `test/level.test` to
 `-oolevel all` and run `make test`. The Makefile reads the option from the test, so the host runs the same, and the

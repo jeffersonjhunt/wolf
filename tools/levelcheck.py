@@ -24,9 +24,12 @@ entry, on:
   ticcount (its record line's "state S tics T") differs between the two: the tic changed nothing, or no actor
   thought (the clock, spotvis and the view's fields change by the cast alone);
 - a kind of record (actor, static, door) whose CRCs, in the host's list, are all the same, and, where the host has
-  more than one map, a piece whose CRCs across the maps are all the same, because a compare like that would
-  compare nothing there. grcached is left out of the second: no level load caches a graphics chunk (id's start-up
-  and PreloadGraphics leave the same one in memory on every map), so it is the same on each.
+  the maps after E1M1 (-oolevel all), a piece whose CRCs at load are the same on every one of maps 1 to 59,
+  because a compare like that would compare nothing there. E1M1 is left out of that: its own load and tic would
+  make two values of a piece that is the same on all the rest. Three pieces are left out too, being the same on
+  maps 1 to 59 by what the loop does: spotvis and pages are what E1M1's tic left (only the cast marks spotvis and
+  asks for wall pages, and the loop runs no cast), and grcached is the one chunk id's start-up left (no level load
+  caches a graphics chunk). Each is still compared, entry by entry.
 It prints the count of each kind. Standard library only.
 """
 import re
@@ -36,7 +39,7 @@ PIECES = ("golden", "planes", "tilemap", "actorat", "spotvis", "actors", "static
           "globals", "grcached", "audiocached", "pages")
 RECORDS = ("actor", "static", "door")
 TICMUST = ("actors", "gamestate", "globals", "spotvis")     # what a tic with the actors and the cast must change
-SAMEOK = ("grcached",)
+SAMEOK = ("grcached", "spotvis", "pages")    # the same on maps 1-59 by what the loop does (above)
 CRC = re.compile(r"^[0-9a-f]{8}$")
 
 
@@ -138,15 +141,15 @@ def guards(host, problems):
         if len([k for k in host if k[2] == r]) > 1 and len(crcs) < 2:
             problems.append("the host's %s records are all the same (%s): the compare would compare nothing there"
                             % (r, sorted(crcs)))
-    maps = {k[0] for k in host if k[1] == "load" and k[3] < 0}
-    if len(maps) > 1:
+    later = {k[0] for k in host if k[1] == "load" and k[3] < 0 and k[0] != 0}
+    if len(later) > 1:
         for p in PIECES:
             if p in SAMEOK:
                 continue
-            crcs = {v[-1] for k, v in host.items() if k[2] == p and k[1] == "load"}
+            crcs = {v[-1] for k, v in host.items() if k[2] == p and k[1] == "load" and k[0] != 0}
             if len(crcs) < 2:
-                problems.append("the host's %s lines are the same on every map (%s): the compare would compare "
-                                "nothing there" % (p, sorted(crcs)))
+                problems.append("the host's %s lines are the same on every one of maps 1 to 59 (%s): the compare "
+                                "would compare nothing there" % (p, sorted(crcs)))
 
 
 def main(argv):
