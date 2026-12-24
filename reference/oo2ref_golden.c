@@ -143,6 +143,17 @@ static void writestep (void)
 	int i;
 
 	crc = 0xfffffffful;
+#ifdef OO2REF_GOLDEN_DUMP	/* not in the checksum: the record's actors and doors, for tools/ref/golddiff.py */
+	{
+		unsigned n = 0;
+
+		for (ob = player; ob; ob = ob->next)
+			n++;
+		dumpbuf[0] = n & 0xff, dumpbuf[1] = n >> 8;
+		dumpbuf[2] = doornum & 0xff, dumpbuf[3] = doornum >> 8;
+		dumpn = 4;
+	}
+#endif
 	put16 (rndindex);
 
 	put32 (gamestate.score);

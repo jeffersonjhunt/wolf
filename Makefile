@@ -18,6 +18,15 @@
 #   make timing     the reference again, built with its timing log (reference/oo2ref_timing.c), into build/timing/:
 #                   its checksums must be the goldens', and tools/ref/timing.py says whether the chaingun's sound
 #                   ends where a model in game tics puts it (docs/w1-host-plan.md, section 3). GATE as for make test
+#   make golddump   the reference again with OO2REF_GOLDEN_DUMP, into build/golddump/: GOLDEN.BIN, the bytes of each
+#                   step's state, for make hosttest's report of what differs. GATE as for make test
+#   make atanref    the reference's own atan2 at the directions nearest id's aiming thresholds, against the port's
+#                   integer one (tools/mkatan.py, src/port/atan2.c). GATE as for make test
+#   make hostunit   the host build's unit tests, each against its reference, and demo 0's step 0 against the golden
+#   make hosttest   hostunit, then the four demos on the host compared with the reference step by step. Needs make
+#                   goldens and make golddump first: the host's tests never run the reference themselves
+#   make audit16    the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker;
+#                   docs/w1-audit.md)
 #   make clean
 #
 # The card carries the game data: it is for testing only, never published or released (CLAUDE.md).
@@ -170,7 +179,7 @@ HOSTGEN    := $(HB)/gen/tables.c $(HB)/gen/rndtable.c $(HB)/gen/atan.c $(HB)/oo2
 
 $(HB)/wolf3d: $(HB)/src/.done $(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) reference/oo2ref_tables.c $(HOSTGEN) \
 		$(wildcard src/port/*.h src/host/*.h) Makefile
-	$(HOSTCC) $(HOSTCFLAGS) -DOO2_TABLES $(HOSTWARN) -o $@ $(addprefix $(HB)/src/,$(addsuffix .C,$(HOSTID))) \
+	$(HOSTCC) $(HOSTCFLAGS) -DOO2_TABLES -DOO2REF_GOLDEN_DUMP $(HOSTWARN) -o $@ $(addprefix $(HB)/src/,$(addsuffix .C,$(HOSTID))) \
 		$(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) reference/oo2ref_tables.c $(HOSTGEN)
 
 # The timing log: the same reference with -DOO2REF_TIMING, in a run of its own so the goldens stay as they are.
@@ -186,9 +195,38 @@ $(TIMING)/TIMING.BIN: $(filter-out reference/README.md reference/goldens.sha256,
 $(B):
 	mkdir -p $(B)
 
+# The reference again with OO2REF_GOLDEN_DUMP: GOLDEN.BIN, the bytes each checksum covers, so that make hosttest can
+# say which fields of a step differ. Its checksums must be the goldens'. Heavy: run it under the gate.
+GOLDDUMP := $(B)/golddump
+
+golddump: $(GOLDDUMP)/GOLDEN.BIN
+	cd $(GOLDDUMP) && sha256sum -c $(CURDIR)/reference/goldens.sha256
+
+$(GOLDDUMP)/GOLDEN.BIN: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh $(APPDATA) $(CONFIG) | $(B)
+	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDDUMP) -DOO2REF_GOLDEN_DUMP
+
+# id's aim on the reference's own atan2 (newlib's soft float, in DOSBox-X), at the directions nearest each of the
+# thresholds tools/mkatan.py finds, against the port's integer atan2. Heavy: run it under the gate.
+ATANREF := $(B)/atanref
+
+atanref: $(HB)/atantest tools/ref/atanref.c tools/ref/atanref.sh tools/ref/atanrun.sh tools/mkatan.py | $(B)
+	mkdir -p $(ATANREF)
+	python3 -I tools/mkatan.py $(ATANREF)/atan.c $(ATANREF)/NEAR.TXT
+	$(GATE) tools/ref/atanrun.sh $(ATANREF)
+	$(HB)/atantest $(ATANREF)/ATAN.TXT
+
+# The host's tests never make the reference's runs themselves (they are heavy, and take the gate): each is checked
+# to be there and up to date, or the test fails and says what to run.
+current = $(MAKE) -s -q $(1) || { echo "host: $(1) is missing or older than its inputs: run make $(2) (under the gate)"; exit 1; }
+REFCHECK = @$(call current,$(GOLDENS)/GOLDEN.TXT,goldens) && cd $(GOLDENS) && sha256sum --quiet -c $(CURDIR)/reference/goldens.sha256
+
+# The run folder: the game data linked in, read-only, and CONFIG.WL6 copied, as id's Quit writes it back.
+HOSTRUN := $(HB)/run
+hostrun-dir = mkdir -p $(HOSTRUN) && for f in $(APPDATA); do ln -sf $(CURDIR)/$$f $(HOSTRUN)/ || exit 1; done && \
+	cp --remove-destination $(CONFIG) $(HOSTRUN)/CONFIG.WL6
+
 # The host build's unit tests (plan step 3), each against its reference, and the host's demo 0 step 0 against the
-# golden. The game data is needed: a missing file fails. (make hosttest, plan step 6, runs the four demos.) The
-# run folder's files are written over each time (wolf3d truncates GOLDEN.TXT and TABLES.BIN).
+# golden. The game data is needed: a missing file fails. The run folder's files are written over each time.
 HOSTUNITCC := $(HOSTCC) -O2 -std=gnu99 -ffp-contract=off -Isrc/port
 
 $(HB)/atantest: test/host/atantest.c src/port/atan2.c $(HB)/gen/atan.c src/port/oo2port.h
@@ -198,22 +236,37 @@ $(HB)/fixedtest: test/host/fixedtest.c src/port/fixed.c $(HB)/gen/tables.c
 $(HB)/hufftest: test/host/hufftest.c src/port/huff.c
 	$(HOSTUNITCC) -o $@ test/host/hufftest.c src/port/huff.c
 
-hostunit: $(HB)/wolf3d $(HB)/atantest $(HB)/fixedtest $(HB)/hufftest $(GOLDENS)/GOLDEN.TXT $(APPDATA) $(CONFIG)
+hostunit: $(HB)/wolf3d $(HB)/atantest $(HB)/fixedtest $(HB)/hufftest $(APPDATA) $(CONFIG)
+	$(REFCHECK)
 	python3 -I tools/mkatan.py $(HB)/gen/atan.c
 	$(HB)/atantest
 	$(HB)/fixedtest
 	$(HB)/hufftest $(DATA)/VGAHEAD.WL6 $(DATA)/VGAGRAPH.WL6 $(DATA)/VGADICT.WL6 $(HB)/huff.bin
 	python3 -I test/host/hufftest.py $(DATA)/VGAHEAD.WL6 $(DATA)/VGAGRAPH.WL6 $(DATA)/VGADICT.WL6 $(HB)/huff.bin
 	python3 -I test/host/rndtest.py $(HB)/gen/rndtable.c reference/id_us_a.S
-	mkdir -p $(HB)/run
-	for f in $(APPDATA) $(CONFIG); do ln -sf $(CURDIR)/$$f $(HB)/run/ || exit 1; done
-	cd $(HB)/run && ../wolf3d -oostop 0 0
-	python3 -I tools/ref/tables.py compare $(GOLDENS)/TABLES.BIN $(HB)/run/TABLES.BIN
-	head -1 $(GOLDENS)/GOLDEN.TXT | tr -d '\r' > $(HB)/run/want.txt
-	tr -d '\r' < $(HB)/run/GOLDEN.TXT > $(HB)/run/got.txt
-	test -s $(HB)/run/want.txt && cmp $(HB)/run/want.txt $(HB)/run/got.txt && echo "host: demo 0 step 0 matches the golden: $$(cat $(HB)/run/got.txt)"
+	$(hostrun-dir)
+	cd $(HOSTRUN) && ../wolf3d -oostop 0 0
+	python3 -I tools/ref/tables.py compare $(GOLDENS)/TABLES.BIN $(HOSTRUN)/TABLES.BIN
+	head -1 $(GOLDENS)/GOLDEN.TXT | tr -d '\r' > $(HOSTRUN)/want.txt
+	tr -d '\r' < $(HOSTRUN)/GOLDEN.TXT > $(HOSTRUN)/got.txt
+	test -s $(HOSTRUN)/want.txt && cmp $(HOSTRUN)/want.txt $(HOSTRUN)/got.txt && echo "host: demo 0 step 0 matches the golden: $$(cat $(HOSTRUN)/got.txt)"
+
+# W1's test (plan step 6): the unit tests, then the four demos on the host, compared with the reference step by step;
+# the first step that differs fails it, with the fields of the state that differ (tools/ref/golddiff.py).
+hosttest: hostunit
+	@$(call current,$(GOLDDUMP)/GOLDEN.BIN,golddump) && cd $(GOLDDUMP) && sha256sum --quiet -c $(CURDIR)/reference/goldens.sha256
+	$(hostrun-dir)
+	cd $(HOSTRUN) && ../wolf3d
+	python3 -I tools/ref/golddiff.py $(GOLDDUMP) $(HOSTRUN)
+
+# The 16-bit audit (plan step 5, docs/w1-audit.md): clang's syntax tree of id's files as the host compiles them, each
+# place the card's 16-bit arithmetic and the host's could differ, against tools/audit16/reviewed.txt.
+AUDITIMG := wolf-audit16:$(shell sha256sum tools/audit16/Dockerfile | cut -c1-12)
+audit16: $(HB)/src/.done
+	docker image inspect $(AUDITIMG) >/dev/null 2>&1 || docker build -q -t $(AUDITIMG) tools/audit16
+	python3 -I tools/audit16.py $(AUDITIMG) $(addprefix $(HB)/src/,$(addsuffix .C,$(HOSTID)))
 
 clean:
 	rm -rf $(B)
 
-.PHONY: all sdk data card run test goldens timing host hostunit clean
+.PHONY: all sdk data card run test goldens timing golddump atanref host hostunit hosttest audit16 clean
