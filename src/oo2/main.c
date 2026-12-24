@@ -5,7 +5,7 @@
  *
  * - OODOS 2.14 or later (the owner's decision 3 on #11): only 2.14 tells a program its own file's full path
  *   (PROC_PATH, interface 4; review finding R6), so an older OODOS is refused, with a line that says why. SDK
- *   0.4.0's argv[0] is the name typed (WOLF3D), not the path, so the path is asked for (proc_path).
+ *   0.4.0's argv[0] is "" (oocc's args.c), not the path, so the path is asked for (proc_path).
  * - The bundle is that path's folder, WOLF3D.APP, which holds COMMAND.816 and the data. The program makes it the
  *   current folder (FS_CHDIR is the program's own), so id's bare names (VSWAP.WL6, WOLFTAB.BIN) are found there
  *   and CheckForEpisodes' search sees the data.
@@ -27,7 +27,7 @@
 
 static struct gs_caps	caps;
 static boolean			ready;
-static char				path[256];	/* the program's file, then its folder */
+static char				path[512];	/* the program's file, then its folder: OODOS's paths are 511 characters at most */
 
 /* the reason, then the marker the card's test fails on */
 static void fail (const char *why)
@@ -140,10 +140,24 @@ int main (int argc, char **argv)
 		return 1;
 	}
 	e = proc_path (0, path, sizeof path, &len);
-	slash = e ? NULL : strrchr (path, '/');
-	if (!slash)
+	if (e)
 	{
 		sprintf (why, "OODOS gave no path for the program (PROC_PATH: error %u), so its bundle can't be found", e);
+		fail (why);
+		return 1;
+	}
+	if (len == 0 || len >= sizeof path)	/* review finding Q5 on #11 */
+	{
+		sprintf (why, "the program's path is %u characters, not 1 to %u, so its bundle can't be found", len,
+				 (unsigned)sizeof path - 1);
+		fail (why);
+		return 1;
+	}
+	path[len] = 0;
+	slash = strrchr (path, '/');
+	if (!slash)
+	{
+		sprintf (why, "the program's path %s has no folder, so its bundle can't be found", path);
 		fail (why);
 		return 1;
 	}

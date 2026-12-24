@@ -92,7 +92,7 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
 - **The stack** is `STACK` bytes in the Makefile, in bank 0's shared pool; the program paints it at start and prints
   its deepest use at its end (`stack: N bytes below main, of S`), as DOOM does.
 - **Where things are found:** the program is `WOLF:/WOLF3D.APP/COMMAND.816`, a path OODOS gives a program from
-  2.14 (`PROC_PATH`, by the SDK's `proc_path`; SDK 0.4.0's `argv[0]` is only the name typed). The program makes
+  2.14 (`PROC_PATH`, by the SDK's `proc_path`; SDK 0.4.0's `argv[0]` is `""`). The program makes
   its folder, the bundle, the current folder, so id's bare names find the data, and an older OODOS, which can't
   give the path, is refused with a line that says so. id's `CONFIG.WL6` is in
   `SYSTEM:/Data/WOLF3D/` (`OO2_SETTINGS`), which the program makes if it isn't there.
