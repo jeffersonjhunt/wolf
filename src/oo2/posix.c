@@ -3,13 +3,15 @@
  * but doesn't build them (unistd.h); its remove calls the library's own close, so remove is here too, and mkdir.
  * A descriptor is OODOS's handle plus 2, as the library's stdio numbers its own; 0 to 2 are the console's.
  *
- * read and write return an int, so one of more than 32,767 bytes comes back negative: id's big reads move onto
- * fs_read itself in W2's third pull request (the owner's "Big reads", 2026-12-24, on #11). */
+ * read and write return an int, so one of more than 32,767 bytes comes back negative. id's big transfers don't use
+ * them: they call OO2_FileRead and OO2_FileWrite (oo2port.h), which are OODOS's fs_read and fs_write with their
+ * unsigned count (the owner's "Big reads", 2026-12-24, on #11; review finding P1). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <os.h>
+#include "oo2port.h"
 
 int open (const char* name, int flags, ...)
 {
@@ -92,4 +94,23 @@ int remove (const char* name)
 int __fastcall__ unlink (const char* name)
 {
     return fs_delete (name) ? -1 : 0;
+}
+
+/* id's big transfers (oo2port.h): one fs_read or fs_write of up to 65,535 bytes, DMA from end to end */
+int32_t OO2_FileRead (int handle, void* dest, uint16_t length)
+{
+    unsigned	done;
+
+    if (handle < 3 || fs_read ((unsigned)handle - 2, dest, length, &done))
+	return -1;
+    return done;
+}
+
+int32_t OO2_FileWrite (int handle, const void* source, uint16_t length)
+{
+    unsigned	done;
+
+    if (handle < 3 || fs_write ((unsigned)handle - 2, source, length, &done))
+	return -1;
+    return done;
 }

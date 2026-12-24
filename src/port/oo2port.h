@@ -18,6 +18,17 @@ void OO2_HuffExpand (const unsigned char *source, unsigned char *dest, int32_t l
 /* The text screen id leaves on the way out: n bytes of characters and attributes, 80x25 */
 void OO2_TextScreen (const unsigned char *text, unsigned n);
 
+/* id's big transfers: CA_FarRead and CA_FarWrite (and through them the pages, the chunks, the maps and the saves),
+   _dos_write, and the tables' file. length bytes, 0 to 65,535, into or out of one block within a bank, in one
+   call. On the card they are OODOS's fs_read and fs_write themselves, with their unsigned count, not POSIX's read
+   and write, whose int answer makes a transfer of more than 32,767 bytes look like a failure (review finding P1
+   on #11). FS_READ moves the sectors by DMA from end to end: from the SD card into the kernel's sector cache on
+   channel 0, and from the cache into the buffer on channel 3. The CPU copies none of them (the owner's "Big
+   reads", 2026-12-24, on #11). On the host they are read and write, for the same answers. They return the bytes
+   moved, or -1 on an error. Fewer than length means the end of the file, or a full disk. */
+int32_t OO2_FileRead (int handle, void *dest, uint16_t length);
+int32_t OO2_FileWrite (int handle, const void *source, uint16_t length);
+
 /* The golden checksums (reference/oo2ref_golden.c), by the platform's hooks: the demo's start, each step, its end,
    and after the last demo */
 void OO2_GoldenBegin (int demonumber);

@@ -215,8 +215,9 @@ boolean CA_FarRead (int handle, byte far *dest, long length)
 	if (length>0xffffl)
 		Quit ("CA_FarRead doesn't support 64K reads yet!");
 
-	{	/* OO-2: DOS's read through C's, not inline asm: the same answers */
-		long n = read (handle,dest,(unsigned)length);
+	{	/* OO-2: DOS's read by the platform's one call of up to 64 KB (OO2_FileRead: on the card OODOS's fs_read,
+		   DMA from end to end), not inline asm, and not read, whose int answer is negative past 32 KB: the same answers */
+		long n = OO2_FileRead (handle,dest,(unsigned)length);
 
 		if (n < 0)
 			return	false;
@@ -245,8 +246,9 @@ boolean CA_FarWrite (int handle, byte far *source, long length)
 	if (length>0xffffl)
 		Quit ("CA_FarWrite doesn't support 64K reads yet!");
 
-	{	/* OO-2: DOS's write through C's, not inline asm: the same answers */
-		long n = write (handle,source,(unsigned)length);
+	{	/* OO-2: DOS's write by the platform's one call of up to 64 KB (OO2_FileWrite: on the card OODOS's
+		   fs_write), not inline asm, and not write, whose int answer is negative past 32 KB: the same answers */
+		long n = OO2_FileWrite (handle,source,(unsigned)length);
 
 		if (n < 0)
 			return	false;
