@@ -1142,7 +1142,7 @@ void	KnifeAttack (objtype *ob)
 	for (check=ob->next ; check ; check=check->next)
 		if ( (check->flags & FL_SHOOTABLE)
 		&& (check->flags & FL_VISABLE)
-		&& abs (check->viewx-centerx) < shootdelta
+		&& abs ((int)(check->viewx-centerx)) < shootdelta	/* OO-2: viewx wraps: the difference is 16 bits, as on the 286 */
 		)
 		{
 			if (check->transx < dist)
@@ -1200,7 +1200,7 @@ void	GunAttack (objtype *ob)
 		for (check=ob->next ; check ; check=check->next)
 			if ( (check->flags & FL_SHOOTABLE)
 			&& (check->flags & FL_VISABLE)
-			&& abs (check->viewx-centerx) < shootdelta
+			&& abs ((int)(check->viewx-centerx)) < shootdelta	/* OO-2: viewx wraps: the difference is 16 bits, as on the 286 */
 			)
 			{
 				if (check->transx < viewdist)

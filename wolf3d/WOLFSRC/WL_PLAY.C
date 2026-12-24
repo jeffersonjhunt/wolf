@@ -381,8 +381,8 @@ void PollMouseMove (void)
 	mousexmove = _CX;
 	mouseymove = _DX;
 
-	controlx += mousexmove*10/(13-mouseadjustment);
-	controly += mouseymove*20/(13-mouseadjustment);
+	controlx += (int)(mousexmove*10)/(13-mouseadjustment);	/* OO-2: the product is 16 bits, as on the 286 */
+	controly += (int)(mouseymove*20)/(13-mouseadjustment);	/* OO-2: the product is 16 bits, as on the 286 */
 }
 
 
