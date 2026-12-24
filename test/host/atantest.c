@@ -2,6 +2,7 @@
  * atantest.c: the port's integer atan2 (src/port/atan2.c) against id's float expression, on the host's libm.
  *
  *   atantest             exit 0 if they agree at every input tried, 1 if not (the first few are printed)
+ *   atantest ATAN.TXT    the same against the reference's own answers, "dx dy angle" a line (make atanref)
  *
  * Tried: every direction with |dx|,|dy| <= 1024; the two directions in the box nearest each of the 360 thresholds
  * (tools/mkatan.py's list); for each separator, the directions on either side of it at 2048 widths across the
@@ -62,11 +63,38 @@ static void try8 (int32_t dx, int32_t dy)
 	try (dy,dx), try (-dy,dx), try (dy,-dx), try (-dy,-dx);
 }
 
-int main (void)
+/* The reference's answers, from its own atan2 (newlib's, in DOSBox-X) */
+static int fromfile (const char *path)
+{
+	FILE *f = fopen (path, "r");
+	long dx, dy, n = 0, bad = 0;
+	int want, got;
+
+	if (!f)
+	{
+		perror (path);
+		return 1;
+	}
+	while (fscanf (f, "%ld %ld %d", &dx, &dy, &want) == 3)
+	{
+		n++;
+		got = OO2_AtanAngle ((int32_t)dy, (int32_t)dx);
+		if (got != want && bad++ < 10)
+			printf ("atantest: (%ld,%ld): the reference's %d, the port's %d\n", dx, dy, want, got);
+	}
+	fclose (f);
+	printf ("atantest: %s: %ld directions, %ld differ\n", path, n, bad);
+	return bad != 0 || n == 0;
+}
+
+int main (int argc, char **argv)
 {
 	int32_t x, y, i, j;
 	uint32_t seed = 12345;
 	int q, n;
+
+	if (argc == 2)
+		return fromfile (argv[1]);
 
 	for (x = -1024; x <= 1024; x++)
 		for (y = -1024; y <= 1024; y++)

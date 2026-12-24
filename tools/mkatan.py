@@ -1,4 +1,4 @@
-"""mkatan.py OUT.c: the table for the port's integer atan2 (src/port/atan2.c), and the proof that it gives id's answer.
+"""mkatan.py OUT.c [NEAR.TXT]: the table for the port's integer atan2 (src/port/atan2.c), and the proof that it gives id's answer.
 
 id aims with floating point (T_Launch, T_SchabbThrow, T_GiftThrow, T_FakeFire, A_StartDeathCam, Died):
 
@@ -19,7 +19,8 @@ That is id's answer wherever atan2 itself is right, and this tool checks how far
 smallest distance, in units in the last place of a double, between a direction in the box and a threshold, and
 fails if any is within MARGIN ulps (then an atan2 faithful to 1 ulp might put it on either side). Those within
 NEAR ulps are listed: they are the inputs to check against the reference's own atan2 (newlib's). It also checks the host's own atan2, through id's expression, on both neighbours of every
-threshold. Exit 1 on any failure. Standard library only.
+threshold. With NEAR.TXT, those neighbours are also written there, "dx dy" a line, for the reference's own atan2 to be
+tried on (make atanref). Exit 1 on any failure. Standard library only.
 """
 import decimal
 import math
@@ -148,7 +149,7 @@ UNROT = [lambda u, w: (u, w), lambda u, w: (-w, u), lambda u, w: (-u, -w), lambd
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     PI = pi90()
     v0, th = thresholds()
@@ -231,6 +232,9 @@ def main():
     out.append("#endif")
     with open(sys.argv[1], "w") as f:
         f.write("\n".join(out) + "\n")
+    if len(sys.argv) == 3:
+        with open(sys.argv[2], "w") as f:
+            f.write("".join("%d %d\n" % d for d in nbrs))
     print("mkatan: %d thresholds, the nearest direction %.1f ulps from one (threshold %d, at %s)"
           % (total, worst[0], worst[1], worst[2]))
     for n in near:
