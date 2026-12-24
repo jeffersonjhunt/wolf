@@ -169,17 +169,21 @@ card: $(B)/wolf.img
 run: $(B)/wolf.img
 	$(OO2SDK)/bin/oo2-run $(B)/wolf.img
 
-# W2 (#11): the card runs id's start-up and prints its ready line; the host build runs the same start-up
-# (-ooready) in a run folder of its own, and tools/cardcheck.py compares the two lines.
+# W2 (#11): the card runs id's start-up, prints its ready line, then reads all of the game's data through id's
+# calls and prints a CRC of each piece (-oosums: src/port/sums.c); the host build does the same in a run folder of
+# its own, from VGAGRAPH by id's Huffman where the card reads the pictures expanded. tools/cardcheck.py compares the
+# two ready lines, and tools/sumcheck.py the two lists of sums, entry by entry. oo2-test's --timeout bounds each
+# step in this computer's seconds: the card's read of everything is one step.
 HOSTREADY := $(HB)/ready
-test: $(B)/wolf.img test/wolf.test $(HB)/wolf3d $(B)/WOLFTAB.BIN tools/cardcheck.py
+test: $(B)/wolf.img test/wolf.test $(HB)/wolf3d $(B)/WOLFTAB.BIN tools/cardcheck.py tools/sumcheck.py
 	rm -f $(B)/test.log $(HOSTREADY)/ready.txt
 	mkdir -p $(HOSTREADY)
 	for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $(HOSTREADY)/ || exit 1; done
 	cp --remove-destination $(CONFIG) $(HOSTREADY)/CONFIG.WL6
-	cd $(HOSTREADY) && ../wolf3d -ooready > ready.txt
-	$(GATE) $(OO2SDK)/bin/oo2-test --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
+	cd $(HOSTREADY) && ../wolf3d -oosums > ready.txt
+	$(GATE) $(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
 	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
+	python3 -I tools/sumcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
 
 # The golden reference: built from wolf3d/ as imported (the git tree reference/REF names), never from the working
 # tree, so later changes to id's code can't move the goldens. From the game data, checked first: build/ only.

@@ -55,6 +55,18 @@ void OO2_Main (void);
 void OO2_Started (void);
 void OO2_Ready (void);
 
+/* The data sums (src/port/sums.c), which OO2_Started runs after the ready line when the program is given -oosums:
+   a CRC-32 of each VSWAP chunk, map, graphics chunk and audio chunk, and of the settings, each read through id's
+   own calls, one line each, which make test compares between the two builds (tools/sumcheck.py) */
+void OO2_Sums (void);
+
+/* The size a memory manager block was asked for, by its owner (src/port/id_mm.c): a memptr *, which is void ** */
+uint32_t OO2_BlockSize (void **baseptr);
+
+/* The blocks of OO2_BANKSLOTS pages the page manager has taken from the platform (src/port/id_pm.c): on the card,
+   OODOS's memory runs */
+extern uint16_t oo2_pagebanks;
+
 /* Where id's settings file is kept, as a prefix to its name (WL_MAIN.C's configname): on the card
    SYSTEM:/Data/WOLF3D/, outside the bundle (spec.md, "Saves and settings"), which the card's main makes; on the
    host the current folder. The saves follow in W10. */

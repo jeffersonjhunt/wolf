@@ -25,6 +25,7 @@ void		(* aftersort) (void);
 typedef struct mmblock
 {
 	memptr			*owner;
+	uint32_t		size;			/* what MM_GetPtr was asked for (OO2_BlockSize) */
 	int16_t			purge;
 	boolean			locked;
 	struct mmblock	*next;
@@ -87,6 +88,7 @@ void MM_GetPtr (memptr *baseptr,uint32_t size)
 		return;
 	}
 	b->owner = baseptr;
+	b->size = size;
 	b->next = blocks;
 	blocks = b;
 }
@@ -104,6 +106,17 @@ void MM_FreePtr (memptr *baseptr)
 	free (*baseptr);
 	*baseptr = NULL;
 	free (b);
+}
+
+/* The size a block was asked for, by its owner: the data sums' (src/port/sums.c), which read id's chunks as id's
+   calls leave them */
+uint32_t OO2_BlockSize (memptr *baseptr)
+{
+	mmblock *b = find (baseptr);
+
+	if (!b)
+		Quit ("OO2_BlockSize: Block not found!");
+	return b->size;
 }
 
 void MM_SetPurge (memptr *baseptr, int16_t purge)
