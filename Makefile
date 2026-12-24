@@ -107,10 +107,12 @@ $(DATA)/%.WL6:
 # largest first, and links with the SDK's OOGS (oogs.lib, named after the sources, as os.lib is): -m writes the map,
 # -Ln the labels (the debugger's --symbols). The stack is STACK bytes in bank 0's shared pool (oocc's doc/oodos.md:
 # measure, then ask for that with room); the program prints its deepest use at its end. W3 (#12) measured 1,040
-# bytes below main at the deepest (id's start-up; the level mode's load, tic and cast go 530 below main), and under
-# 512 above it: about 1,552 in all. 2048 leaves about 500 bytes, a third, for interrupts and OODOS's calls, whose
-# depth varies with where an interrupt lands (oocc's doc/oodos.md), and is measured again as the play loop grows.
-STACK    := 2048
+# bytes below main at the deepest, in id's start-up, on start-up and one quiet tic of E1M1 only. The program paints
+# STACK less 576 bytes (512 kept for what is above main, 64 for its own frame), 3,520 at 4096, and flags an
+# overflow only once the lowest painted byte is gone: about 2,480 bytes of room before that, where 2048 would leave
+# about 430. An overflow in real play would be silent on the card, so it stays 4096 until W4 measures it again
+# over the demos' play.
+STACK    := 4096
 OO2B     := $(B)/oo2
 OO2CC    := $(OO2SDK)/bin/cc65 -t oodos -O -DOO2_STACKSIZE=$(STACK)UL -I src/port -I src/oo2 -I $(OO2SDK)/include \
             -I $(B)/oo/src -I $(B)/oo/shim

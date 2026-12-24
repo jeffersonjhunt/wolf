@@ -92,8 +92,9 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   them in the file. Both builds read it at start into a block (`src/port/tables.c`), so the host build's check of
   its tables against the reference's (`make hostunit`) checks the file too.
 - **The stack** is `STACK` bytes in the Makefile, in bank 0's shared pool; the program paints it at start and prints
-  its deepest use at its end (`stack: N bytes below main, of S`), as DOOM does. It is 2,048: W3 measured 1,040 bytes below
-  `main` at the deepest (id's start-up) and under 512 above, and the rest is room (the Makefile says why).
+  its deepest use at its end (`stack: N bytes below main, of S`), as DOOM does. It is 4,096 until W4 measures real play:
+  W3 measured 1,040 bytes below `main` at the deepest (id's start-up), of the 3,520 painted (the Makefile says
+  why).
 - **Where things are found:** the program is `WOLF:/WOLF3D.APP/COMMAND.816`, a path OODOS gives a program from
   2.14 (`PROC_PATH`, by the SDK's `proc_path`; SDK 0.4.0's `argv[0]` is `""`). The program makes
   its folder, the bundle, the current folder, so id's bare names find the data, and an older OODOS, which can't
