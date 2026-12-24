@@ -14,6 +14,16 @@ uint32_t OO2_IDiv (int32_t num, int16_t div);
 /* CAL_HuffExpand's decoder (src/port/huff.c): length bytes from source into dest, by id's Huffman tree, its 255
    nodes as pairs of 16-bit words (bit0, bit1): 0-255 a byte, 256 up the node 256 less */
 void OO2_HuffExpand (const unsigned char *source, unsigned char *dest, int32_t length, const uint16_t *nodes);
+/* The same, but it stops when the source's held bytes run out too, and returns the bytes it put out */
+int32_t OO2_HuffExpandHeld (const unsigned char *source, uint32_t held, unsigned char *dest, int32_t length,
+		const uint16_t *nodes);
+
+/* The card reads VGAGRAPH's chunks as tools/mkvgaexp.py expanded them at build time (VGAXHEAD and VGAXGRPH in the
+   bundle), straight into their blocks, with no Huffman (S3's decision on #11). The host keeps id's Huffman over
+   VGAGRAPH, which is the check of that tool: the sums of the two builds are compared (make test). */
+#ifndef OO2_HOST
+#define OO2_RAWGRAPHICS
+#endif
 
 /* The text screen id leaves on the way out: n bytes of characters and attributes, 80x25 */
 void OO2_TextScreen (const unsigned char *text, unsigned n);

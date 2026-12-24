@@ -60,10 +60,14 @@ HOSTID := WL_MAIN WL_TEXT WL_MENU WL_INTER WL_GAME WL_PLAY WL_DEBUG WL_DRAW WL_S
 HB     := $(B)/host
 
 # The data files (tools/data.md5): CONFIG.WL6 is id's settings, kept outside the bundle (spec.md, "Saves and
-# settings"); the others go in WOLF3D.APP.
+# settings"); the others are what the host build reads. The card's bundle has the same files, except that in place
+# of VGAGRAPH, VGAHEAD and VGADICT it has the pictures expanded at build time (VGAXGRAPH, below).
 WL6     := $(shell sed -n 's/^[0-9a-f]\{32\} *[0-9]* *\([A-Z0-9]*\.WL6\)$$/\1/p' tools/data.md5)
 CONFIG  := $(DATA)/CONFIG.WL6
 APPDATA := $(filter-out $(CONFIG),$(addprefix $(DATA)/,$(WL6)))
+VGADATA := $(addprefix $(DATA)/,VGAGRAPH.WL6 VGAHEAD.WL6 VGADICT.WL6)
+VGAXGRAPH := $(B)/VGAXHEAD.WL6 $(B)/VGAXGRPH.WL6
+CARDDATA := $(filter-out $(VGADATA),$(APPDATA)) $(VGAXGRAPH)
 
 all: $(B)/$(NAME).816
 
@@ -134,8 +138,8 @@ $(B)/$(NAME).816: $(OO2ASM) tools/oo2link.py Makefile $(SDKDEP) | sdk $(B)
 # private code, all lower case, until the owner's registration of WOLF reaches an SDK), and its INFO manifest
 # (src/oo2/INFO: NAME, CREATOR and COMMAND). oofs bundle, which checks it, stays out of the build: SDK 0.4.0's
 # check wants COMMAND's name with .816 (WOLF3D.816), where OOFS's spec and OODOS run COMMAND.816; the owner files
-# that on oofs. WOLFTAB.BIN, the tables, is beside the data.
-$(B)/WOLF.OOF: $(B)/$(NAME).816 $(B)/WOLFTAB.BIN src/oo2/INFO $(APPDATA) $(CONFIG) tools/data.md5 tools/wl6data.py \
+# that on oofs. WOLFTAB.BIN, the tables, is beside the data, and the pictures are there expanded (CARDDATA).
+$(B)/WOLF.OOF: $(B)/$(NAME).816 $(B)/WOLFTAB.BIN src/oo2/INFO $(CARDDATA) $(CONFIG) tools/data.md5 tools/wl6data.py \
 		Makefile $(SDKDEP) | sdk $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	rm -f $@
@@ -145,9 +149,15 @@ $(B)/WOLF.OOF: $(B)/$(NAME).816 $(B)/WOLFTAB.BIN src/oo2/INFO $(APPDATA) $(CONFI
 	$(OO2SDK)/bin/oofs $@ settype :WOLF3D.APP/COMMAND.816 X816
 	$(OO2SDK)/bin/oofs $@ cp src/oo2/INFO :WOLF3D.APP/INFO
 	$(OO2SDK)/bin/oofs $@ cp $(B)/WOLFTAB.BIN :WOLF3D.APP/WOLFTAB.BIN
-	for f in $(APPDATA); do $(OO2SDK)/bin/oofs $@ cp $$f :WOLF3D.APP/$$(basename $$f) || exit 1; done
+	for f in $(CARDDATA); do $(OO2SDK)/bin/oofs $@ cp $$f :WOLF3D.APP/$$(basename $$f) || exit 1; done
 	$(OO2SDK)/bin/oofs $@ settype :WOLF3D.APP APPL wolf
 	$(OO2SDK)/bin/oofs $@ flags :WOLF3D.APP +bundle
+
+# VGAGRAPH's chunks expanded at build time (S3's decision on #11), which the card reads with no Huffman: id's two
+# files with the Huffman taken out (tools/mkvgaexp.py). From the game data, checked first: build/ only.
+$(VGAXGRAPH) &: tools/mkvgaexp.py wolf3d/WOLFSRC/GFXV_WL6.H $(VGADATA) tools/data.md5 | $(B)
+	python3 -I tools/wl6data.py check $(DATA)
+	python3 -I tools/mkvgaexp.py wolf3d/WOLFSRC/GFXV_WL6.H $(DATA) $(B)
 
 # id's settings in SYSTEM:/Data/WOLF3D/, outside the bundle (spec.md, "Saves and settings")
 $(B)/wolf.img: $(B)/WOLF.OOF $(CONFIG) Makefile $(SDKDEP) | sdk
