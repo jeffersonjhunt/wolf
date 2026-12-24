@@ -107,12 +107,13 @@ $(DATA)/%.WL6:
 # largest first, and links with the SDK's OOGS (oogs.lib, named after the sources, as os.lib is): -m writes the map,
 # -Ln the labels (the debugger's --symbols). The stack is STACK bytes in bank 0's shared pool (oocc's doc/oodos.md:
 # measure, then ask for that with room); the program prints its deepest use at its end. W3 (#12) measured 1,040
-# bytes below main at the deepest, in id's start-up, on start-up and one quiet tic of E1M1 only. The program paints
-# STACK less 576 bytes (512 kept for what is above main, 64 for its own frame), 3,520 at 4096, and flags an
-# overflow only once the lowest painted byte is gone: about 2,480 bytes of room before that, where 2048 would leave
-# about 430. An overflow in real play would be silent on the card, so it stays 4096 until W4 measures it again
-# over the demos' play.
-STACK    := 4096
+# bytes below main at the deepest, in id's start-up, on start-up and one quiet tic of E1M1 only. W4 (#13) measured
+# it over the four demos' play, 5,390 steps: 1,040 bytes again, so start-up is still the deepest. The program paints
+# STACK less 576 bytes (512 kept for what is above main, 64 for its own frame) and flags an overflow only once the
+# lowest painted byte is gone. By the owner's decision 6 on #13 STACK is the deepest, plus those 576, plus at least
+# 1 KB of room, rounded up to 512: 1,040 + 576 + 1,024 = 2,640, so 3,072. That paints 2,496 bytes, about 1,450
+# more than the deepest use before an overflow is flagged.
+STACK    := 3072
 # W4 (#13): the card's build has the golden checksums (id's OO2_GOLDEN blocks, and reference/oo2ref_golden.c built
 # with OO2_GOLDBUF: the owner's decisions 1 and 7 on #13); they run only with -oodemos (src/oo2/demos.c).
 OO2DEFS  := -DOO2_GOLDEN -DOO2_GOLDBUF
@@ -207,11 +208,12 @@ LEVEL     := $(shell sed -n 's/^usb WOLF3D -oolevel \(.*\)\\r$$/\1/p' test/level
 LEVELTIMEOUT := $(if $(filter all,$(LEVEL)),900,300)
 # W4 (#13): the card plays id's demos with the golden checksums (test/demos.test: -oodemos 1, demo 0 in full) and
 # the host build the same demos in a run folder of its own; tools/democheck.py compares the card's lines with the
-# host's GOLDEN.TXT, line by line, and with all four demos the card's lines with the goldens' hash too. Demo 0 is
-# DEMOSHORT s of this computer's time (W4's measure, 692 steps); the bound is about three times that, for a slower or
-# busier machine, not a measure. At a milestone, by hand (the owner's decision 4 on #13), with "-oodemos 1" changed
-# to "-oodemos 4", make test plays all four: about DEMOLONG s here, and the bound is DEMOSHORT's rule again. Its log,
-# under the gate, is GATE's with .demos after it.
+# host's GOLDEN.TXT, line by line, and with all four demos the card's lines with the goldens' hash too. Demo 0 (692
+# lines) took W4's run about 345 s of the card's time and 164 s of this computer's; 600 s is a bound with room for a
+# slower or busier machine, not a measure. At a milestone, by hand (the owner's decision 4 on #13), with "-oodemos 1"
+# changed to "-oodemos 4", make test plays all four (5,394 lines): about 2,260 s of the card's time and 1,050 s
+# here, so the bound is then 3,600 s, by the same rule (about three times). Its log, under the gate, is GATE's with
+# .demos after it.
 DEMOS     := $(shell sed -n 's/^usb WOLF3D -oodemos \([1-4]\)\\r$$/\1/p' test/demos.test)
 DEMOTIMEOUT := $(if $(filter 4,$(DEMOS)),3600,600)
 HOSTREADY := $(HB)/ready

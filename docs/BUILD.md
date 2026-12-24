@@ -12,9 +12,9 @@ make clean test                                      # build, make the card, and
 | `make data` | fetches the game data into `private/` and checks it (below); fetches nothing if `private/` already matches |
 | `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
-| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`) |
+| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
 | `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
-| `make host`, `make hosttest` | the host build, and its tests against the goldens ([w1-host-plan.md](w1-host-plan.md)) |
+| `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([w1-host-plan.md](w1-host-plan.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos") |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
 | `make enumcheck` | oocc and the host compiler agree on the size and signedness of each of id's enum types (`tools/enumcheck.py`) |
 | `make clean` | removes `build/` |
@@ -24,8 +24,8 @@ Every build target first checks that `OO2SDK` is the version, the kit and the ca
 run `make clean`: the new SDK's files may be older than what the old one built.
 
 **On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="<oocs>/tools/gate.sh LOG"` runs
-each `oo2-test` under it (oocs `tools/gate.sh`; the output goes to `LOG`, and the level test's to `LOG.level`, each
-ending with `exit N`).
+each `oo2-test` under it (oocs `tools/gate.sh`; the output goes to `LOG`, the level test's to `LOG.level` and the
+demos' to `LOG.demos`, each ending with `exit N`).
 
 The golden reference (`make goldens`, [../reference/README.md](../reference/README.md), from spike S4) builds id's
 code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a container image `reference/Dockerfile` defines:
@@ -92,9 +92,10 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   them in the file. Both builds read it at start into a block (`src/port/tables.c`), so the host build's check of
   its tables against the reference's (`make hostunit`) checks the file too.
 - **The stack** is `STACK` bytes in the Makefile, in bank 0's shared pool; the program paints it at start and prints
-  its deepest use at its end (`stack: N bytes below main, of S`), as DOOM does. It is 4,096 until W4 measures real play:
-  W3 measured 1,040 bytes below `main` at the deepest (id's start-up), of the 3,520 painted (the Makefile says
-  why).
+  its deepest use at its end (`stack: N bytes below main, of S`), as DOOM does. It is 3,072 (the owner's decision 6
+  on issue 13): the deepest use, 1,040 bytes below `main` in id's start-up (W3) and again over all four demos'
+  play (W4), plus the 576 bytes the program doesn't paint, plus at least 1 KB, rounded up to 512 (the Makefile
+  says why).
 - **Where things are found:** the program is `WOLF:/WOLF3D.APP/COMMAND.816`, a path OODOS gives a program from
   2.14 (`PROC_PATH`, by the SDK's `proc_path`; SDK 0.4.0's `argv[0]` is `""`). The program makes
   its folder, the bundle, the current folder, so id's bare names find the data, and an older OODOS, which can't
@@ -143,6 +144,25 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   a dressing's `itemnumber`), the same on both builds. At load there is also a `golden` line, the golden
   checksums' own fields, which `make hostunit` compares with demo 0's step 0 on E4M8 (`-oolevel 3 7`). The card
   also prints the machine time of each part, a record never compared.
+- **The demos** (`-oodemos N`, on both builds; W4, the owner's decisions on issue 13). id's `DemoLoop` plays the
+  first N of id's four demos (1 to 4), in id's order, in one run, as the reference does: demos 1 to 3 start from what
+  the demos before them left. Nothing is drawn; `ThreeDRefresh` runs headless, the ray cast and `DrawScaleds`'
+  visibility, at the view size from `CONFIG.WL6` (15, 240 columns). Both builds are built with `OO2_GOLDEN`, so id's
+  golden blocks are compiled, but on the card `DemoLoop`'s runs only with the option (`oo2_demos`), and without it
+  the card is as it was. The checksums are the reference's own code, `reference/oo2ref_golden.c`, built with
+  `OO2_GOLDBUF`, which the reference never sets: the same fields in the same order, stored into a buffer as they are
+  gathered, one CRC over the buffer (`src/port/crc.c`), and each state's number by a binary search over the states
+  sorted by address. `make hostunit` checks that this gives the reference's numbers: the binary search for every
+  state, for NULL and for an address that is none (`wolf3d -oostates`), then the four demos' lines and records by
+  the host build against the same build without `OO2_GOLDBUF` (`build/host/wolf3d-plain`), which makes them as the
+  reference does. The host writes `GOLDEN.TXT` (and `GOLDEN.BIN`, each step's record); the card prints each line on
+  COM1 as `wolf: golden D S CRC`, and each demo's end as `wolf: golden D end S playstate P` (`src/oo2/demos.c`).
+  The card also prints each demo's time, a record never compared: `wolf: demo D steps S: logic, poll, cast,
+  checksum, line, total`, in ms of the machine's clock, and the tics a second of the logic alone and with the cast
+  (4 a step). One marked hook in id's `PlayLoop`, `OO2_Phase`, just before `ThreeDRefresh`, ends the logic's part;
+  `pl_idle` says when `PollControls`' wait on the virtual clock is over. With `-oodump D S` too, the card prints
+  step S of demo D's record in hex after its line (`wolf: dump ...`), which `tools/democheck.py` compares with the
+  host's, field by field.
 - **The CRC** of the sums and the level is zlib's, by a table in 16-bit halves, so the 65816 does no 32-bit
   arithmetic for each byte (`src/port/crc.c`).
 
@@ -201,6 +221,29 @@ the same. With `-oolevel all` it also fails if a piece's CRCs at load are the sa
 of that, being the same on those maps by what the loop does: the first two are what E1M1's tic left, as only the
 cast marks `spotvis` and asks for wall pages, and no level load caches a graphics chunk. They are still compared
 entry by entry.
+
+`test/demos.test` boots the card again and types `WOLF3D -oodemos 1`, then waits for the stack's report. `make test`
+runs the host build with what the test types, in `build/host/demos/`. `tools/cardcheck.py` compares the ready
+lines, and `tools/democheck.py` writes the card's golden lines back as a `GOLDEN.TXT` (`build/demos.txt`, CR LF) and
+compares it with the host's, line by line. At the first line that differs it fails, naming the demo, the step and
+both lines, and the `-oodump D S` that would print the card's record of it; a line the card is missing is named
+as missing. It fails too on more or fewer lines than the host's, on a demo with no step line or no end line on
+either side (a compare of nothing), on a `wolf: FAIL` line, on a stack that overflowed, and when there is no stack
+line at all. With all four demos it also checks the card's file against the goldens' hash
+(`reference/goldens.sha256`), so the card is tied straight to id's program. A record from `-oodump` is compared
+with the host's `GOLDEN.BIN` record of that step, and each field that differs is named with both values:
+
+```
+democheck: demo 0 step 25 actor 57 hitpoints: the host's 50, the card's 49
+```
+
+To ask for a record, copy `test/demos.test` to `build/`, add `-oodump D S` to its `WOLF3D` line, run it with
+`oo2-test` as the Makefile does, and give its transcript to `tools/democheck.py` with the host's run folder.
+
+**All four demos, at a milestone** (the owner's decision 4 on issue 13): change `-oodemos 1` in `test/demos.test` to
+`-oodemos 4` and run `make test`. The host plays the same, and the card's bound goes from 600 s to 3,600 s. Demos 1
+to 3 can't be played alone: each starts from what the demos before it left. Put the change back afterwards, and
+report the result on the milestone.
 
 **Every map, at a milestone** (the owner's decision on issue 12): change `-oolevel 0 0` in `test/level.test` to
 `-oolevel all` and run `make test`. The Makefile reads the option from the test, so the host runs the same, and the
