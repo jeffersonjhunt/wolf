@@ -1,0 +1,162 @@
+/*
+ * main.c: the card's start (W2's second pull request, #11). It checks OODOS, finds the bundle, makes the settings
+ * folder, starts OOGS (as W0 did), paints the stack, and runs id's main (OO2_Main). Once id's start-up is done
+ * (OO2_Started) it prints OO2_Ready's line, shuts id's managers down and ends: in W2 the card goes no further.
+ *
+ * - OODOS 2.14 or later (the owner's decision 3 on #11): oocc gives argv[0] as the program's full path only from
+ *   2.14 (PROC_PATH; review finding R6), so an older OODOS is refused, with a line that says why.
+ * - The bundle is argv[0]'s folder, WOLF3D.APP, which holds COMMAND.816 and the data. The program makes it the
+ *   current folder (FS_CHDIR is the program's own), so id's bare names (VSWAP.WL6, WOLFTAB.BIN) are found there
+ *   and CheckForEpisodes' search sees the data.
+ * - id's settings are in SYSTEM:/Data/WOLF3D/ (OO2_SETTINGS), made here if it isn't there.
+ * - What it prints reaches COM1 (src/oo2/oosay.c). A line "wolf: FAIL ..." fails the card's test; so does an end
+ *   before the ready line, which says so.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <os.h>
+#include <gs.h>
+#include "WL_DEF.H"
+
+#define NEEDMAJOR	2
+#define NEEDMINOR	14
+
+static struct gs_caps	caps;
+static boolean			ready;
+
+/* WL_ASM.ASM's CheckIs386: the 65816 is no 386, but id asks only to choose its 386 code, which the port hasn't */
+boolean CheckIs386 (void) { return true; }
+
+/* JABHACK.ASM's patch of Borland's long divide: there is none */
+void jabhack2 (void) {}
+
+/* US_InitRndT's seed: 0, as on the host, so no run takes the time */
+unsigned OO2_RandomSeed (void)
+{
+	return 0;
+}
+
+/* The page manager's banks (src/port/id_pm.c): a whole bank from OODOS, from its start */
+void *OO2_AllocBank (void)
+{
+	void *p;
+
+	if (mem_alloc (MEM_BANK, MAF_BANK, 0, &p))
+		return NULL;
+	return p;
+}
+
+/* The stack's deepest use, as DOOM's (its src/oo2/i_system.c). The stack is in bank 0, OO2_STACKSIZE bytes (the
+ * Makefile's STACK, the link's --stack-size), its top above main's frame. stackpaint, main's first call, fills it
+ * with a mark from MARGIN bytes above its bottom (room for what main and crt0 hold above this frame) to just below
+ * this frame; at the end, the lowest byte no longer marked is the deepest the stack went. */
+#define MARGIN	512
+#define MARK	0xA5
+
+static uintptr_t	stacklow;	/* the lowest byte marked */
+static uintptr_t	stackmark;	/* the byte above the highest marked */
+
+static void stackreport (void)
+{
+	uintptr_t	p;
+
+	for (p = stacklow; p < stackmark && *(byte *)p == MARK; p++)
+		;
+	if (p == stacklow)	/* the lowest mark is gone: the stack went at least this deep, maybe past its end */
+		printf ("stack: overflow, at least %lu bytes below main, of %lu\n",
+				(unsigned long)(stackmark - p), (unsigned long)OO2_STACKSIZE);
+	else
+		printf ("stack: %lu bytes below main, of %lu (and under %u above)\n",
+				(unsigned long)(stackmark - p), (unsigned long)OO2_STACKSIZE, MARGIN);
+}
+
+static void stackpaint (void)
+{
+	byte		here;
+	uintptr_t	p;
+
+	stackmark = (uintptr_t)&here - 64;	/* below this frame: the loop's own locals are above it */
+	stacklow = (uintptr_t)&here - (OO2_STACKSIZE - MARGIN);
+	for (p = stacklow; p < stackmark; p++)
+		*(byte *)p = MARK;
+}
+
+/* At the end, whichever way it comes: OOGS shut down, the stack's report, and a failure if id's start-up never
+   finished (a Quit, an exit of its own) */
+static void atend (void)
+{
+	gs_shutdown ();
+	if (!ready)
+		printf ("wolf: FAIL the program ended before id's start-up was done\n");
+	stackreport ();
+}
+
+/* id's start-up is done: its line, and the end */
+void OO2_Started (void)
+{
+	OO2_Ready ();
+	ready = true;
+	ShutdownId ();
+	exit (0);
+}
+
+/* OODOS's version, or 0 if it can't say */
+static unsigned osversion (void)
+{
+	struct os_version	v;
+
+	memset (&v, 0, sizeof v);
+	v.len = sizeof v;
+	if (os_version (&v))
+		return 0;
+	return v.major << 8 | v.minor;
+}
+
+int main (int argc, char **argv)
+{
+	unsigned	e, v;
+	char		*slash;
+
+	stackpaint ();
+	v = osversion ();
+	if (v < (NEEDMAJOR << 8 | NEEDMINOR))
+	{
+		printf ("wolf: FAIL One Off Wolfenstein needs OODOS %u.%u or later; this is OODOS %u.%u\n",
+				NEEDMAJOR, NEEDMINOR, v >> 8, v & 0xff);
+		return 1;
+	}
+	slash = argc > 0 ? strrchr (argv[0], '/') : NULL;
+	if (!slash)
+	{
+		printf ("wolf: FAIL OODOS gave no path for the program, so its bundle can't be found\n");
+		return 1;
+	}
+	*slash = 0;
+	if (chdir (argv[0]))
+	{
+		printf ("wolf: FAIL can't make the bundle %s the current folder\n", argv[0]);
+		return 1;
+	}
+	*slash = '/';
+	fs_mkdir ("SYSTEM:/Data");			/* a folder already there is fine */
+	fs_mkdir ("SYSTEM:/Data/WOLF3D");
+
+	caps.len = sizeof caps;
+	e = gs_init (GS_VERSION, &caps);
+	if (e)
+	{
+		printf ("wolf: FAIL gs_init: error %u\n", e);
+		return 1;
+	}
+	atexit (atend);
+	printf ("wolf: OOGS %u.%u, OODOS %u.%u, caps $%04X, video firmware %u.%u\n", caps.version >> 8,
+			caps.version & 0xFF, caps.os_version >> 8, caps.os_version & 0xFF, caps.flags, caps.vid_fw >> 8,
+			caps.vid_fw & 0xFF);
+
+	_argc = argc;
+	_argv = argv;
+	OO2_Main ();
+	return 0;
+}

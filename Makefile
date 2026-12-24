@@ -2,14 +2,16 @@
 # DOOM's build.
 #
 #   make OO2SDK=...   (or export OO2SDK once; docs/BUILD.md). The SDK's version must be the one README.md pins.
-#   make            build/WOLF3D.816, its map and its labels, linked with the SDK's OOGS (oogs.lib)
+#   make            build/WOLF3D.816, its map and its labels: id's code, the port's and the card's (src/oo2/), each
+#                   file's code in a code bank of its own (tools/oo2link.py), linked with the SDK's OOGS (oogs.lib)
 #   make data       fetch the game data from where WOLF_DATA_URI says into private/, and check each file's size and
 #                   MD5 against tools/data.md5; fetches nothing if private/ already matches
 #   make card       build/wolf.img: the SDK's OODOS card, with WOLF.OOF mounted as WOLF: at boot and made the current
-#                   folder; on it WOLF3D.APP, the bundle (COMMAND.816 and the data files)
+#                   folder; on it WOLF3D.APP, the bundle (COMMAND.816, INFO, WOLFTAB.BIN and the data files)
 #   make run        boot that card in the emulator: type WOLF3D at the prompt (Ctrl-] then q to quit)
-#   make test       the card's test, headless (test/wolf.test); GATE="<oocs>/tools/gate.sh LOG" runs it under the
-#                   machine's gate lock
+#   make test       the card's test, headless (test/wolf.test): id's start-up on the card, its ready line compared
+#                   with the host build's (tools/cardcheck.py); GATE="<oocs>/tools/gate.sh LOG" runs the card under
+#                   the machine's gate lock
 #   make goldens    the golden reference (reference/README.md): id's code as imported, built for DOS in a container,
 #                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
 #                   against reference/goldens.sha256. GATE as for make test
@@ -47,10 +49,7 @@ CARDPIN := $(shell grep -m 1 'OO-2 SDK [0-9]' README.md | sed -n 's/.*OODOS \([0
 KITPIN  := $(shell grep -m 1 'OO-2 SDK [0-9]' README.md | sed -n 's/.*kit \([a-z0-9]*\/[0-9][0-9.]*[0-9]\).*/\1/p')
 
 NAME   := WOLF3D
-SRC    := src/wolf3d.c
-CFLAGS := -t oodos -O --warnings-as-errors
 B      := build
-GEN    := $(B)/gen
 DATA   := private
 GATE   ?=
 
@@ -91,29 +90,63 @@ data:
 $(DATA)/%.WL6:
 	@echo "no $@: run make data, or put your own copy there (docs/BUILD.md, 'The game data')"; exit 1
 
-# The data files' names and sizes, for the program to check them on the card
-$(GEN)/wl6files.h: tools/data.md5 tools/wl6data.py | $(B)
-	mkdir -p $(GEN)
-	python3 -I tools/wl6data.py header $@
+# The card's program (W2, #11): id's files (HOSTID, below) as they are in wolf3d/, the port's shared files
+# (src/port/: the replacements for id's assembly and Borland's library, the headless devices, the memory and page
+# managers, the tables' reader) and the card's own (src/oo2/: the start, the files, printing to COM1). Each is
+# compiled to assembly by oocc after borland.h, by a two-line wrapper, as make oocheck compiles it (oocc has no
+# -include): id's without --warnings-as-errors (the owner's decision 6 on #11; make oocheck decides which warnings
+# fail), the port's and the card's with it. Then tools/oo2link.py (DOOM's) packs the files' code into code banks,
+# largest first, and links with the SDK's OOGS (oogs.lib, named after the sources, as os.lib is): -m writes the map,
+# -Ln the labels (the debugger's --symbols). The stack is STACK bytes in bank 0's shared pool (oocc's doc/oodos.md:
+# measure, then ask for that with room); the program prints its deepest use at its end.
+STACK    := 4096
+OO2B     := $(B)/oo2
+OO2CC    := $(OO2SDK)/bin/cc65 -t oodos -O -DOO2_STACKSIZE=$(STACK)UL -I src/port -I src/oo2 -I $(OO2SDK)/include \
+            -I $(B)/oo/src -I $(B)/oo/shim
+OO2HDRS  := $(wildcard wolf3d/WOLFSRC/*.H src/port/*.h) $(B)/oo/shim/.done $(B)/oo/src/.done Makefile $(SDKDEP)
+OO2IDS   := $(addprefix $(OO2B)/,$(addsuffix .s,$(HOSTID)))
+OO2PORTS := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/port/*.c)))) $(OO2B)/rndtable.s
+OO2OWNS  := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/oo2/*.c))))
+OO2ASM   := $(OO2IDS) $(OO2PORTS) $(OO2OWNS)
+oo2wrap   = mkdir -p $(OO2B) && printf '\043include "borland.h"\n\043include "%s"\n' $(notdir $<) > $(OO2B)/oo_$*.c
 
-# cl65 finds the compiler, assembler and linker beside itself, and os.h, gs.h, the libraries and oodos.cfg in the
-# SDK's include/, lib/ and cfg/. OOGS comes with the SDK: oogs.lib, named after the sources, as os.lib is. -m writes
-# the map, -Ln the labels (the debugger's --symbols).
-$(B)/$(NAME).816: $(SRC) $(GEN)/wl6files.h Makefile $(SDKDEP) | sdk $(B)
-	$(OO2SDK)/bin/cl65 $(CFLAGS) -I $(GEN) -m $(B)/$(NAME).map -Ln $(B)/$(NAME).lbl -o $@ $(SRC) oogs.lib os.lib
+$(OO2IDS): $(OO2B)/%.s: wolf3d/WOLFSRC/%.C $(OO2HDRS) | sdk
+	$(oo2wrap)
+	$(OO2CC) -I $(B)/oo/src -o $@ $(OO2B)/oo_$*.c
+$(filter-out $(OO2B)/rndtable.s,$(OO2PORTS)): $(OO2B)/%.s: src/port/%.c $(OO2HDRS) | sdk
+	$(oo2wrap)
+	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
+$(OO2B)/rndtable.s: $(OO2B)/%.s: $(HB)/gen/rndtable.c $(OO2HDRS) | sdk
+	$(oo2wrap)
+	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
+$(OO2OWNS): $(OO2B)/%.s: src/oo2/%.c $(OO2HDRS) | sdk
+	$(oo2wrap)
+	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
+
+$(B)/$(NAME).816: $(OO2ASM) tools/oo2link.py Makefile $(SDKDEP) | sdk $(B)
+	python3 -I tools/oo2link.py $(OO2SDK) $@ $(STACK) $(OO2B)/link "oogs.lib os.lib" $(OO2ASM)
 
 # WOLF.OOF: a read-only OOFS volume of its own (spike S3), as DOOM's GAMES.OOF. On it, WOLF3D.APP: an OODOS bundle (a
 # folder flagged as one, run by its COMMAND.816) holding the program and the data (spec.md, "What it is"). The shell
 # finds WOLF3D.APP in the current folder when WOLF3D is typed, so the card makes WOLF: current. Made from the data,
 # so as private as it. The data is checked first: a wrong file stops the build.
-$(B)/WOLF.OOF: $(B)/$(NAME).816 $(APPDATA) $(CONFIG) tools/data.md5 tools/wl6data.py Makefile $(SDKDEP) | sdk $(B)
+# The bundle is an application's (the owner's decisions 4 and 5 on #11): the folder's type APPL and creator wolf (a
+# private code, all lower case, until the owner's registration of WOLF reaches an SDK), and its INFO manifest
+# (src/oo2/INFO: NAME, CREATOR and COMMAND). oofs bundle, which checks it, stays out of the build: SDK 0.4.0's
+# check wants COMMAND's name with .816 (WOLF3D.816), where OOFS's spec and OODOS run COMMAND.816; the owner files
+# that on oofs. WOLFTAB.BIN, the tables, is beside the data.
+$(B)/WOLF.OOF: $(B)/$(NAME).816 $(B)/WOLFTAB.BIN src/oo2/INFO $(APPDATA) $(CONFIG) tools/data.md5 tools/wl6data.py \
+		Makefile $(SDKDEP) | sdk $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	rm -f $@
 	$(OO2SDK)/bin/mkfs.oofs -s 8M -L WOLF -q $@
 	$(OO2SDK)/bin/oofs $@ mkdir :WOLF3D.APP
 	$(OO2SDK)/bin/oofs $@ cp $(B)/$(NAME).816 :WOLF3D.APP/COMMAND.816
 	$(OO2SDK)/bin/oofs $@ settype :WOLF3D.APP/COMMAND.816 X816
+	$(OO2SDK)/bin/oofs $@ cp src/oo2/INFO :WOLF3D.APP/INFO
+	$(OO2SDK)/bin/oofs $@ cp $(B)/WOLFTAB.BIN :WOLF3D.APP/WOLFTAB.BIN
 	for f in $(APPDATA); do $(OO2SDK)/bin/oofs $@ cp $$f :WOLF3D.APP/$$(basename $$f) || exit 1; done
+	$(OO2SDK)/bin/oofs $@ settype :WOLF3D.APP APPL wolf
 	$(OO2SDK)/bin/oofs $@ flags :WOLF3D.APP +bundle
 
 # id's settings in SYSTEM:/Data/WOLF3D/, outside the bundle (spec.md, "Saves and settings")
@@ -126,9 +159,17 @@ card: $(B)/wolf.img
 run: $(B)/wolf.img
 	$(OO2SDK)/bin/oo2-run $(B)/wolf.img
 
-test: $(B)/wolf.img test/wolf.test
-	rm -f $(B)/test.log
+# W2 (#11): the card runs id's start-up and prints its ready line; the host build runs the same start-up
+# (-ooready) in a run folder of its own, and tools/cardcheck.py compares the two lines.
+HOSTREADY := $(HB)/ready
+test: $(B)/wolf.img test/wolf.test $(HB)/wolf3d $(B)/WOLFTAB.BIN tools/cardcheck.py
+	rm -f $(B)/test.log $(HOSTREADY)/ready.txt
+	mkdir -p $(HOSTREADY)
+	for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $(HOSTREADY)/ || exit 1; done
+	cp --remove-destination $(CONFIG) $(HOSTREADY)/CONFIG.WL6
+	cd $(HOSTREADY) && ../wolf3d -ooready > ready.txt
 	$(GATE) $(OO2SDK)/bin/oo2-test --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
+	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
 
 # The golden reference: built from wolf3d/ as imported (the git tree reference/REF names), never from the working
 # tree, so later changes to id's code can't move the goldens. From the game data, checked first: build/ only.
