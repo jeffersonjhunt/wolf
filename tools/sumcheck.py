@@ -11,7 +11,8 @@ The two lists are compared entry by entry, keyed by kind and number. It fails (e
 - an entry that differs;
 - an entry missing from the card, one the card has and the host doesn't, or one that is there twice;
 - a kind with no entries, or a "wolf: sums" line that is missing or doesn't match the entries counted;
-- a host list in which every CRC is the same, because a compare like that would compare nothing.
+- a kind with more than one entry whose CRCs, in the host's list, are all the same, because a compare like that
+  would compare nothing in that kind.
 It prints the count of each kind. Standard library only.
 """
 import re
@@ -68,8 +69,12 @@ def main(argv):
         if not any(key[0] == k for key in host):
             problems.append("the host has no %s entries" % k)
     crcs = {f for v in host.values() for f in v if CRC.match(f)}
-    if len(crcs) < 2:
-        problems.append("the host's sums are all the same (%s): the compare would compare nothing" % sorted(crcs))
+    for k in KINDS:     # each kind on its own: one kind's sums all alike would compare nothing in that kind
+        entries_k = [v for key, v in host.items() if key[0] == k]
+        kcrcs = {f for v in entries_k for f in v if CRC.match(f)}
+        if len(entries_k) > 1 and len(kcrcs) < 2:
+            problems.append("the host's %s sums are all the same (%s): the compare would compare nothing there"
+                            % (k, sorted(kcrcs)))
     differ = 0
     for key in sorted(set(host) | set(card), key=lambda key: (KINDS.index(key[0]), key[1])):
         h, c = host.get(key), card.get(key)
