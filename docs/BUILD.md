@@ -118,7 +118,8 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
 - **The data sums** (`-oosums`, on both builds: `src/port/sums.c`): after the ready line, the program reads all of
   the game's data through id's own calls. That is every VSWAP chunk by `PM_GetPage` (walls, sprites, sounds), every
   map by `CA_CacheMap`, every graphics chunk by `CA_CacheGrChunk`, every audio chunk by `CA_CacheAudioChunk`, and
-  what `ReadConfig` read. It prints a CRC-32 of each, one `wolf: sum` line apiece, then a `wolf: sums` line with
+  the settings' globals as start-up leaves them (after `ReadConfig`'s fix-ups and the `SD_Set*Mode` calls, the values
+  the ready line also shows). It prints a CRC-32 of each, one `wolf: sum` line apiece, then a `wolf: sums` line with
   the count of each kind. The card also prints the machine time the sums took and the memory it holds, a record
   that is never compared.
 

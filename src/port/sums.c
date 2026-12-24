@@ -8,7 +8,7 @@
  *   wolf: sum pic CHUNK LENGTH CRC                  each graphics chunk, by CA_CacheGrChunk: on the card read as
  *                                                   tools/mkvgaexp.py expanded it, on the host by id's Huffman
  *   wolf: sum audio CHUNK LENGTH CRC                each audio chunk, by CA_CacheAudioChunk
- *   wolf: sum settings 0 LENGTH CRC                 what ReadConfig read from CONFIG.WL6
+ *   wolf: sum settings 0 LENGTH CRC                 the settings' globals once start-up is done (below)
  *   wolf: sums wall N sprite N ... settings N all CRC    the count of each kind, and a CRC of every line above
  *
  * make test compares the card's lines with the host's, entry by entry (tools/sumcheck.py). A chunk this read
@@ -178,7 +178,10 @@ static void audio (void)
 	}
 }
 
-/* What ReadConfig read: the high scores, the sound modes, the controls, the view size, the mouse's speed */
+/* The settings' globals as id's start-up leaves them: the high scores, the sound modes, the controls, the view size
+   and the mouse's speed. These are the values after ReadConfig's fix-ups (its defaults and the checks of what the
+   machine has) and after the SD_Set*Mode calls, not CONFIG.WL6's bytes as read; the ready line shows the same
+   values (src/port/ready.c), so this entry adds little to it. */
 static void settings (void)
 {
 	int16_t	w[12];
