@@ -1,7 +1,8 @@
 /*
- * video.c: the host's video, for W1: nothing is drawn (the owner's decision 6 on #6). ID_VL, ID_VH, WL_SCALE and
- * the drawing in WL_DRAW keep their interfaces and do nothing; what the logic reads (the renderer's ray cast,
- * DrawScaleds, TransformActor) is id's code and runs. W5 and W6 give the host a frame buffer.
+ * video.c: the headless video, on the host and the card (the owner's decision 8 on #11): nothing is drawn (the
+ * owner's decision 6 on #6). ID_VL, ID_VH, WL_SCALE and the drawing in WL_DRAW keep their interfaces and do nothing;
+ * what the logic reads (the renderer's ray cast, DrawScaleds, TransformActor) is id's code and runs. W5 and W6 put
+ * OOGS's drawing in its place.
  */
 #include "WL_DEF.H"
 
