@@ -15,6 +15,8 @@
  *   report, never compared.
  * - Given -oolevel E M or -oolevel all (W3, #12; taken out too), it then runs the level mode (src/port/level.c):
  *   id's GameLoop on that level, its state at load and a tic later, which ends by OO2_Finish.
+ * - Given -oodemos N (1 to 4), and -oodump D S with it (W4, #13; taken out too), it then returns to id's main, whose
+ *   DemoLoop plays the first N of id's demos with the golden checksums (src/oo2/demos.c), which end by OO2_Finish.
  * - What it prints reaches COM1 (src/oo2/oosay.c). A line "wolf: FAIL" fails the card's test, after the line that
  *   says why (oo2-test stops at the marker's first characters, so a reason after it would be lost); an end before
  *   the ready line fails it too.
@@ -130,6 +132,8 @@ void OO2_Started (void)
 	}
 	if (oo2_level >= 0)
 		OO2_Level ();
+	if (oo2_demos)			/* id's DemoLoop plays them (src/oo2/demos.c) */
+		return;
 	OO2_Finish ();
 }
 
@@ -215,8 +219,29 @@ int main (int argc, char **argv)
 			caps.version & 0xFF, caps.os_version >> 8, caps.os_version & 0xFF, caps.flags, caps.vid_fw >> 8,
 			caps.vid_fw & 0xFF);
 
-	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums and -oolevel are the port's: id never sees them */
-		if (!strcmp (argv[e], "-oosums"))
+	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums, -oolevel, -oodemos and -oodump are the port's: id
+													   never sees them */
+		if (!strcmp (argv[e], "-oodemos"))
+		{
+			oo2_demos = e + 1 < (unsigned)argc ? atoi (argv[e + 1]) : 0;
+			if (oo2_demos < 1 || oo2_demos > 4)
+			{
+				fail ("-oodemos takes N, 1 to 4: the first N of id's demos");
+				return 1;
+			}
+			e++;
+		}
+		else if (!strcmp (argv[e], "-oodump"))
+		{
+			if (e + 2 >= (unsigned)argc || (oo2_dumpdemo = atoi (argv[e + 1])) < 0 || oo2_dumpdemo > 3 ||
+				(oo2_dumpstep = atoi (argv[e + 2])) < 0)
+			{
+				fail ("-oodump takes D S: the demo, 0 to 3, and its step");
+				return 1;
+			}
+			e += 2;
+		}
+		else if (!strcmp (argv[e], "-oosums"))
 			sums = true;
 		else if (!strcmp (argv[e], "-oolevel"))
 		{
@@ -230,6 +255,16 @@ int main (int argc, char **argv)
 		}
 		else
 			argv[len++] = argv[e];
+	if (oo2_dumpdemo >= 0 && !oo2_demos)
+	{
+		fail ("-oodump needs -oodemos");
+		return 1;
+	}
+	if (oo2_demos && (sums || oo2_level >= 0))
+	{
+		fail ("-oodemos goes alone: not with -oosums or -oolevel");
+		return 1;
+	}
 	_argc = argc < 1 ? argc : (int)len;
 	_argv = argv;
 	OO2_Main ();

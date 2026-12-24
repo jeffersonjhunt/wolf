@@ -83,10 +83,21 @@ void sd_tick (void)
 		SoundUserHook ();
 }
 
-/* id's busy waits: time moves only here */
+/* id's busy waits: time moves only here. The card's demo timing (src/oo2/demos.c) is told, once, when a demo
+   step's wait in PollControls is over: its clock has reached the step's DEMOTICS (4) tics. */
+void		(*oo2_polled) (void);
+
 void pl_idle (void)
 {
+	void	(*p) (void);
+
 	sd_tick ();
+	if (oo2_polled && TimeCount >= (uint32_t)lasttimecount + 4)
+	{
+		p = oo2_polled;
+		oo2_polled = NULL;
+		p ();
+	}
 }
 
 void SD_Startup (void)

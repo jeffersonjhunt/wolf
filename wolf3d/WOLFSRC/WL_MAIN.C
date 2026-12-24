@@ -1386,8 +1386,11 @@ void    DemoLoop (void)
 	}
 
 #ifdef OO2_GOLDEN	/* OO-2: the golden checksums: id's four demos in the attract loop's order, then quit, as the
-					   reference does (reference/oo2ref.patch) */
-	for (i = 0;i < 4;i++)
+					   reference does (reference/oo2ref.patch); the first oo2_demos of them, and on the card only
+					   with -oodemos (src/port/oo2port.h) */
+	if (oo2_demos)
+	{
+	for (i = 0;i < oo2_demos;i++)
 	{
 		PlayDemo (LastDemo++%4);
 		if (playstate == ex_abort)
@@ -1395,6 +1398,7 @@ void    DemoLoop (void)
 	}
 	OO2_GoldenClose ();
 	Quit ("");
+	}
 #endif
 
 

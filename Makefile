@@ -113,12 +113,15 @@ $(DATA)/%.WL6:
 # about 430. An overflow in real play would be silent on the card, so it stays 4096 until W4 measures it again
 # over the demos' play.
 STACK    := 4096
+# W4 (#13): the card's build has the golden checksums (id's OO2_GOLDEN blocks, and reference/oo2ref_golden.c built
+# with OO2_GOLDBUF: the owner's decisions 1 and 7 on #13); they run only with -oodemos (src/oo2/demos.c).
+OO2DEFS  := -DOO2_GOLDEN -DOO2_GOLDBUF
 OO2B     := $(B)/oo2
-OO2CC    := $(OO2SDK)/bin/cc65 -t oodos -O -DOO2_STACKSIZE=$(STACK)UL -I src/port -I src/oo2 -I $(OO2SDK)/include \
+OO2CC    := $(OO2SDK)/bin/cc65 -t oodos -O $(OO2DEFS) -DOO2_STACKSIZE=$(STACK)UL -I src/port -I src/oo2 -I $(OO2SDK)/include \
             -I $(B)/oo/src -I $(B)/oo/shim
 OO2HDRS  := $(wildcard wolf3d/WOLFSRC/*.H src/port/*.h) $(B)/oo/shim/.done $(B)/oo/src/.done Makefile $(SDKDEP)
 OO2IDS   := $(addprefix $(OO2B)/,$(addsuffix .s,$(HOSTID)))
-OO2GEN   := $(OO2B)/rndtable.s $(OO2B)/oo2ref_states.s
+OO2GEN   := $(OO2B)/rndtable.s $(OO2B)/oo2ref_states.s $(OO2B)/oo2ref_golden.s
 OO2PORTS := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/port/*.c)))) $(OO2GEN)
 OO2OWNS  := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/oo2/*.c))))
 OO2ASM   := $(OO2IDS) $(OO2PORTS) $(OO2OWNS)
@@ -135,6 +138,10 @@ $(OO2B)/rndtable.s: $(OO2B)/%.s: $(HB)/gen/rndtable.c $(OO2HDRS) | sdk
 	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
 # id's states by name (the goldens' numbering), which the level mode writes a state as (W3, #12)
 $(OO2B)/oo2ref_states.s: $(OO2B)/%.s: $(HB)/oo2ref_states.c $(OO2HDRS) | sdk
+	$(oo2wrap)
+	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
+# the golden checksums, the reference's own code (W4, #13)
+$(OO2B)/oo2ref_golden.s: $(OO2B)/%.s: reference/oo2ref_golden.c $(OO2HDRS) | sdk
 	$(oo2wrap)
 	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
 $(OO2OWNS): $(OO2B)/%.s: src/oo2/%.c $(OO2HDRS) | sdk
@@ -198,17 +205,30 @@ run: $(B)/wolf.img
 # the bound is then 900 s. Its log, under the gate, is GATE's with .level after it.
 LEVEL     := $(shell sed -n 's/^usb WOLF3D -oolevel \(.*\)\\r$$/\1/p' test/level.test)
 LEVELTIMEOUT := $(if $(filter all,$(LEVEL)),900,300)
+# W4 (#13): the card plays id's demos with the golden checksums (test/demos.test: -oodemos 1, demo 0 in full) and
+# the host build the same demos in a run folder of its own; tools/democheck.py compares the card's lines with the
+# host's GOLDEN.TXT, line by line, and with all four demos the card's lines with the goldens' hash too. Demo 0 is
+# DEMOSHORT s of this computer's time (W4's measure, 692 steps); the bound is about three times that, for a slower or
+# busier machine, not a measure. At a milestone, by hand (the owner's decision 4 on #13), with "-oodemos 1" changed
+# to "-oodemos 4", make test plays all four: about DEMOLONG s here, and the bound is DEMOSHORT's rule again. Its log,
+# under the gate, is GATE's with .demos after it.
+DEMOS     := $(shell sed -n 's/^usb WOLF3D -oodemos \([1-4]\)\\r$$/\1/p' test/demos.test)
+DEMOTIMEOUT := $(if $(filter 4,$(DEMOS)),3600,600)
 HOSTREADY := $(HB)/ready
 HOSTLEVEL := $(HB)/level
-test: $(B)/wolf.img test/wolf.test test/level.test $(HB)/wolf3d $(B)/WOLFTAB.BIN tools/cardcheck.py tools/sumcheck.py \
-		tools/levelcheck.py
+HOSTDEMOS := $(HB)/demos
+test: $(B)/wolf.img test/wolf.test test/level.test test/demos.test $(HB)/wolf3d $(B)/WOLFTAB.BIN tools/cardcheck.py \
+		tools/sumcheck.py tools/levelcheck.py tools/democheck.py tools/ref/golddiff.py
 	test -n "$(LEVEL)" || { echo "test: test/level.test types no 'WOLF3D -oolevel ...'"; exit 1; }
-	rm -f $(B)/test.log $(B)/level.log $(HOSTREADY)/ready.txt $(HOSTLEVEL)/level.txt
-	for d in $(HOSTREADY) $(HOSTLEVEL); do mkdir -p $$d && \
+	test -n "$(DEMOS)" || { echo "test: test/demos.test types no 'WOLF3D -oodemos N' (1 to 4)"; exit 1; }
+	rm -f $(B)/test.log $(B)/level.log $(B)/demos.log $(HOSTREADY)/ready.txt $(HOSTLEVEL)/level.txt \
+		$(HOSTDEMOS)/GOLDEN.TXT $(HOSTDEMOS)/GOLDEN.BIN $(B)/demos.txt
+	for d in $(HOSTREADY) $(HOSTLEVEL) $(HOSTDEMOS); do mkdir -p $$d && \
 		for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $$d/ || exit 1; done && \
 		cp --remove-destination $(CONFIG) $$d/CONFIG.WL6 || exit 1; done
 	cd $(HOSTREADY) && ../wolf3d -oosums > ready.txt
 	cd $(HOSTLEVEL) && ../wolf3d -oolevel $(LEVEL) > level.txt
+	cd $(HOSTDEMOS) && ../wolf3d -oodemos $(DEMOS) > out.txt
 	$(GATE) $(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
 	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
 	python3 -I tools/sumcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
@@ -216,6 +236,10 @@ test: $(B)/wolf.img test/wolf.test test/level.test $(HB)/wolf3d $(B)/WOLFTAB.BIN
 		test/level.test
 	python3 -I tools/cardcheck.py $(HOSTLEVEL)/level.txt $(B)/level.log
 	python3 -I tools/levelcheck.py $(HOSTLEVEL)/level.txt $(B)/level.log
+	$(if $(GATE),$(GATE).demos) $(OO2SDK)/bin/oo2-test --timeout $(DEMOTIMEOUT) --transcript $(B)/demos.log $(B)/wolf.img \
+		test/demos.test
+	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/demos.log
+	python3 -I tools/democheck.py $(HOSTDEMOS) $(B)/demos.log $(B)/demos.txt reference/goldens.sha256
 
 # The golden reference: built from wolf3d/ as imported (the git tree reference/REF names), never from the working
 # tree, so later changes to id's code can't move the goldens. From the game data, checked first: build/ only.
@@ -292,6 +316,13 @@ $(B)/WOLFTAB.BIN: $(HB)/mktabfile
 
 $(HB)/wolf3d: $(HB)/src/.done $(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) reference/oo2ref_tables.c $(HOSTGEN) \
 		$(wildcard src/port/*.h src/host/*.h) Makefile
+	$(HOSTCC) $(HOSTCFLAGS) -DOO2_TABLES -DOO2REF_GOLDEN_DUMP -DOO2_GOLDBUF $(HOSTWARN) -o $@ \
+		$(addprefix $(HB)/src/,$(addsuffix .C,$(HOSTID))) $(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) reference/oo2ref_tables.c $(HOSTGEN)
+
+# The same without OO2_GOLDBUF: the golden checksums as the reference makes them, bit by bit with a linear search
+# of the states, which make hostunit compares the buffered ones with (W4, #13)
+$(HB)/wolf3d-plain: $(HB)/src/.done $(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) reference/oo2ref_tables.c $(HOSTGEN) \
+		$(wildcard src/port/*.h src/host/*.h) Makefile
 	$(HOSTCC) $(HOSTCFLAGS) -DOO2_TABLES -DOO2REF_GOLDEN_DUMP $(HOSTWARN) -o $@ $(addprefix $(HB)/src/,$(addsuffix .C,$(HOSTID))) \
 		$(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) reference/oo2ref_tables.c $(HOSTGEN)
 
@@ -338,11 +369,14 @@ REFCHECK = @$(call current,$(GOLDENS)/GOLDEN.TXT,goldens) && cd $(GOLDENS) && sh
 # The run folder: the game data and WOLFTAB.BIN linked in, read-only, and CONFIG.WL6 copied, as id's Quit writes
 # it back.
 HOSTRUN := $(HB)/run
-hostrun-dir = mkdir -p $(HOSTRUN) && for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $(HOSTRUN)/ || exit 1; done && \
-	cp --remove-destination $(CONFIG) $(HOSTRUN)/CONFIG.WL6
+run-dir = mkdir -p $(1) && for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $(1)/ || exit 1; done && \
+	cp --remove-destination $(CONFIG) $(1)/CONFIG.WL6
+hostrun-dir = $(call run-dir,$(HOSTRUN))
 
 # The host build's unit tests (plan step 3), each against its reference, and the host's demo 0 step 0 against the
-# golden. The game data is needed: a missing file fails. The run folder's files are written over each time.
+# golden. Then the four demos' lines and records by the host build (the golden checksums built with OO2_GOLDBUF, as
+# the card's are: gathered into a buffer, one CRC, the states found by a binary search) against the same build without
+# it (wolf3d-plain: as the reference makes them), so the card's way gives the reference's numbers (W4, #13). The game data is needed: a missing file fails. The run folder's files are written over each time.
 HOSTUNITCC := $(HOSTCC) -O2 -std=gnu99 -ffp-contract=off -Isrc/port
 
 $(HB)/atantest: test/host/atantest.c src/port/atan2.c $(HB)/gen/atan.c src/port/oo2port.h
@@ -352,7 +386,7 @@ $(HB)/fixedtest: test/host/fixedtest.c src/port/fixed.c $(HB)/gen/tables.c
 $(HB)/hufftest: test/host/hufftest.c src/port/huff.c
 	$(HOSTUNITCC) -o $@ test/host/hufftest.c src/port/huff.c
 
-hostunit: $(HB)/wolf3d $(B)/WOLFTAB.BIN $(HB)/atantest $(HB)/fixedtest $(HB)/hufftest $(APPDATA) $(CONFIG)
+hostunit: $(HB)/wolf3d $(HB)/wolf3d-plain $(B)/WOLFTAB.BIN $(HB)/atantest $(HB)/fixedtest $(HB)/hufftest $(APPDATA) $(CONFIG)
 	$(REFCHECK)
 	python3 -I tools/mkatan.py $(HB)/gen/atan.c
 	$(HB)/atantest
@@ -371,6 +405,13 @@ hostunit: $(HB)/wolf3d $(B)/WOLFTAB.BIN $(HB)/atantest $(HB)/fixedtest $(HB)/huf
 	cd $(HOSTRUN) && ../wolf3d -oolevel 3 7 > level.txt
 	sed -n 's/^wolf: level 37 load golden 1 [0-9]* \([0-9a-f]\{8\}\)$$/0 0 \1/p' $(HOSTRUN)/level.txt > $(HOSTRUN)/levelgot.txt
 	cmp $(HOSTRUN)/want.txt $(HOSTRUN)/levelgot.txt && echo "host: -oolevel 3 7 (E4M8 by NewGame and GameLoop) matches demo 0's step 0: $$(cat $(HOSTRUN)/levelgot.txt)"
+	$(call run-dir,$(HB)/buf) && $(call run-dir,$(HB)/plain)
+	$(HB)/wolf3d -oostates
+	cd $(HB)/buf && ../wolf3d > out.txt
+	cd $(HB)/plain && ../wolf3d-plain > out.txt
+	test $$(grep -c ' end ' $(HB)/plain/GOLDEN.TXT) = 4 && test $$(grep -vc ' end ' $(HB)/plain/GOLDEN.TXT) -gt 0
+	cmp $(HB)/plain/GOLDEN.TXT $(HB)/buf/GOLDEN.TXT && cmp $(HB)/plain/GOLDEN.BIN $(HB)/buf/GOLDEN.BIN && \
+		echo "host: the buffered checksums (OO2_GOLDBUF) are the reference's, bit by bit with a linear search: $$(wc -l < $(HB)/buf/GOLDEN.TXT) lines, the four demos, and their records"
 
 # W1's test (plan step 6): the unit tests, then the four demos on the host, compared with the reference step by step;
 # the first step that differs fails it, with the fields of the state that differ (tools/ref/golddiff.py).
@@ -393,14 +434,16 @@ audit16: $(HB)/src/.done
 # own files, and the random table made for them, are compiled with --warnings-as-errors (--strict). The shim folder
 # holds id's headers by their lower-case names too, and Borland's headers as empty files, upper case, as id
 # includes them. It comes after the SDK's headers, so that where the file system doesn't mind case, <STDIO.H> is
-# the SDK's stdio.h and borland.h's <stdio.h> isn't the empty STDIO.H.
+# the SDK's stdio.h and borland.h's <stdio.h> isn't the empty STDIO.H. With the card's defines (OO2DEFS: W4, #13;
+# W2's review, finding P4), so id's golden blocks are compiled as the card compiles them, and the golden checksums'
+# own file, reference/oo2ref_golden.c, is with the port's.
 OOB     := $(B)/oo
 OOCC    := $(OO2SDK)/bin/cc65
-OOFLAGS := -t oodos -O -W +port32 -DOO2_STACKSIZE=$(STACK)UL -I src/port -I src/oo2 -I $(OO2SDK)/include -I $(OOB)/src \
+OOFLAGS := -t oodos -O -W +port32 $(OO2DEFS) -DOO2_STACKSIZE=$(STACK)UL -I src/port -I src/oo2 -I $(OO2SDK)/include -I $(OOB)/src \
            -I $(OOB)/shim
 OOIDSRC := $(addprefix wolf3d/WOLFSRC/,$(addsuffix .C,$(HOSTID)))
 OOID    := $(addprefix $(OOB)/src/,$(addsuffix .C,$(HOSTID)))
-OOPORT  := $(HOSTPORT) $(HB)/gen/rndtable.c $(HB)/oo2ref_states.c $(wildcard src/oo2/*.c)
+OOPORT  := $(HOSTPORT) $(HB)/gen/rndtable.c $(HB)/oo2ref_states.c reference/oo2ref_golden.c $(wildcard src/oo2/*.c)
 
 # id's files, by links in a folder of their own, and each header by its lower-case name too where the file system
 # minds case (WL_MENU.C includes "wl_def.h"); the port's files find id's headers here too. oocc looks for a quoted

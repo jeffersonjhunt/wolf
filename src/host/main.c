@@ -2,10 +2,12 @@
  * main.c: the host build's start, and its hooks for the golden checksums (reference/oo2ref_golden.c, shared with
  * the reference as it is, so both write the same GOLDEN.TXT).
  *
- *   wolf3d [-oostop DEMO STEP] [-ooready] [-oosums] [-oolevel E M | -oolevel all] [id's options]
+ *   wolf3d [-oodemos N] [-oostates] [-oostop DEMO STEP] [-ooready] [-oosums] [-oolevel E M | -oolevel all] [id's options]
  *
  * runs id's headless DemoLoop (OO2_GOLDEN: the four demos, then quit) in the current folder, which holds the game
- * data; GOLDEN.TXT and TABLES.BIN are written there. -oostop ends the run after the step STEP of demo DEMO is
+ * data; GOLDEN.TXT and TABLES.BIN are written there. -oodemos N plays only the first N of them (1 to 4), as the card
+ * does with the same option (W4, #13); -oostates checks the golden checksums' binary search of the states, and
+ * ends. -oostop ends the run after the step STEP of demo DEMO is
  * written. -ooready ends it once InitGame is done, with the line OO2_Ready prints, as the card does in W2;
  * -oosums does the same, and after the ready line prints the data sums (src/port/sums.c), as the card does;
  * -oolevel does the same, then runs the level mode (src/port/level.c), as the card does.
@@ -16,6 +18,8 @@ void oo2ref_golden_begin (int demonumber);
 void oo2ref_golden_step (void);
 void oo2ref_golden_end (void);
 void oo2ref_golden_close (void);
+
+int oo2_demos = 4;
 
 static int stopdemo = -1, stopstep = -1, demo, step, ready, sums;
 
@@ -53,6 +57,9 @@ void OO2_GoldenClose (void)
 {
 	oo2ref_golden_close ();
 }
+
+/* The card times a step's parts here; the host doesn't */
+void OO2_Phase (void) {}
 
 /* The reference measures its stack (oo2ref_lib.c): the host's has room */
 void oo2ref_stack_paint (void) {}
@@ -106,6 +113,21 @@ int main (int argc, char **argv)
 			stopdemo = atoi (argv[i + 1]);
 			stopstep = atoi (argv[i + 2]);
 			i += 2;
+		}
+		else if (!strcmp (argv[i], "-oodemos") && i + 1 < argc)
+		{
+			oo2_demos = atoi (argv[++i]);
+			if (oo2_demos < 1 || oo2_demos > 4)
+			{
+				fprintf (stderr, "oo2: -oodemos takes N, 1 to 4: the first N of id's demos\n");
+				return 2;
+			}
+		}
+		else if (!strcmp (argv[i], "-oostates"))	/* make hostunit's check of the golden's state lookup */
+		{
+			unsigned oo2ref_golden_statecheck (void);
+
+			return oo2ref_golden_statecheck () ? 1 : 0;
 		}
 		else if (!strcmp (argv[i], "-ooready"))
 			ready = 1;
