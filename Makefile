@@ -27,6 +27,10 @@
 #                   goldens and make golddump first: the host's tests never run the reference themselves
 #   make audit16    the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker;
 #                   docs/w1-audit.md)
+#   make oocheck    id's files and the port's compiled with oocc, as the card compiles them: no error, and no warning
+#                   of lost bits that tools/oocheck/reviewed.txt doesn't account for (tools/oocheck.py)
+#   make enumcheck  oocc and the host compiler agree on the size and signedness of each of id's enum types
+#                   (tools/enumcheck.py)
 #   make clean
 #
 # The card carries the game data: it is for testing only, never published or released (CLAUDE.md).
@@ -164,7 +168,7 @@ $(HB)/src/.done: $(addprefix wolf3d/WOLFSRC/,$(addsuffix .C,$(HOSTID))) $(IDH) t
 	for f in $(filter wolf3d/%,$^); do python3 -I tools/host16.py check $$f $(HB)/src/$$(basename $$f) || exit 1; done
 	for f in $(HB)/src/*.H; do b=$$(basename $$f); l=$$(echo $$b | tr A-Z a-z); \
 		[ -e $(HB)/src/$$l ] || ln -s $$b $(HB)/src/$$l; done   # on a file system that minds case
-	for h in ALLOC CTYPE DOS ERRNO FCNTL IO MEM PROCESS STDIO STDLIB STRING VALUES DIR BIOS MATH TIME CONIO; do \
+	for h in ALLOC CTYPE DOS ERRNO FCNTL IO MEM PROCESS STDIO STDLIB STRING VALUES DIR BIOS MATH TIME; do \
 		: > $(HB)/shim/$$h.H; : > $(HB)/shim/$$(echo $$h | tr A-Z a-z).h; done   # id includes both <CONIO.H> and <conio.h>
 	: > '$(HB)/shim/SYS\STAT.H'
 	touch $@
@@ -257,6 +261,8 @@ hostunit: $(HB)/wolf3d $(HB)/atantest $(HB)/fixedtest $(HB)/hufftest $(APPDATA) 
 	$(HB)/hufftest $(DATA)/VGAHEAD.WL6 $(DATA)/VGAGRAPH.WL6 $(DATA)/VGADICT.WL6 $(HB)/huff.bin
 	python3 -I test/host/hufftest.py $(DATA)/VGAHEAD.WL6 $(DATA)/VGAGRAPH.WL6 $(DATA)/VGADICT.WL6 $(HB)/huff.bin
 	python3 -I test/host/rndtest.py $(HB)/gen/rndtable.c reference/id_us_a.S
+	git show $$(cat reference/REF):WOLFSRC/WL_INTER.C > $(HB)/WL_INTER.orig
+	python3 -I test/host/partimes.py $(HB)/WL_INTER.orig wolf3d/WOLFSRC/WL_INTER.C
 	$(hostrun-dir)
 	cd $(HOSTRUN) && ../wolf3d -oostop 0 0
 	python3 -I tools/ref/tables.py compare $(GOLDENS)/TABLES.BIN $(HOSTRUN)/TABLES.BIN
@@ -279,7 +285,49 @@ audit16: $(HB)/src/.done
 	docker image inspect $(AUDITIMG) >/dev/null 2>&1 || docker build -q -t $(AUDITIMG) tools/audit16
 	python3 -I tools/audit16.py $(AUDITIMG) $(addprefix $(HB)/src/,$(addsuffix .C,$(HOSTID)))
 
+# id's files under oocc (#11): compiled as the card compiles them, each after borland.h, as they are in wolf3d/
+# (oocc's widths are Borland's, so the host's rewrite isn't wanted), without --warnings-as-errors (the owner's
+# decision 6 on #11): tools/oocheck.py decides which warnings fail, against tools/oocheck/reviewed.txt. The port's
+# own files, and the tables made for them, are compiled with --warnings-as-errors (--strict). The shim folder
+# holds id's headers by their lower-case names too, and Borland's headers as empty files, upper case, as id
+# includes them. It comes after the SDK's headers, so that where the file system doesn't mind case, <STDIO.H> is
+# the SDK's stdio.h and borland.h's <stdio.h> isn't the empty STDIO.H.
+OOB     := $(B)/oo
+OOCC    := $(OO2SDK)/bin/cc65
+OOFLAGS := -t oodos -O -W +port32 -I src/port -I $(OO2SDK)/include -I $(OOB)/shim
+OOID    := $(addprefix wolf3d/WOLFSRC/,$(addsuffix .C,$(HOSTID)))
+OOPORT  := $(HOSTPORT) $(HB)/gen/tables.c $(HB)/gen/rndtable.c $(HB)/gen/atan.c
+
+$(OOB)/shim/.done: $(IDH) Makefile | $(B)
+	mkdir -p $(OOB)/shim
+	for f in $(IDH); do l=$$(basename $$f | tr A-Z a-z); ln -sfn $(CURDIR)/$$f $(OOB)/shim/$$l || exit 1; done
+	for h in ALLOC CTYPE DOS ERRNO FCNTL IO MEM PROCESS STDIO STDLIB STRING VALUES DIR BIOS MATH TIME; do \
+		: > $(OOB)/shim/$$h.H; done
+	: > '$(OOB)/shim/SYS\STAT.H'
+	touch $@
+
+oocheck: $(OOB)/shim/.done $(OOPORT) $(SDKDEP) | sdk
+	@r=0; \
+	python3 -I tools/oocheck.py $(OOCC) $(OOB)/id $(OOFLAGS) -- $(OOID) || r=1; \
+	python3 -I tools/oocheck.py $(OOCC) $(OOB)/port --strict $(OOFLAGS) -- $(OOPORT) || r=1; \
+	exit $$r
+
+# H7 (#11): oocc and the host compiler agree on each of id's enum types: a C file made from id's headers as the
+# host preprocesses them holds each type's size and signedness; oocc compiles it (its answers are read from the
+# assembly), the host builds and runs it, and tools/enumcheck.py compares the two.
+ENB := $(B)/enum
+
+$(ENB)/enums.c: $(HB)/src/.done tools/enumcheck.py src/port/borland.h
+	mkdir -p $(ENB)
+	$(HOSTCC) $(HOSTCFLAGS) -w -E $(HB)/src/WL_DEF.H > $(ENB)/wl_def.i
+	python3 -I tools/enumcheck.py gen $(ENB)/wl_def.i $@
+
+enumcheck: $(ENB)/enums.c $(OOB)/shim/.done $(SDKDEP) | sdk
+	$(OOCC) $(OOFLAGS) -I wolf3d/WOLFSRC -o $(ENB)/enums.s $(ENB)/enums.c
+	$(HOSTCC) $(HOSTCFLAGS) -w -DOO2_ENUMMAIN -o $(ENB)/enums $(ENB)/enums.c
+	python3 -I tools/enumcheck.py compare $(ENB)/enums.c $(ENB)/enums.s $(ENB)/enums
+
 clean:
 	rm -rf $(B)
 
-.PHONY: all sdk data card run test goldens timing golddump atanref host hostunit hosttest audit16 clean
+.PHONY: all sdk data card run test goldens timing golddump atanref host hostunit hosttest audit16 oocheck enumcheck clean

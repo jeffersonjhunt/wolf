@@ -1348,12 +1348,12 @@ startplayloop:
 
 				CheckHighScore (gamestate.score,gamestate.mapon+1);
 
-				#pragma warn -sus
+				/* OO-2: Borland's #pragma warn -sus: oocc's #pragma warn is another syntax */
 				#ifndef JAPAN
 				_fstrcpy(MainMenu[viewscores].string,STR_VS);
 				#endif
 				MainMenu[viewscores].routine = CP_ViewScores;
-				#pragma warn +sus
+				/* OO-2: Borland's #pragma warn +sus: oocc's #pragma warn is another syntax */
 
 				return;
 			}
@@ -1370,12 +1370,12 @@ startplayloop:
 
 				CheckHighScore (gamestate.score,gamestate.mapon+1);
 
-				#pragma warn -sus
+				/* OO-2: Borland's #pragma warn -sus: oocc's #pragma warn is another syntax */
 				#ifndef JAPAN
 				_fstrcpy(MainMenu[viewscores].string,STR_VS);
 				#endif
 				MainMenu[viewscores].routine = CP_ViewScores;
-				#pragma warn +sus
+				/* OO-2: Borland's #pragma warn +sus: oocc's #pragma warn is another syntax */
 
 				return;
 			}
@@ -1442,12 +1442,12 @@ startplayloop:
 
 			CheckHighScore (gamestate.score,gamestate.mapon+1);
 
-			#pragma warn -sus
+			/* OO-2: Borland's #pragma warn -sus: oocc's #pragma warn is another syntax */
 			#ifndef JAPAN
 			_fstrcpy(MainMenu[viewscores].string,STR_VS);
 			#endif
 			MainMenu[viewscores].routine = CP_ViewScores;
-			#pragma warn +sus
+			/* OO-2: Borland's #pragma warn +sus: oocc's #pragma warn is another syntax */
 
 			return;
 
@@ -1466,12 +1466,12 @@ startplayloop:
 
 			CheckHighScore (gamestate.score,gamestate.mapon+1);
 
-			#pragma warn -sus
+			/* OO-2: Borland's #pragma warn -sus: oocc's #pragma warn is another syntax */
 			#ifndef JAPAN
 			_fstrcpy(MainMenu[viewscores].string,STR_VS);
 			#endif
 			MainMenu[viewscores].routine = CP_ViewScores;
-			#pragma warn +sus
+			/* OO-2: Borland's #pragma warn +sus: oocc's #pragma warn is another syntax */
 
 			return;
 

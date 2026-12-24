@@ -7,7 +7,9 @@
  * Blocks are zeroed, so no run depends on what memory held before.
  */
 #include "WL_DEF.H"
-#pragma pack()			/* the manager's own list is not one of id's structs: no packing */
+#ifndef __OOCC__
+#pragma pack()			/* the manager's own list is not one of id's structs: no packing (oocc packs all) */
+#endif
 
 mminfotype	mminfo;
 memptr		bufferseg;
@@ -57,9 +59,12 @@ void MM_MapEMS (void)
 
 void MM_GetPtr (memptr *baseptr,uint32_t size)
 {
-	mmblock *b = calloc (1,sizeof *b);
+	mmblock *b;
 
-	*baseptr = calloc (1,size ? size : 1);
+	if (size > (size_t)-1)		/* under oocc, a block over 64 KB; W2's memory manager on the card keeps it so */
+		Quit ("MM_GetPtr: a block larger than malloc gives");
+	b = calloc (1,sizeof *b);
+	*baseptr = calloc (1,size ? (size_t)size : 1);
 	if (!b || !*baseptr)
 	{
 		if (bombonerror)

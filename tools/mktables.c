@@ -104,7 +104,7 @@ int main (int argc, char **argv)
 	fprintf (f, "/* Made by tools/mktables.c: id's BuildTables and CalcProjection. Not edited by hand. */\n");
 	fprintf (f, "#include \"oo2port.h\"\n\nconst int32_t oo2_finetangent[900] = {\n");
 	for (i = 0; i < FINEANGLES/4; i++)
-		fprintf (f, "%ld,%s", (long)finetangent[i], i % 8 == 7 ? "\n" : " ");
+		fprintf (f, "%ldL,%s", (long)finetangent[i], i % 8 == 7 ? "\n" : " ");
 	fprintf (f, "};\n\nconst int32_t oo2_sintable[451] = {\n");
 	for (i = 0; i < ANGLES+ANGLES/4+1; i++)
 		fprintf (f, "(int32_t)0x%08lxUL,%s", (unsigned long)(uint32_t)sintable[i], i % 6 == 5 ? "\n" : " ");
@@ -122,7 +122,7 @@ int main (int argc, char **argv)
 	}
 	fprintf (f, "\nconst struct oo2_projection oo2_projections[20] = {\n");
 	for (w = 0; w < NPROJ; w++)
-		fprintf (f, "\t{ %u, %ld, %ld, %d, pixelangle%u },\n", (w+1)*16, (long)sc[w], (long)hn[w], md[w], (w+1)*16);
+		fprintf (f, "\t{ %u, %ldL, %ldL, %d, pixelangle%u },\n", (w+1)*16, (long)sc[w], (long)hn[w], md[w], (w+1)*16);
 	fprintf (f, "};\n");
 	if (fclose (f) != 0)
 	{

@@ -1,0 +1,49 @@
+# oocheck's reviewed port32 warnings (tools/oocheck.py, #11): FILE, the line's code (a trailing comment left out),
+# then "#" and why the value always fits, or why it is what id's own build did, tab-separated. oocc's int, unsigned
+# and long are Borland's widths, so each narrowing here is one id's DOS build made too; each was read to see that
+# the value fits, as id meant it to. A port32 warning passes when its line, or an earlier line of the same statement
+# (up to three), is a reviewed line of the file it names. An entry no warning matches fails oocheck: delete it.
+# Made by W2's first pull request, 2026-12-24; a new warning is reviewed and added by hand.
+wolf3d/WOLFSRC/WL_MENU.C	tick=TimeCount=picked=0;	# fits: 0, assigned along the chain
+wolf3d/WOLFSRC/WL_INTER.C	for (kr = sr = tr = sec = i = 0;i < 8;i++)	# fits: 0, assigned along the chain
+wolf3d/WOLFSRC/WL_INTER.C	min = sec/60;	# fits: the sum of 8 (or 20) levels' times, each at most 99:59: under 2,000 minutes
+wolf3d/WOLFSRC/WL_INTER.C	min = sec = 99;	# fits: 99
+wolf3d/WOLFSRC/WL_INTER.C	VWB_DrawPic(i,TIMEY*8,L_NUM0PIC+(sec/10));	# fits: sec is under 60 after sec %= 60
+wolf3d/WOLFSRC/WL_INTER.C	sec=gamestate.TimeCount/70;	# fits: the level's time in seconds, TimeCount/70, under 32,768 unless a level lasts 9 hours, as on Borland; capped at 99 minutes just after
+wolf3d/WOLFSRC/WL_INTER.C	timeleft=parTimes[gamestate.episode*10+mapon].time-sec;	# fits: the par in seconds (at most 510) less sec, which the compare above keeps under it: 1 to 510
+wolf3d/WOLFSRC/WL_INTER.C	(PERCENT100AMT*(kr==100))+	# fits: 10,000 times 0 or 1
+wolf3d/WOLFSRC/WL_INTER.C	(PERCENT100AMT*(sr==100))+	# fits: 10,000 times 0 or 1
+wolf3d/WOLFSRC/WL_INTER.C	(PERCENT100AMT*(tr==100));	# fits: 10,000 times 0 or 1
+wolf3d/WOLFSRC/WL_INTER.C	LevelRatios[mapon].time=min*60+sec;	# fits: a level's time in seconds, minutes capped by id at 99: under 6,000
+wolf3d/WOLFSRC/WL_GAME.C	*(unsigned far *)demoptr = length;	# fits: the demo's length, at most MAXDEMOSIZE (8,192)
+wolf3d/WOLFSRC/WL_PLAY.C	playstate = TimeCount = lasttimecount = 0;	# fits: 0, assigned along the chain
+wolf3d/WOLFSRC/WL_DEBUG.C	US_PrintUnsigned (active+inactive);	# fits: the debug pages' counts, under ChunksInFile (663); debug keys only
+wolf3d/WOLFSRC/WL_DEBUG.C	US_PrintUnsigned(i - PMSoundStart - DigiList[j * 2]);	# fits: a page's number within its sound, under ChunksInFile (663); debug keys only
+wolf3d/WOLFSRC/WL_DRAW.C	ob->viewx = centerx + ny*scale/nx;	# same as id's: int is 16 bits on Borland too, so viewx is truncated as it was on DOS (and on the host, at oocc's widths); a sprite in view is on the screen, -1 to 320
+wolf3d/WOLFSRC/WL_DRAW.C	ob->viewheight = temp;	# fits: OO2_IDiv's low word is the quotient, which id's idiv left in AX and stored (the remainder, in the high word, is dropped as DX was)
+wolf3d/WOLFSRC/WL_DRAW.C	*dispx = centerx + ny*scale/nx;	# same as id's: int is 16 bits on Borland too, so dispx is truncated as it was on DOS (and on the host, at oocc's widths); a sprite in view is on the screen, -1 to 320
+wolf3d/WOLFSRC/WL_DRAW.C	*dispheight = temp;	# fits: OO2_IDiv's low word is the quotient, which id's idiv left in AX and stored (the remainder, in the high word, is dropped as DX was)
+wolf3d/WOLFSRC/WL_DRAW.C	tics = newtime-lasttimecount;	# fits: the tics since the last frame, a few (more only after a pause, and lasttimecount was caught up just above)
+wolf3d/WOLFSRC/WL_DRAW.C	TimeCount -= (tics-MAXTICS);	# fits: tics is over MAXTICS (10) here and a few: the difference is small and positive
+wolf3d/WOLFSRC/WL_DRAW.C	xpartialup = TILEGLOBAL-xpartialdown;	# same as id's: 0x10000 less the fraction, 1 to 0x10000, in an unsigned: 0 on a tile's edge, as on Borland (and the host, at oocc's widths)
+wolf3d/WOLFSRC/WL_DRAW.C	ypartialup = TILEGLOBAL-ypartialdown;	# same as id's: 0x10000 less the fraction, 1 to 0x10000, in an unsigned: 0 on a tile's edge, as on Borland (and the host, at oocc's widths)
+wolf3d/WOLFSRC/WL_STATE.C	ob->distance = -doornum-1;	# fits: doornum is under MAXDOORS (64)
+wolf3d/WOLFSRC/WL_STATE.C	x1 = ob->x >> UNSIGNEDSHIFT;	# fits: a map position (under 64 tiles, 2**22 in 16.16) >> 8: under 16,384
+wolf3d/WOLFSRC/WL_STATE.C	y1 = ob->y >> UNSIGNEDSHIFT;	# fits: a map position (under 64 tiles, 2**22 in 16.16) >> 8: under 16,384
+wolf3d/WOLFSRC/WL_STATE.C	ystep = ltemp;	# fits: ltemp is clamped to -0x7fff .. 0x7fff just above
+wolf3d/WOLFSRC/WL_STATE.C	xstep = ltemp;	# fits: ltemp is clamped to -0x7fff .. 0x7fff just above
+wolf3d/WOLFSRC/WL_AGENT.C	LatchNumber (2,16,2,gamestate.mapon+1);	# fits: a map number, under 60
+wolf3d/WOLFSRC/WL_AGENT.C	player->y -= tics*4096;	# fits: tics is at most MAXTICS (10): 40,960 is unsigned, as on Borland (tics is unsigned), and subtracted as a long
+wolf3d/WOLFSRC/WL_AGENT.C	plux = player->x >> UNSIGNEDSHIFT;	# fits: a map position (under 64 tiles, 2**22 in 16.16) >> 8: under 16,384 (id's comment: scale to fit in unsigned)
+wolf3d/WOLFSRC/WL_AGENT.C	pluy = player->y >> UNSIGNEDSHIFT;	# fits: a map position (under 64 tiles, 2**22 in 16.16) >> 8: under 16,384 (id's comment: scale to fit in unsigned)
+wolf3d/WOLFSRC/WL_ACT1.C	position += tics<<10;	# fits: tics is at most MAXTICS (10): under 10,241
+wolf3d/WOLFSRC/WL_ACT1.C	doorposition[door] = position;	# fits: position is doorposition plus or less tics<<10, clamped to 0xffff (opening) or 0 (closing) just above
+wolf3d/WOLFSRC/WL_ACT1.C	position -= tics<<10;	# fits: tics is at most MAXTICS (10): under 10,241
+wolf3d/WOLFSRC/WL_ACT2.C	OpenDoor (-ob->distance-1);	# fits: a waiting actor's distance is -(doornum+1) (WL_STATE.C's TryWalk), so this is doornum, under MAXDOORS (64)
+wolf3d/WOLFSRC/WL_ACT2.C	move = BJRUNSPEED*tics;	# fits: 2048 or 3584 times tics (at most 10): under 36,000, unsigned
+wolf3d/WOLFSRC/WL_ACT2.C	move = BJJUMPSPEED*tics;	# fits: 2048 or 3584 times tics (at most 10): under 36,000, unsigned
+wolf3d/WOLFSRC/WL_ACT2.C	plux = player->x >> UNSIGNEDSHIFT;	# fits: a map position (under 64 tiles, 2**22 in 16.16) >> 8: under 16,384 (id's comment: scale to fit in unsigned)
+wolf3d/WOLFSRC/WL_ACT2.C	pluy = player->y >> UNSIGNEDSHIFT;	# fits: a map position (under 64 tiles, 2**22 in 16.16) >> 8: under 16,384 (id's comment: scale to fit in unsigned)
+wolf3d/WOLFSRC/ID_CA.C	if (n != (unsigned)length)	# fits: length is at most 0xffff (CA_FarRead Quits above that), so the cast keeps every bit
+wolf3d/WOLFSRC/ID_CA.C	complength = 2*(dest-start);	# fits: twice the words written, under a map plane's 4,096 words: under 8,192
+wolf3d/WOLFSRC/ID_CA.C	CAL_CarmackExpand (source, (unsigned far *)buffer2seg,expanded);	# fits: a map plane's expanded length, 64*64*2 = 8,192 bytes, and 2 more

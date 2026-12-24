@@ -17,8 +17,8 @@ loaded into the data segment
 #include "ID_HEADS.H"
 #pragma hdrstop
 
-#pragma warn -pro
-#pragma warn -use
+/* OO-2: Borland's #pragma warn -pro: oocc's #pragma warn is another syntax */
+/* OO-2: Borland's #pragma warn -use: oocc's #pragma warn is another syntax */
 
 #define THREEBYTEGRSTARTS
 
@@ -1141,7 +1141,7 @@ void CA_CacheScreen (int chunk)
 // allocate final space, decompress it, and free bigbuffer
 // Sprites need to have shifts made and various other junk
 //
-	CAL_HuffExpand (source,MK_FP(SCREENSEG,bufferofs),expanded,grhuffman,true);
+	CAL_HuffExpand (source,OO2_VGAMemory(bufferofs),expanded,grhuffman,true);	/* OO-2: the screen's memory is the platform's */
 	VW_MarkUpdateBlock (0,0,319,199);
 	MM_FreePtr(&bigbufferseg);
 }

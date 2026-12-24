@@ -184,8 +184,8 @@ Each X-unit starts when its capability lands in the SDK (or in the emulator, for
 uses the feature behind its feature bit, keeping the software path; passes the same demo-sync and pixel tests with
 the feature on and off; and reports the profile before and after.
 
-- **X1 — The frame by DMA (OODOS O1, oodos#198, OODOS 2.15):** render into a RAM bank and send the frame with
-  RECT_WRITE, in place of aperture stores.
+- **X1 — The frame by DMA (OODOS O1, oodos#198, OODOS 2.14):** render into a RAM bank and send the frame with
+  `VID_WRITE` (the video group's interface 6, in OODOS 2.14 and SDK 0.4.0), in place of aperture stores.
 - **X2 — The stride port (oo-2#41, V6):** the column loop's stores through the card's auto-stride pixel port.
 - **X3 — The scaled-column command (oo-2#42, V4):** one card command a wall or sprite column; the CPU stops drawing
   walls.

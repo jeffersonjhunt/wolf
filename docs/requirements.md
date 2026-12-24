@@ -41,7 +41,7 @@ measure again. Only a feature that proved itself goes on to the card's spec and 
 
 | # | Issue | Feature | What the port gains |
 | --- | --- | --- | --- |
-| **O1** | oodos issue 198 | **RECT_WRITE and RECT_READ from program memory, by DMA** (OODOS 2.15) | The software renderer draws into a RAM bank at full CPU speed with a linear layout, and sends the frame by DMA. |
+| **O1** | oodos issue 198 (closed) | **RECT_WRITE and RECT_READ from program memory, by DMA:** `VID_WRITE` and `VID_READ`, the video group's interface 6, in OODOS 2.14 (SDK 0.4.0's `os.h`) | The software renderer draws into a RAM bank at full CPU speed with a linear layout, and sends the frame by DMA. |
 | **O3** | oodos issue 199 | **Vertical blank, line and collision interrupts as events** (OODOS 2.16) | Frame pacing and the flip at vertical blank without polling. |
 
 ## The OO-AP

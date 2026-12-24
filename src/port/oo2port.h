@@ -65,6 +65,11 @@ struct oo2_atanquad
 };
 extern const struct oo2_atanquad oo2_atanquads[4];
 
+/* The VGA's memory at an offset in segment A000h, which id's code reads and writes directly (CA_CacheScreen, the
+   debug keys' PicturePause), in place of MK_FP (0xa000, offset): the platform's. The headless builds have none,
+   and stop if it is reached (src/port/borland.c); W5 puts OOGS in its place. */
+void *OO2_VGAMemory (unsigned offset);
+
 /* The drawing, which is the platform's (src/host: nothing, in W1) */
 void OO2_ScalePost (void);                 /* WL_DRAW's ScalePost: postx, postwidth, postsource, wallheight */
 void OO2_ClearView (unsigned ceiling);     /* WL_DRAW's VGAClearScreen */

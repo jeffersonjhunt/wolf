@@ -1,9 +1,11 @@
 /*
  * borland.h: what Borland C++ 3.0 gave id's code, for the port's builds (docs/w1-host-plan.md, section 2).
  *
- * Every one of id's files is compiled with "-include borland.h", after the host build's rewrite has given id's
- * int, unsigned and long oocc's widths (tools/host16.py). id's own headers include Borland's (ALLOC.H, DOS.H,
- * IO.H, ...): those are empty files in the build's shim folder, and this header brings in the real ones.
+ * Every one of id's files is compiled with this header first: on the host by "-include borland.h", after the host
+ * build's rewrite has given id's int, unsigned and long oocc's widths (tools/host16.py); under oocc, whose widths
+ * are Borland's, by a one-line wrapper that includes it and then id's file as it is (tools/oocheck.py). id's own
+ * headers include Borland's (ALLOC.H, DOS.H, IO.H, ...): those are empty files in the build's shim folder, and this
+ * header brings in the real ones.
  *
  * Borland's keywords go: there are no segments. A _seg pointer (a bare segment, which id's memory manager hands
  * out) is a plain pointer, so the places where id's code turns one into a number are changed in id's files, each
@@ -16,7 +18,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
+#ifndef __OOCC__
+#include <strings.h>			/* strcasecmp: oocc's string.h has it */
+#endif
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -113,18 +117,20 @@ void outportb (unsigned port, unsigned char value);
 void clrscr (void);
 void gotoxy (int x, int y);
 
-/* The segment and offset of a pointer: there are none. id's code that builds or takes them apart is changed. */
-#define FP_SEG(p) (oo2_noseg ("FP_SEG"), 0)
-#define FP_OFF(p) (oo2_noseg ("FP_OFF"), 0)
-#define MK_FP(s, o) (oo2_noseg ("MK_FP"), (void *)0)
-void oo2_noseg (const char *what);
+/* The segment and offset of a pointer: there are none, so any use of these fails to compile, on both builds (the
+   owner's decision 1 on #11). id's code that built or took them apart is changed, each place marked OO-2. */
+#define FP_SEG(p) oo2_no_segments_FP_SEG
+#define FP_OFF(p) oo2_no_segments_FP_OFF
+#define MK_FP(s, o) oo2_no_segments_MK_FP
 
 /*
  * Borland and oocc lay out structs with byte alignment, and id's structs are read from files and walked by size,
- * so they are packed. The system headers above keep their own layout. (Enums are as small as they fit, as
- * oocc's are: -fshort-enums, the owner's decision 4 on #6.)
+ * so on the host they are packed. The system headers above keep their own layout. (Enums are as small as they
+ * fit, as oocc's are: -fshort-enums, the owner's decision 4 on #6; tools/enumcheck.py checks the two agree.)
  */
+#ifndef __OOCC__
 #pragma pack(1)
+#endif
 
 #include "oo2port.h"
 

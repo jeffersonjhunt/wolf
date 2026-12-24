@@ -165,7 +165,7 @@ void PicturePause (void)
 	MM_GetPtr (&buffer,64000);
 	for (p=0;p<4;p++)
 	{
-	   src = MK_FP(0xa000,displayofs);
+	   src = OO2_VGAMemory(displayofs);	/* OO-2: the screen's memory is the platform's */
 	   dest = (byte far *)buffer+p;
 	   VGAREADMAP(p);
 	   for (x=0;x<16000;x++,dest+=4)
@@ -187,7 +187,7 @@ void PicturePause (void)
 	_AX = 0x13;	/* OO-2: the BIOS's mode 13h through the platform, not inline asm */
 	geninterrupt (0x10);
 
-	dest = MK_FP(0xa000,0);
+	dest = OO2_VGAMemory(0);	/* OO-2: the screen's memory is the platform's */
 	_fmemcpy (dest,buffer,64000);
 
 	VL_SetPalette (&gamepal);
@@ -213,7 +213,7 @@ void PicturePause (void)
 ================
 */
 
-#pragma warn -pia
+/* OO-2: Borland's #pragma warn -pia: oocc's #pragma warn is another syntax */
 void ShapeTest (void)
 {
 extern	word	NumDigi;
@@ -314,7 +314,7 @@ static	char	buf[10];
 			}
 			else
 			{
-				byte far *dp = (byte far *)MK_FP(addr,0);
+				byte far *dp = (byte far *)addr;	/* OO-2: addr is the page's pointer, not its segment */
 				for (j = 0;j < NumDigi;j++)
 				{
 					k = (DigiList[(j * 2) + 1] + (PMPageSize - 1)) / PMPageSize;
@@ -397,7 +397,7 @@ static	char	buf[10];
 	}
 	SD_StopDigitized();
 }
-#pragma warn +pia
+/* OO-2: Borland's #pragma warn +pia: oocc's #pragma warn is another syntax */
 
 
 
