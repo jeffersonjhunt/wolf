@@ -98,16 +98,17 @@ static void atend (void)
 {
 	gs_shutdown ();
 	if (!ready)
-		fail ("the program ended before id's start-up was done");
+		fail ("the program ended before id's start-up and shutdown were done");
 	stackreport ();
 }
 
-/* id's start-up is done: its line, and the end */
+/* id's start-up is done: its line, and the end. ready only once ShutdownId has returned, so a Quit in it still
+   fails the test (review finding Q2 on #11) */
 void OO2_Started (void)
 {
 	OO2_Ready ();
-	ready = true;
 	ShutdownId ();
+	ready = true;
 	exit (0);
 }
 

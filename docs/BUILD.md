@@ -127,8 +127,8 @@ card carries the game data, so it is for the owner's own testing, never publishe
 `test/wolf.test` boots the card, waits for the screen's `WOLF:/>` prompt, types `WOLF3D`, and waits for the
 program's OOGS line, its `wolf: ready` line and its stack's report. A `wolf: FAIL` line fails the test, after a line
 that says why: OODOS older than 2.14, the bundle not found, OOGS not starting, or the program ending before id's
-start-up was done (a `Quit`, whose message reaches COM1 too); so does a stack that overflowed, or a line that never
-comes.
+start-up and shutdown were done (a `Quit`, whose message reaches COM1 too); so does a stack that overflowed, or a
+line that never comes.
 
 The ready line says what id's start-up read and made: the data's extension, the view size and the view it gave, the
 sound, music and digitised sound modes, the mouse and joystick settings and a CRC of the keys and buttons, a CRC of
