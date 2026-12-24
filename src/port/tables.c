@@ -3,7 +3,8 @@
  * separators, read from WOLFTAB.BIN (tools/mktabfile.c gives its layout) into a block at start, on both builds,
  * so they are off the data bank (the owner's decision 2 on #11). finetangent, sintable and each view width's
  * pixelangle are used in place, in the block; the atan2's separators are copied out into a block of their own,
- * as the compiler lays the struct out. The file is in the current folder: the bundle, on the card.
+ * as the compiler lays the struct out. The file is in the current folder: the bundle, on the card. Its last four
+ * bytes are a CRC-32 of the rest, checked before anything in it is used (review finding Q3 on #11).
  */
 #include "WL_DEF.H"
 
@@ -33,6 +34,18 @@ static uint32_t get32 (const byte *p)
 	return get16 (p) | (uint32_t)get16 (p + 2) << 16;
 }
 
+/* zlib's CRC-32, as tools/mktabfile.c makes it */
+static uint32_t crc32 (const byte *p, uint32_t len)
+{
+	uint32_t	crc = 0xfffffffful;
+	int			k;
+
+	while (len--)
+		for (crc ^= *p++, k = 0; k < 8; k++)
+			crc = (crc >> 1) ^ (0xedb88320ul & (0 - (crc & 1)));
+	return crc ^ 0xfffffffful;
+}
+
 void OO2_LoadTables (int32_t **finetangent, int32_t **sintable)
 {
 	int			file;
@@ -45,7 +58,7 @@ void OO2_LoadTables (int32_t **finetangent, int32_t **sintable)
 	if (file == -1)
 		bad ("is missing");
 	length = filelength (file);
-	if (length < HEAD || length > 0x8000l)
+	if (length < HEAD + 4 || length > 0x8000l)
 		bad ("is the wrong length");
 	MM_GetPtr (&tables,length);
 	t = tables;
@@ -57,11 +70,13 @@ void OO2_LoadTables (int32_t **finetangent, int32_t **sintable)
 		bad ("isn't this port's");
 	if (*(uint32_t *)(t + 8) != 0x04030201ul)		/* the tables are used in place */
 		bad ("is in the other byte order");
+	if (crc32 (t,(uint32_t)length - 4) != get32 (t + length - 4))
+		bad ("is damaged: its CRC-32 doesn't match");
 
 	*finetangent = (int32_t *)(t + HEAD);
 	*sintable = (int32_t *)(t + HEAD + 900*4);
 	p = t + HEAD + (900+451)*4;
-	end = t + length;
+	end = t + length - 4;			/* the CRC */
 	for (q = 0; q < 20; q++)
 	{
 		if (end - p < 12 || get16 (p + 8) != (q + 1) * 16 || end - p < 12 + 2 * (long)get16 (p + 8))

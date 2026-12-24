@@ -17,6 +17,8 @@
  *   24  i32  finetangent[900], then i32 sintable[451]
  *       each projection: i32 scale, i32 heightnumerator, u16 viewwidth, i16 minheightdiv, i16 pixelangle[viewwidth]
  *       each quadrant: i16 base, u16 n, then n separators: u32 u, u32 w, i16 value, u16 0
+ *       u32  a CRC-32 (zlib's) of every byte before it, which the reader checks: the length and the counts can't
+ *            see a changed table entry
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,6 +47,17 @@ static void put (uint32_t v, int bytes)
 	}
 	for (i = 0; i < bytes; i++)
 		buf[n++] = (unsigned char)(v >> (8 * i));
+}
+
+static uint32_t crc32 (const unsigned char *p, size_t len)
+{
+	uint32_t	crc = 0xfffffffful;
+	int			k;
+
+	while (len--)
+		for (crc ^= *p++, k = 0; k < 8; k++)
+			crc = (crc >> 1) ^ (0xedb88320ul & (0 - (crc & 1)));
+	return crc ^ 0xfffffffful;
 }
 
 int main (int argc, char **argv)
@@ -92,7 +105,8 @@ int main (int argc, char **argv)
 		}
 	}
 	for (i = 0; i < 4; i++)
-		buf[20 + i] = (unsigned char)(n >> (8 * i));
+		buf[20 + i] = (unsigned char)((n + 4) >> (8 * i));	/* the length, with the CRC */
+	put (crc32 (buf, n), 4);
 	f = fopen (argv[1], "wb");
 	if (!f || fwrite (buf, 1, n, f) != n || fclose (f) != 0)
 	{
