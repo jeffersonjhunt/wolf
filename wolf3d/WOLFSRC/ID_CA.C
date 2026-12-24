@@ -1070,20 +1070,20 @@ void CAL_ExpandGrChunk (int chunk, byte far *source)
 	if (mmerror)
 		return;
 #ifdef OO2_RAWGRAPHICS
-	/* OO-2: the chunk's bytes, read straight into its block. A tile chunk may hold fewer than its implicit size
-	   (the tile8 chunk: S3's decision on #11), and the rest of its block stays zero, as MM_GetPtr gave it; every
-	   other chunk holds exactly its explicit size. */
-	if (held > expanded || (held != expanded && !(chunk >= STARTTILE8 && chunk < STARTEXTERNS))
+	/* OO-2: the chunk's bytes, read straight into its block. Only the tile8 chunk may hold fewer than its size
+	   (S3's decision on #11; the same rule as tools/mkvgaexp.py's and the host's, review S4), and the rest of its
+	   block stays zero, as MM_GetPtr gave it; every other chunk holds exactly its size. */
+	if (held > expanded || (held != expanded && !(chunk >= STARTTILE8 && chunk < STARTTILE8M))
 	|| !CA_FarRead (grhandle,grsegs[chunk],held))
 		Quit ("CAL_ExpandGrChunk: a chunk of VGAXGRPH is damaged");
 #else
-	if (chunk >= STARTTILE8 && chunk < STARTTILE8M)
-		/* OO-2: the tile8 chunk holds 35 of NUMTILE8's 72 tiles: it is decoded only as far as its own bytes go, not
-		   past them into whatever follows in the buffer, and the rest of its block stays zero, as on the card
-		   (S3's decision on #11) */
-		OO2_HuffExpandHeld (source,held,grsegs[chunk],expanded,(unsigned *)grhuffman);
-	else
-	CAL_HuffExpand (source,grsegs[chunk],expanded,grhuffman,false);
+	/* OO-2: decoded only as far as the chunk's own bytes go, never past them into whatever follows in the buffer.
+	   Only the tile8 chunk may come out short (it holds 35 of NUMTILE8's 72 tiles: S3's decision on #11), and the
+	   rest of its block stays zero, as on the card; any other short chunk is refused, the rule the card and
+	   tools/mkvgaexp.py keep (review S4). A whole chunk decodes as CAL_HuffExpand would. */
+	if (OO2_HuffExpandHeld (source,held,grsegs[chunk],expanded,(unsigned *)grhuffman) != expanded
+	&& !(chunk >= STARTTILE8 && chunk < STARTTILE8M))
+		Quit ("CAL_ExpandGrChunk: a chunk of VGAGRAPH is short");
 #endif
 }
 

@@ -9,12 +9,13 @@ picture straight into its block, by one fs_read, and decodes nothing (ID_CA.C, O
 - VGAXGRPH is each chunk in id's order, as CAL_ExpandGrChunk would leave it. A chunk with an explicit size is its
   32-bit length (little-endian), then that many bytes. A tile chunk, whose size is implicit, is its bytes alone.
   The tile8 chunk holds fewer tiles than NUMTILE8, and is expanded only as far as its own bytes go (S3's second
-  decision on #11). The card leaves the rest of its block zero.
+  decision on #11). The card leaves the rest of its block zero. No other chunk may run short: the card, the host and
+  this tool keep that one rule (review S4 on #11).
 - VGAXHEAD is laid out as VGAHEAD is: NUMCHUNKS + 1 three-byte offsets into VGAXGRPH, FFFFFF for a sparse chunk,
   and the last one is the file's length.
 
 The counts and the tile chunks are id's, read from GFXV_WL6.H. The tool fails, and writes nothing, if VGAHEAD
-doesn't fit them, a chunk's data runs out before its explicit size, a chunk is larger than one of the card's
+doesn't fit them, a chunk other than tile8 runs out before its size, a chunk is larger than one of the card's
 blocks (65,529 bytes), or VGAXGRPH would be past what three bytes can reach. The output is made from the game
 data: it goes in build/ and is never committed. The host build decodes VGAGRAPH with id's Huffman, and make test
 compares the two builds' sums of every chunk, which is the check of this tool. Standard library only.
@@ -133,8 +134,11 @@ def main(argv):
                 fail("chunk %d's data runs out after %d of its %d bytes" % (c, len(body), size))
             stored = struct.pack("<I", size) + body
         else:
-            body = expand(src, size, nodes)  # the tile8 chunk holds fewer than its implicit size
-            if len(body) != size:
+            body = expand(src, size, nodes)
+            if len(body) != size:   # only the tile8 chunk may: the card and the host keep the same rule
+                if not k["STARTTILE8"] <= c < k["STARTTILE8M"]:
+                    fail("chunk %d's data runs out after %d of its %d bytes: only the tile8 chunk may"
+                         % (c, len(body), size))
                 short += 1
                 print("mkvgaexp: chunk %d holds %d of its %d bytes: the rest stays zero" % (c, len(body), size))
             stored = body
