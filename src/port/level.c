@@ -63,6 +63,10 @@ extern statetype	*__far oo2ref_statetab[];	/* oo2ref_states.c: id's states sorte
 extern int			oo2ref_nstates;
 extern int16_t		gotgatgun;				/* WL_AGENT.C's int */
 extern objtype		*LastAttacker;
+extern int32_t		playerxmove, playerymove;	/* WL_AGENT.C's longs */
+extern int16_t		damagecount, bonuscount;	/* WL_PLAY.C's ints */
+extern int16_t		objcount;
+extern boolean		palshifted;
 
 int		oo2_level = -1;
 static boolean	all;
@@ -309,11 +313,19 @@ static void gamestate_ (void)
 
 static void globals (void)
 {
+	int		i;
+
 	begin ();
 	put16 (rndindex); put16 (mapon); put16 (mapwidth); put16 (mapheight); put16 (playstate); put16 (madenoise);
 	put32 (TimeCount); put32 (lasttimecount); put16 (tics); put32 (thrustspeed); put16 (anglefrac);
 	put16 (gotgatgun); put16 (facecount); put16 (objnum (LastAttacker)); put16 (objnum (killerobj));
 	put16 (plux); put16 (pluy); put32 (viewx); put32 (viewy); put16 (viewangle);
+	put32 (frameon); put16 (running); put32 (playerxmove); put32 (playerymove); put16 (damagecount);
+	put16 (bonuscount); put16 (palshifted); put16 (controlx); put16 (controly); put16 (objcount);
+	put16 (singlestep); put16 (godmode); put16 (noclip); put16 (extravbls); put32 (viewsin); put32 (viewcos);
+	flush ();
+	for (i = 0; i < NUMBUTTONS; i++)
+		put16 (buttonheld[i]), put16 (buttonstate[i]);
 	end ("globals", 1);
 }
 
