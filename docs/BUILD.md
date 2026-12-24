@@ -16,8 +16,9 @@ make clean test                                      # build, make the card, and
 | `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
 | `make clean` | removes `build/` |
 
-Every build target first checks that `OO2SDK` is the version [../README.md](../README.md) pins (its
-`share/oo2/sdk.conf`), and stops if it isn't. `make data` and `make clean` need no SDK.
+Every build target first checks that `OO2SDK` is the version, the kit and the card [../README.md](../README.md) pins
+(its `share/oo2/sdk.conf`), and stops if it isn't. `make data` and `make clean` need no SDK. After switching SDKs,
+run `make clean`: the new SDK's files may be older than what the old one built.
 
 **On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="<oocs>/tools/gate.sh LOG"` runs
 `oo2-test` under it (oocs `tools/gate.sh`; the output goes to `LOG`, which ends with `exit N`).

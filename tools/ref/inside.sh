@@ -5,6 +5,10 @@
 set -eu
 out=$1
 w=/tmp/wolfref
+# The record of the toolchain this run used (reference/Dockerfile pins it): its key packages' versions.
+dpkg-query -W -f 'goldens: ${Package} ${Version}\n' gcc-ia16-elf binutils-ia16-elf libi86-ia16-elf libnewlib-ia16-elf \
+  dosbox-x
+grep -m 1 '^VERSION=' /etc/os-release | sed 's/^VERSION=/goldens: ubuntu /'
 rm -rf "$w" && mkdir -p "$w/wolf3d"
 tar -x -C "$w/wolf3d" -f "$out/wolf3d.tar"
 git -C "$w/wolf3d" apply --whitespace=nowarn /w/reference/oo2ref.patch
@@ -18,7 +22,11 @@ echo "goldens: WOLFREF.EXE $(sha256sum "$out/WOLFREF.EXE" | cut -c1-16)"
 # limit only stops a program gone wild; a run cut short has no end line for every demo and fails below.
 r=$out/run
 mkdir -p "$r"
-cp "$out/WOLFREF.EXE" /data/*.WL6 "$r"/
+cp "$out/WOLFREF.EXE" "$r"/
+# Only the files tools/data.md5 lists (make goldens has checked them), not whatever else private/ holds.
+wl6=$(sed -n 's/^[0-9a-f]\{32\} *[0-9]* *\([A-Z0-9]*\.WL6\)$/\1/p' tools/data.md5)
+[ -n "$wl6" ] || { echo "goldens: tools/data.md5 lists no files" >&2; exit 1; }
+for f in $wl6; do cp "/data/$f" "$r"/; done
 dosbox-x -conf reference/dosbox.conf -nogui -nomenu -time-limit 900 \
   -c "mount c /w/$r" -c "c:" -c "WOLFREF.EXE > OUT.TXT" -c "exit" 2>&1 | head -c 1000000 > "$r/dosbox.log" || true  # a program gone wild can log gigabytes
 for f in GOLDEN.TXT TABLES.BIN OUT.TXT; do
