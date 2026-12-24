@@ -289,6 +289,11 @@ US_Print(char far *s)
 {
 	char	c,far *se;
 	word	w,h;
+	char	oo2s[1024];	/* OO-2: id writes into the string, and a literal can't be written on the host */
+
+	if (strlen(s) >= sizeof(oo2s))
+		Quit("US_Print: string too long");
+	s = strcpy(oo2s,s);
 
 	while (*s)
 	{
@@ -411,6 +416,11 @@ void
 US_CPrint(char far *s)
 {
 	char	c,far *se;
+	char	oo2s[1024];	/* OO-2: id writes into the string, and a literal can't be written on the host */
+
+	if (strlen(s) >= sizeof(oo2s))
+		Quit("US_CPrint: string too long");
+	s = strcpy(oo2s,s);
 
 	while (*s)
 	{

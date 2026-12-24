@@ -106,18 +106,7 @@ char *strlwr (char *s)
 	return s;
 }
 
-/* No saved games are found: the menu shows its slots empty. */
-int findfirst (const char *path, struct ffblk *f, int attrib)
-{
-	(void)path, (void)f, (void)attrib;
-	return -1;
-}
-
-int findnext (struct ffblk *f)
-{
-	(void)f;
-	return -1;
-}
+/* findfirst and findnext read the platform's folder: src/host/files.c, and the card's in W2 */
 
 unsigned _dos_write (int handle, const void *buf, unsigned n, uint16_t *written)
 {

@@ -1427,6 +1427,10 @@ void PlayLoop (void)
 		#endif
 
 		gamestate.TimeCount+=tics;
+#ifdef OO2_GOLDEN	/* OO-2: the golden checksums, one a step of id's demo playback */
+		if (demoplayback)
+			OO2_GoldenStep ();
+#endif
 
 		SD_Poll ();
 		UpdateSoundLoc();	// JAB
