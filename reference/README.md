@@ -18,8 +18,10 @@ make goldens GATE="<oocs>/tools/gate.sh build/goldens.log"
    commit: id's tree at commit `05167784`, every file byte for byte, less the installer and id's built programs,
    which the build doesn't use (THIRD-PARTY.md). Later changes to `wolf3d/` (the port's) can't move
    the goldens;
-2. builds the image, named by the Dockerfile's hash. gcc-ia16's packages are amd64 only, so on an arm64 host it runs
-   under the container runtime's emulation; the runs are deterministic in cycles, so that can't change a result;
+2. builds the image, named by the Dockerfile's hash (or uses it, if it is there: [below](#the-image)). gcc-ia16's
+   packages are amd64 only, so on an arm64 host it runs under the container runtime's emulation; the runs are
+   deterministic in cycles, so that can't change a result. The run's log starts with the versions of the key
+   packages (gcc-ia16, binutils, libi86, newlib, DOSBox-X) as a record;
 3. in the container, applies oo2ref.patch, builds WOLFREF.EXE ([Makefile](Makefile)), and plays the four demos in
    DOSBox-X ([dosbox.conf](dosbox.conf)) with the game data from `private/`;
 4. leaves in `build/goldens/`: `GOLDEN.TXT` (the checksums), `TABLES.BIN` (below), `WOLFREF.EXE` and its map, and
@@ -48,6 +50,22 @@ game data missing fails the build.
 
 The spike's other tools stay in `spikes/golden/`: the run of the original WOLF3D.EXE with video capture, and the
 last-frame comparison that showed the reference plays in sync with it. `make goldens` doesn't capture video.
+
+## The image
+
+The [Dockerfile](Dockerfile) pins its base image by digest and every package it installs by version: the toolchain
+the goldens were made with. tkchia's PPA and Ubuntu's archive drop old versions, so one day the Dockerfile may no
+longer build. The image built from it is saved, compressed, in the reference folder beside the game data in the
+private bucket (the owner's private settings say where), as `wolf-ref-<hash>.tar.gz` with its `.sha256` beside it,
+where `<hash>` is the first 12 hex digits of the Dockerfile's SHA-256, the tag `make goldens` looks for. To use it
+instead of building:
+
+```sh
+sha256sum -c wolf-ref-<hash>.tar.gz.sha256
+gunzip -c wolf-ref-<hash>.tar.gz | docker load      # loads wolf-ref:<hash>; make goldens then builds nothing
+```
+
+A change to the Dockerfile gives a new hash, a new image and a new saved copy.
 
 ## TABLES.BIN
 
