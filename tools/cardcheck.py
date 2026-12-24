@@ -2,11 +2,12 @@
 
     python3 -I tools/cardcheck.py HOST.txt TRANSCRIPT
 
-HOST.txt is what the host build printed with -ooready; TRANSCRIPT is the card's COM1, as oo2-test wrote it. Each
-holds one "wolf: ready ..." line, which OO2_Ready (src/port/ready.c) prints once id's start-up is done: what
-ReadConfig read, the page file's header, the view and a CRC of the tables. It fails (exit 1) if either has no such
-line, or more than one, or the two differ, and names the fields that differ. A line of fewer than ten fields fails
-too: a ready line that says nothing compares nothing. Standard library only.
+HOST.txt is what the host build printed with -ooready; TRANSCRIPT is the card's COM1, as oo2-test wrote it, where the
+program's lines are in ESC _ ... ESC \\ strings (src/oo2/oosay.c). Each holds one "wolf: ready ..." line, which
+OO2_Ready (src/port/ready.c) prints once id's start-up is done: what ReadConfig read, the page file's header, the
+view and a CRC of the tables. It fails (exit 1) if either has no such line, or more than one, or the two differ,
+and names the fields that differ. A line of fewer than ten fields fails too: a ready line that says nothing
+compares nothing. Standard library only.
 """
 import sys
 
@@ -16,6 +17,7 @@ PREFIX = "wolf: ready "
 def ready(path):
     """The ready lines in a file, each without its line end"""
     text = open(path, encoding="latin-1").read().replace("\r", "\n")
+    text = text.replace("\x1b_", "\n").replace("\x1b\\", "\n")	# the card's lines come in ESC _ ... ESC \
     return [l.strip() for l in text.split("\n") if l.startswith(PREFIX)]
 
 
