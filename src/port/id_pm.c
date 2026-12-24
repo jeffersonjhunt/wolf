@@ -2,8 +2,8 @@
  * id_pm.c: ID_PM's page manager, on the host and the card, over the VSWAP file (docs/w1-host-plan.md, section 2;
  * plan section 2 on #11): each page is read on demand and kept, never purged; there is no EMS or XMS.
  *
- * A page is a 4 KB slot, and the slots are cut from whole banks the platform gives (OO2_AllocBank: on the card
- * OODOS's mem_alloc, a bank from its start; on the host the heap), 15 a bank, so no page crosses a bank and none
+ * A page is a 4 KB slot, and the slots are cut from blocks of 15 the platform gives (OO2_AllocBank: on the card
+ * OODOS's mem_alloc, 240 pages from a bank's start; on the host the heap), so no page crosses a bank and none
  * ends at a bank's end, where a C pointer one past it would wrap to the bank's start. The card holds a few dozen
  * of OODOS's memory runs for every page, not one a page. The host cuts its memory the same way.
  */
@@ -19,7 +19,7 @@ static int16_t	pagefile = -1;
 static memptr	*pages;
 static uint32_t	framecount;
 
-#define SLOTS	15				/* 4 KB slots a bank: the 16th would end at the bank's end */
+#define SLOTS	OO2_BANKSLOTS	/* 4 KB slots a bank: the 16th would end at the bank's end (oo2port.h) */
 static byte		*bank;			/* the bank slots are being cut from */
 static uint16_t	slotsleft;
 

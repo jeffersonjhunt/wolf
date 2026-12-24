@@ -73,10 +73,10 @@ void OO2_Started (void)
 	exit (0);
 }
 
-/* The page manager's banks (src/port/id_pm.c): the host has no banks, so a block of a bank's size */
+/* The page manager's banks (src/port/id_pm.c): the host has no banks, so a block of the slots' size */
 void *OO2_AllocBank (void)
 {
-	return malloc (0x10000);
+	return malloc (OO2_BANKSLOTS * 4096L);
 }
 
 unsigned OO2_RandomSeed (void)

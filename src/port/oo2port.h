@@ -43,8 +43,11 @@ void OO2_Ready (void);
 #define OO2_SETTINGS "SYSTEM:/Data/WOLF3D/"
 #endif
 
-/* A whole bank of memory, 65,536 bytes from a bank's start, for the page manager to cut into slots
-   (src/port/id_pm.c): the platform's (on the card OODOS's mem_alloc). NULL if there is none. */
+/* A block of OO2_BANKSLOTS 4 KB slots from a bank's start, for the page manager to cut into pages
+   (src/port/id_pm.c): the platform's (on the card OODOS's mem_alloc). NULL if there is none. 15, not 16: the 16th
+   would end at the bank's end, where a pointer one past it wraps; and a block asks for no more than it uses
+   (review finding Q6 on #11). */
+#define OO2_BANKSLOTS	15
 void *OO2_AllocBank (void);
 
 /* The clock (src/port/id_sd.c): id's busy waits call pl_idle (); on both builds it runs one timer interrupt,

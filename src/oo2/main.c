@@ -47,12 +47,13 @@ unsigned OO2_RandomSeed (void)
 	return 0;
 }
 
-/* The page manager's banks (src/port/id_pm.c): a whole bank from OODOS, from its start */
+/* The page manager's banks (src/port/id_pm.c): OO2_BANKSLOTS 4 KB slots from OODOS, from a bank's start, 16
+   pages a slot. The rest of the bank stays OODOS's to give (review finding Q6 on #11). */
 void *OO2_AllocBank (void)
 {
 	void *p;
 
-	if (mem_alloc (MEM_BANK, MAF_BANK, 0, &p))
+	if (mem_alloc (OO2_BANKSLOTS * 16, MAF_BANK, 0, &p))
 		return NULL;
 	return p;
 }

@@ -71,8 +71,8 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   headless video, input and sound model with the virtual clock (the owner's decision 8 on issue 11, until W5, W7
   and W8 put OOGS in their place); id's memory manager over the heap (oocc's `malloc`, which takes its memory from
   OODOS and keeps a block within one bank: at most 65,529 bytes, and the host keeps the same limit); the page
-  manager, whose 4 KB pages are slots cut from whole banks (`mem_alloc` on the card), 15 a bank; the tables' reader
-  (`WOLFTAB.BIN`, below); `findfirst`; and the ready line.
+  manager, whose 4 KB pages are slots cut from blocks of 15 at a bank's start (`mem_alloc` on the card); the tables'
+  reader (`WOLFTAB.BIN`, below); `findfirst`; and the ready line.
 - **`src/oo2/`, the card's own:** the start (`main.c`: OODOS 2.14 or later, the bundle, the settings folder, OOGS,
   the stack's report), the POSIX file calls over OODOS's (`posix.c`, DOOM's), the folder's names for `findfirst`,
   `printf` and `puts` copied to COM1 (`oosay.c`, DOOM's), and id's linked palette. Built with
