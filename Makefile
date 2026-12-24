@@ -31,13 +31,16 @@
 #
 # The card carries the game data: it is for testing only, never published or released (CLAUDE.md).
 
-# The SDK's tools are prerequisites too, so a new SDK rebuilds everything. Taken before the line below, so that
-# clean and data, which need no SDK, still run without one.
+# The SDK's tools are prerequisites too, but a different SDK's may be older than what they built: after switching
+# SDKs, run make clean. Taken before the line below, so that clean and data, which need no SDK, still run without one.
 SDKDEP := $(if $(OO2SDK),$(OO2SDK)/bin/cl65 $(OO2SDK)/bin/oo2-mkcard)
 OO2SDK ?= $(error set OO2SDK to the SDK's folder, the one holding bin/ and README.txt; docs/BUILD.md)
 
-# The SDK's version this port builds with: the first "OO-2 SDK x.y.z" in README.md.
-SDKPIN := $(shell sed -n 's/.*OO-2 SDK \([0-9][0-9.]*[0-9]\).*/\1/p' README.md | head -n 1)
+# The SDK this port builds with, from the first line of README.md that says "OO-2 SDK x.y.z": its version, its
+# card's OODOS ("OODOS x.y's card") and its kit ("kit name/x.y").
+SDKPIN  := $(shell grep -m 1 'OO-2 SDK [0-9]' README.md | sed -n 's/.*OO-2 SDK \([0-9][0-9.]*[0-9]\).*/\1/p')
+CARDPIN := $(shell grep -m 1 'OO-2 SDK [0-9]' README.md | sed -n 's/.*OODOS \([0-9][0-9.]*[0-9]\).s card.*/\1/p')
+KITPIN  := $(shell grep -m 1 'OO-2 SDK [0-9]' README.md | sed -n 's/.*kit \([a-z0-9]*\/[0-9][0-9.]*[0-9]\).*/\1/p')
 
 NAME   := WOLF3D
 SRC    := src/wolf3d.c
@@ -58,11 +61,18 @@ all: $(B)/$(NAME).816
 # A step that fails leaves nothing behind for the next make to take as done.
 .DELETE_ON_ERROR:
 
-# The SDK is the one README.md pins: its share/oo2/sdk.conf says its version.
+# The SDK is the one README.md pins: its share/oo2/sdk.conf says its version, its kit and its card
+# (share/oo2/card/oodos2-x.y.img).
+SDKCONF := $(OO2SDK)/share/oo2/sdk.conf
 sdk:
-	@v=$$(sed -n 's/^VERSION=//p' $(OO2SDK)/share/oo2/sdk.conf 2>/dev/null); \
-	test -n "$(SDKPIN)" || { echo "sdk: README.md pins no 'OO-2 SDK x.y.z'"; exit 1; }; \
-	test "$$v" = "$(SDKPIN)" || { echo "sdk: OO2SDK is version '$$v', README.md pins $(SDKPIN) (docs/BUILD.md)"; exit 1; }
+	@v=$$(sed -n 's/^VERSION=//p' $(SDKCONF) 2>/dev/null); \
+	k=$$(sed -n 's/^KIT=//p' $(SDKCONF) 2>/dev/null); \
+	c=$$(sed -n 's/^CARD=.*oodos2-\([0-9.]*[0-9]\)\.img$$/\1/p' $(SDKCONF) 2>/dev/null); \
+	test -n "$(SDKPIN)" -a -n "$(CARDPIN)" -a -n "$(KITPIN)" || \
+		{ echo "sdk: README.md pins no 'OO-2 SDK x.y.z (OODOS x.y's card, ..., kit name/x.y)'"; exit 1; }; \
+	test "$$v" = "$(SDKPIN)" || { echo "sdk: OO2SDK is version '$$v', README.md pins $(SDKPIN) (docs/BUILD.md)"; exit 1; }; \
+	test "$$k" = "$(KITPIN)" || { echo "sdk: OO2SDK's kit is '$$k', README.md pins $(KITPIN) (docs/BUILD.md)"; exit 1; }; \
+	test "$$c" = "$(CARDPIN)" || { echo "sdk: OO2SDK's card is OODOS '$$c', README.md pins $(CARDPIN) (docs/BUILD.md)"; exit 1; }
 
 # The game data: fetched only by "make data", never by a build. A build without it fails and says what to do.
 data:
@@ -111,14 +121,15 @@ test: $(B)/wolf.img test/wolf.test
 	$(GATE) $(OO2SDK)/bin/oo2-test --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
 
 # The golden reference: built from wolf3d/ as imported (the git tree reference/REF names), never from the working
-# tree, so later changes to id's code can't move the goldens. From the game data: build/ only.
+# tree, so later changes to id's code can't move the goldens. From the game data, checked first: build/ only.
 GOLDENS := $(B)/goldens
 
 goldens: $(GOLDENS)/GOLDEN.TXT
 	cd $(GOLDENS) && sha256sum -c $(CURDIR)/reference/goldens.sha256
 	python3 -I tools/ref/tables.py check $(GOLDENS)/TABLES.BIN
 
-$(GOLDENS)/GOLDEN.TXT: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh $(APPDATA) $(CONFIG) | $(B)
+$(GOLDENS)/GOLDEN.TXT: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
+	python3 -I tools/wl6data.py check $(DATA)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDENS)
 
 # The host build (docs/w1-host-plan.md): id's files, rewritten at build time to oocc's widths (tools/host16.py,
@@ -189,7 +200,8 @@ timing: $(TIMING)/TIMING.BIN
 	cd $(TIMING) && sha256sum -c $(CURDIR)/reference/goldens.sha256
 	python3 -I tools/ref/timing.py $(TIMING)/TIMING.BIN
 
-$(TIMING)/TIMING.BIN: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh $(APPDATA) $(CONFIG) | $(B)
+$(TIMING)/TIMING.BIN: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
+	python3 -I tools/wl6data.py check $(DATA)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(TIMING) -DOO2REF_TIMING
 
 $(B):
@@ -202,7 +214,8 @@ GOLDDUMP := $(B)/golddump
 golddump: $(GOLDDUMP)/GOLDEN.BIN
 	cd $(GOLDDUMP) && sha256sum -c $(CURDIR)/reference/goldens.sha256
 
-$(GOLDDUMP)/GOLDEN.BIN: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh $(APPDATA) $(CONFIG) | $(B)
+$(GOLDDUMP)/GOLDEN.BIN: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
+	python3 -I tools/wl6data.py check $(DATA)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDDUMP) -DOO2REF_GOLDEN_DUMP
 
 # id's aim on the reference's own atan2 (newlib's soft float, in DOSBox-X), at the directions nearest each of the
