@@ -16,7 +16,9 @@ under oocc, where int is 16 bits and a pointer 24:
   - a pointer converted to an int, which loses its bank, or an int to a pointer;
   - a comparison oocc finds always true or always false: under oocc an enum (id's boolean too) is a byte where its
     values fit one, so a test such as WL_DRAW's gamestate.weapon != -1 is always true;
-  - a printf format that doesn't fit its argument, or lacks one.
+  - a printf format that doesn't fit its argument, or lacks one;
+  - a float constant made an integer that loses its fraction (int x = 1.5): oocc has no float, so id's float
+    constants must become exact integers by hand, as H1's par times and HEIGHTRATIO did.
 It fails too on oocc's port32 warnings (-W +port32: a 32-bit value narrowed to 16 bits, or arithmetic done in 16
 bits and then widened) at a line the reviewed list (tools/oocheck/reviewed.txt) doesn't account for: each
 conversion there was read and found to be what id meant on Borland, where int was 16 bits too. A warning counts as
@@ -45,6 +47,7 @@ FATAL = [
     ("int to pointer", re.compile(r"Converting integer to pointer")),
     ("always true or false", re.compile(r"Result of comparison is always (true|false)")),
     ("format", re.compile(r"Format '[^']*' expects|arguments for format")),
+    ("float constant", re.compile(r"Floating point constant .* converted to integer loses precision")),
 ]
 
 PORT32 = re.compile(r"may lose bits|then widened to|to 16-bit .* changes it to")
