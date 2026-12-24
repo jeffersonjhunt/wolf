@@ -106,8 +106,11 @@ $(DATA)/%.WL6:
 # fail), the port's and the card's with it. Then tools/oo2link.py (DOOM's) packs the files' code into code banks,
 # largest first, and links with the SDK's OOGS (oogs.lib, named after the sources, as os.lib is): -m writes the map,
 # -Ln the labels (the debugger's --symbols). The stack is STACK bytes in bank 0's shared pool (oocc's doc/oodos.md:
-# measure, then ask for that with room); the program prints its deepest use at its end.
-STACK    := 4096
+# measure, then ask for that with room); the program prints its deepest use at its end. W3 (#12) measured 1,040
+# bytes below main at the deepest (id's start-up; the level mode's load, tic and cast go 530 below main), and under
+# 512 above it: about 1,552 in all. 2048 leaves about 500 bytes, a third, for interrupts and OODOS's calls, whose
+# depth varies with where an interrupt lands (oocc's doc/oodos.md), and is measured again as the play loop grows.
+STACK    := 2048
 OO2B     := $(B)/oo2
 OO2CC    := $(OO2SDK)/bin/cc65 -t oodos -O -DOO2_STACKSIZE=$(STACK)UL -I src/port -I src/oo2 -I $(OO2SDK)/include \
             -I $(B)/oo/src -I $(B)/oo/shim
