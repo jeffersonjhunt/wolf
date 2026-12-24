@@ -60,6 +60,16 @@ void OO2_Ready (void);
    own calls, one line each, which make test compares between the two builds (tools/sumcheck.py) */
 void OO2_Sums (void);
 
+/* zlib's CRC-32, by a table in 16-bit halves (src/port/crc.c), for the sums and the level's state */
+struct oo2_crc
+{
+	uint16_t	lo, hi;			/* the CRC so far, inverted */
+};
+void OO2_CrcStart (struct oo2_crc *c);
+void OO2_CrcBytes (struct oo2_crc *c, const void *p, uint16_t n);
+uint32_t OO2_CrcEnd (const struct oo2_crc *c);
+uint32_t OO2_CrcOf (const void *p, uint16_t n);
+
 /* The size a memory manager block was asked for, by its owner (src/port/id_mm.c): a memptr *, which is void ** */
 uint32_t OO2_BlockSize (void **baseptr);
 

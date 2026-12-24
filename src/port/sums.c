@@ -12,81 +12,20 @@
  *   wolf: sums wall N sprite N ... settings N all CRC    the count of each kind, and a CRC of every line above
  *
  * make test compares the card's lines with the host's, entry by entry (tools/sumcheck.py). A chunk this read
- * caches is freed again, and one that id's start-up had cached stays. The CRC is zlib's. Its table is in two
- * halves of 16 bits, so that the 65816 does no 32-bit arithmetic for each byte, and the halves are in a block, off
- * the data bank.
+ * caches is freed again, and one that id's start-up had cached stays. The CRC is zlib's, by src/port/crc.c.
  */
 #include "WL_DEF.H"
 
-static uint16_t	*crclo, *crchi;		/* the table's low and high halves, 256 each */
-static uint16_t	lo, hi;				/* the CRC so far, inverted */
-static uint16_t	all_lo, all_hi;		/* the CRC of the lines */
+static struct oo2_crc	all;		/* the CRC of the lines */
 static word		counts[7];
 static char		*kinds[7] = {"wall","sprite","sound","map","pic","audio","settings"};
 enum {K_WALL, K_SPRITE, K_SOUND, K_MAP, K_PIC, K_AUDIO, K_SETTINGS};
 
-static void crctable (void)
-{
-	uint16_t	i, k;
-	uint32_t	c;
-
-	crclo = malloc (256 * sizeof *crclo);
-	crchi = malloc (256 * sizeof *crchi);
-	if (!crclo || !crchi)
-		Quit ("OO2_Sums: out of memory");
-	for (i = 0; i < 256; i++)
-	{
-		c = i;
-		for (k = 0; k < 8; k++)
-			c = (c >> 1) ^ (0xedb88320ul & (0 - (c & 1)));
-		crclo[i] = (uint16_t)c;
-		crchi[i] = (uint16_t)(c >> 16);
-	}
-}
-
-static void crcstart (void)
-{
-	lo = hi = 0xffff;
-}
-
-static void crcbytes (const void *p, uint16_t n)
-{
-	const byte	*b = p;
-	byte		i;
-
-	while (n--)
-	{
-		i = (byte)(lo ^ *b++);
-		lo = (uint16_t)((lo >> 8 | hi << 8) ^ crclo[i]);
-		hi = (uint16_t)((hi >> 8) ^ crchi[i]);
-	}
-}
-
-static uint32_t crcend (void)
-{
-	return ((uint32_t)hi << 16 | lo) ^ 0xfffffffful;
-}
-
-static uint32_t crcof (const void *p, uint16_t n)
-{
-	crcstart ();
-	crcbytes (p, n);
-	return crcend ();
-}
-
 /* A line: printed, counted, and taken into the CRC of all the lines */
 static void line (int kind, const char *text)
 {
-	uint16_t	l = lo, h = hi;
-
 	printf ("wolf: sum %s\n", text);
-	lo = all_lo;
-	hi = all_hi;
-	crcbytes (text, strlen (text));
-	all_lo = lo;
-	all_hi = hi;
-	lo = l;
-	hi = h;
+	OO2_CrcBytes (&all, text, strlen (text));
 	counts[kind]++;
 }
 
@@ -94,7 +33,7 @@ static void sum (int kind, unsigned n, const void *p, uint16_t length)
 {
 	char	text[48];
 
-	sprintf (text, "%s %u %u %08lx", kinds[kind], n, length, (unsigned long)crcof (p, length));
+	sprintf (text, "%s %u %u %08lx", kinds[kind], n, length, (unsigned long)OO2_CrcOf (p, length));
 	line (kind, text);
 }
 
@@ -133,7 +72,7 @@ static void maps (void)
 			continue;
 		CA_CacheMap (m);
 		for (plane = 0; plane < MAPPLANES; plane++)
-			c[plane] = crcof (mapsegs[plane], 64*64*2);
+			c[plane] = OO2_CrcOf (mapsegs[plane], 64*64*2);
 		sprintf (text, "map %d %u %u", m, mapheaderseg[m]->width, mapheaderseg[m]->height);
 		for (plane = 0; plane < MAPPLANES; plane++)
 			sprintf (text + strlen (text), " %08lx", (unsigned long)c[plane]);
@@ -221,8 +160,7 @@ void OO2_Sums (void)
 	int		k;
 	char	text[160];
 
-	crctable ();
-	all_lo = all_hi = 0xffff;
+	OO2_CrcStart (&all);
 	pages ();
 	maps ();
 	pics ();
@@ -231,9 +169,5 @@ void OO2_Sums (void)
 	text[0] = 0;
 	for (k = 0; k < 7; k++)
 		sprintf (text + strlen (text), "%s %u ", kinds[k], counts[k]);
-	lo = all_lo;
-	hi = all_hi;
-	printf ("wolf: sums %sall %08lx\n", text, (unsigned long)crcend ());
-	free (crclo);
-	free (crchi);
+	printf ("wolf: sums %sall %08lx\n", text, (unsigned long)OO2_CrcEnd (&all));
 }
