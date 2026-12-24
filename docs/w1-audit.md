@@ -45,10 +45,10 @@ The list is keyed by the line's text, not its number, so an edit elsewhere in th
 
 ### The first review (2026-12-23)
 
-The pass found **273 findings in id's 14 logic files** (206 wide, 67 sign). They are 212 distinct lines; a macro used
+The pass found **273 findings in id's 14 logic files** (206 wide, 67 sign). After the casts below, 268 remain, on 212 distinct lines; a macro used
 several times on one line counts once per use.
 
-All but five were reviewed as the same on both machines. The reasons, by kind:
+All 268 were reviewed as the same on both machines. The reasons, by kind:
 
 - **Small values.**
   - Tile coordinates (0–63) a step apart, used as indexes.
