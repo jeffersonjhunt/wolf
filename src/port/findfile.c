@@ -2,7 +2,8 @@
  * findfile.c: Borland's findfirst and findnext, over the current folder, as id uses them: to find the game's data by
  * its extension (CheckForEpisodes) and the saved games (SetupSaveGames). A pattern is DOS's, '*' and '?', matched
  * without minding case. The names are found in sorted order, so no run depends on the folder's. The folder's names
- * are the platform's (OO2_FolderNames: src/host/files.c, src/oo2/files.c).
+ * are the platform's (OO2_FolderNames: src/host/files.c, src/oo2/files.c), which keeps only those the pattern
+ * matches (OO2_FileMatch), so the cap of 64 counts matches, not the folder's other files (review finding Q4 on #11).
  */
 #include <ctype.h>
 #include <stdlib.h>
@@ -14,7 +15,7 @@
 static char (*names)[13];
 static int nnames, next;
 
-static int match (const char *p, const char *s)
+int OO2_FileMatch (const char *p, const char *s)
 {
 	for (; *p; p++, s++)
 	{
@@ -22,7 +23,7 @@ static int match (const char *p, const char *s)
 		{
 			for (;; s++)
 			{
-				if (match (p + 1, s))
+				if (OO2_FileMatch (p + 1, s))
 					return 1;
 				if (!*s)
 					return 0;
@@ -41,16 +42,11 @@ static int cmp (const void *a, const void *b)
 
 int findfirst (const char *path, struct ffblk *f, int attrib)
 {
-	int i, n;
-
 	(void)attrib;
 	nnames = next = 0;
 	if (!names && (names = malloc (MAXNAMES * sizeof *names)) == NULL)	/* off the card's data bank */
 		return -1;
-	n = OO2_FolderNames (names, MAXNAMES);
-	for (i = 0; i < n; i++)
-		if (match (path, names[i]) && nnames++ != i)
-			strcpy (names[nnames - 1], names[i]);
+	nnames = OO2_FolderNames (path, names, MAXNAMES);
 	qsort (names, nnames, sizeof names[0], cmp);
 	return findnext (f);
 }

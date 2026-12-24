@@ -8,7 +8,7 @@
 #include <os.h>
 #include "borland.h"
 
-int OO2_FolderNames (char (*names)[13], int max)
+int OO2_FolderNames (const char *pattern, char (*names)[13], int max)
 {
 	char *path = malloc (256);
 	struct fs_info *fi = malloc (sizeof *fi);		/* about 330 bytes: off the data bank */
@@ -24,7 +24,7 @@ int OO2_FolderNames (char (*names)[13], int max)
 			fi->handle = h;
 			if (fs_readdir (fi) || n == max)
 				break;
-			if (strlen (fi->name) < 13 && fi->name[0] != '.')
+			if (strlen (fi->name) < 13 && fi->name[0] != '.' && OO2_FileMatch (pattern, fi->name))
 				strcpy (names[n++], fi->name);
 		}
 		fs_close (h);
