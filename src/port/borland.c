@@ -28,7 +28,9 @@ void OO2_RestoreInts (unsigned flags)
 
 void *farmalloc (unsigned long size)
 {
-	return malloc (size ? size : 1);
+	if (size > (size_t)-1)		/* under oocc, over 64 KB: malloc can't */
+		return NULL;
+	return malloc (size ? (size_t)size : 1);
 }
 
 void farfree (void *block)
@@ -47,13 +49,14 @@ unsigned long coreleft (void)
 	return 0x8000ul;
 }
 
+/* By seeking to the end and back: the SDK has no fstat */
 long filelength (int handle)
 {
-	struct stat st;
+	long at = lseek (handle, 0, SEEK_CUR), end;
 
-	if (fstat (handle, &st))
+	if (at < 0 || (end = lseek (handle, 0, SEEK_END)) < 0 || lseek (handle, at, SEEK_SET) < 0)
 		return -1;
-	return (long)st.st_size;
+	return end;
 }
 
 static char *utoa_ (unsigned long v, char *s, int radix, int neg)
@@ -170,8 +173,9 @@ void gotoxy (int x, int y)
 	(void)x, (void)y;
 }
 
-void oo2_noseg (const char *what)
+void *OO2_VGAMemory (unsigned offset)
 {
-	fprintf (stderr, "oo2: %s: there are no segments\n", what);
+	fprintf (stderr, "oo2: the VGA's memory at %04x: there is none, headless\n", offset);
 	abort ();
+	return NULL;
 }

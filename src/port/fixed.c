@@ -51,5 +51,5 @@ uint32_t OO2_IDiv (int32_t num, int16_t div)
 		q = num, r = 0;                         /* the 8086 faults; C's would be undefined */
 	else
 		q = num / div, r = num % div;
-	return ((uint32_t)(uint16_t)r << 16) | (uint16_t)q;
+	return (((uint32_t)r & 0xffffu) << 16) | ((uint32_t)q & 0xffffu);
 }

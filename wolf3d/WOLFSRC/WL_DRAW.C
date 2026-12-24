@@ -137,11 +137,11 @@ void AsmRefresh (void);			// in WL_DR_A.ASM
 ========================
 */
 
-#pragma warn -rvl			// I stick the return value in with ASMs
+/* OO-2: Borland's #pragma warn -rvl: oocc's #pragma warn is another syntax */			// I stick the return value in with ASMs
 
 /* OO-2: FixedByFrac's inline asm is replaced by C, in src/port/fixed.c */
 
-#pragma warn +rvl
+/* OO-2: Borland's #pragma warn +rvl: oocc's #pragma warn is another syntax */
 
 //==========================================================================
 
@@ -309,7 +309,7 @@ boolean TransformTile (int tx, int ty, int *dispx, int *dispheight)
 ====================
 */
 
-#pragma warn -rvl			// I stick the return value in with ASMs
+/* OO-2: Borland's #pragma warn -rvl: oocc's #pragma warn is another syntax */			// I stick the return value in with ASMs
 
 int	CalcHeight (void)
 {
@@ -1078,7 +1078,7 @@ void DrawPlayerWeapon (void)
 	}
 #endif
 
-	if (gamestate.weapon != -1)
+	if (gamestate.weapon != (weapontype)-1)	/* OO-2: weapontype is a byte, so Died's -1 is 255 here, as it is stored */
 	{
 		shapenum = weaponscale[gamestate.weapon]+gamestate.weaponframe;
 		SimpleScaleShape(viewwidth/2,shapenum,viewheight+1);

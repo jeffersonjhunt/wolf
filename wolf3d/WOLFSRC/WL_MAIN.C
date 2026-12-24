@@ -1,6 +1,7 @@
 // WL_MAIN.C
 
-#include <conio.h>
+/* OO-2: #include <conio.h> left out: nothing here uses it, and the SDK's declares bordercolor and gotoxy,
+   which ID_VL.H and borland.h declare otherwise */
 #include "WL_DEF.H"
 #pragma hdrstop
 
@@ -1251,7 +1252,7 @@ void ShowViewSize (int width)
 	oldheight = viewheight;
 
 	viewwidth = width*16;
-	viewheight = width*16*HEIGHTRATIO;
+	viewheight = width*16/2;	/* OO-2: *HEIGHTRATIO (0.50) in integers, as oocc has no float: the same for every width */
 	DrawPlayBorder ();
 
 	viewheight = oldheight;
@@ -1264,7 +1265,7 @@ void NewViewSize (int width)
 	CA_UpLevel ();
 	MM_SortMem ();
 	viewsize = width;
-	SetViewSize (width*16,width*16*HEIGHTRATIO);
+	SetViewSize (width*16,width*16/2);	/* OO-2: *HEIGHTRATIO (0.50) in integers, as oocc has no float */
 	CA_DownLevel ();
 }
 

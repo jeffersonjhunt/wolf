@@ -30,7 +30,7 @@
 
 #pragma	hdrstop
 
-#pragma	warn	-pia
+/* OO-2: Borland's #pragma warn -pia: oocc's #pragma warn is another syntax */
 
 
 //	Global variables
@@ -75,8 +75,8 @@ static	boolean		US_Started;
 //			from DOS.
 //
 ///////////////////////////////////////////////////////////////////////////
-#pragma	warn	-par
-#pragma	warn	-rch
+/* OO-2: Borland's #pragma warn -par: oocc's #pragma warn is another syntax */
+/* OO-2: Borland's #pragma warn -rch: oocc's #pragma warn is another syntax */
 int
 USL_HardError(word errval,int ax,int bp,int si)
 {
@@ -156,8 +156,8 @@ oh_kill_me:
 #undef	RETRY
 #undef	ABORT
 }
-#pragma	warn	+par
-#pragma	warn	+rch
+/* OO-2: Borland's #pragma warn +par: oocc's #pragma warn is another syntax */
+/* OO-2: Borland's #pragma warn +rch: oocc's #pragma warn is another syntax */
 
 
 ///////////////////////////////////////////////////////////////////////////

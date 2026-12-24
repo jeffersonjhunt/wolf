@@ -58,7 +58,7 @@ CP_iteminfo
 	NewEitems={NE_X,NE_Y,11,0,88},
 	NewItems={NM_X,NM_Y,4,2,24};
 
-#pragma warn -sus
+/* OO-2: Borland's #pragma warn -sus: oocc's #pragma warn is another syntax */
 CP_itemtype far
 MainMenu[]=
 {
@@ -150,7 +150,7 @@ far CtlMenu[]=
 #endif
 },
 
-#pragma warn +sus
+/* OO-2: Borland's #pragma warn +sus: oocc's #pragma warn is another syntax */
 
 #ifndef SPEAR
 far NewEmenu[]=
@@ -515,12 +515,12 @@ void US_ControlPanel(byte scancode)
 	//
 	if (startgame || loadedgame)
 	{
-		#pragma warn -sus
+		/* OO-2: Borland's #pragma warn -sus: oocc's #pragma warn is another syntax */
 		MainMenu[viewscores].routine = NULL;
 		#ifndef JAPAN
 		_fstrcpy(MainMenu[viewscores].string,STR_EG);
 		#endif
-		#pragma warn +sus
+		/* OO-2: Borland's #pragma warn +sus: oocc's #pragma warn is another syntax */
 	}
 
 	// RETURN/START GAME EXECUTION
@@ -873,13 +873,13 @@ int CP_EndGame(void)
 	pickquick = gamestate.lives = 0;
 	playstate = ex_died;
 
-	#pragma warn -sus
+	/* OO-2: Borland's #pragma warn -sus: oocc's #pragma warn is another syntax */
 	MainMenu[savegame].active = 0;
 	MainMenu[viewscores].routine=CP_ViewScores;
 	#ifndef JAPAN
 	_fstrcpy(MainMenu[viewscores].string,STR_VS);
 	#endif
-	#pragma warn +sus
+	/* OO-2: Borland's #pragma warn +sus: oocc's #pragma warn is another syntax */
 
 	return 1;
 }
