@@ -49,9 +49,10 @@ fixed	mindist		= MINDIST;
 // math tables
 //
 int			pixelangle[MAXVIEWWIDTH];
-long		far finetangent[FINEANGLES/4];
-fixed 		far sintable[ANGLES+ANGLES/4+1],far *costable = sintable+(ANGLES/4);	/* OO-2: one more, for the entry
-															   BuildTables writes past the end */
+long		far *finetangent;	/* OO-2: FINEANGLES/4 entries, and sintable ANGLES+ANGLES/4+1 (one more, for the entry
+							   BuildTables writes past the end), in the tables' block BuildTables reads (src/port/tables.c),
+							   not the data bank (the owner's decision 2 on #11) */
+fixed 		far *sintable,far *costable;
 
 //
 // refresh variables

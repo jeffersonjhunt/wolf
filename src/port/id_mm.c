@@ -5,6 +5,11 @@
  * allocator, so here nothing is ever purged or moved (MM_SortMem does nothing); the purge levels and locks are
  * kept only to be checked. As id's, MM_FreePtr sets the owner to NULL, and Quits on a block it doesn't know.
  * Blocks are zeroed, so no run depends on what memory held before.
+ *
+ * On the card the heap is oocc's malloc, which takes its memory from OODOS (mem_alloc) and keeps every block within
+ * one bank, as a C object must be: a block is at most 65,529 bytes. The host keeps the same limit, so a request the
+ * card would refuse fails on both. id's largest is the 64,000-byte title picture; no block crosses a bank, so none
+ * of id's walks over a block does either (the owner's decision 1 on #11).
  */
 #include "WL_DEF.H"
 #ifndef __OOCC__
@@ -24,6 +29,9 @@ typedef struct mmblock
 	boolean			locked;
 	struct mmblock	*next;
 } mmblock;
+
+/* oocc's malloc's largest block, within one bank (its doc/oodos.md, "The heap") */
+#define OO2_BLOCKMAX	65529ul
 
 static mmblock	*blocks;
 static boolean	bombonerror = true;
@@ -61,8 +69,13 @@ void MM_GetPtr (memptr *baseptr,uint32_t size)
 {
 	mmblock *b;
 
-	if (size > (size_t)-1)		/* under oocc, a block over 64 KB; W2's memory manager on the card keeps it so */
-		Quit ("MM_GetPtr: a block larger than malloc gives");
+	if (size > OO2_BLOCKMAX)
+	{
+		static char msg[60];
+
+		sprintf (msg, "MM_GetPtr: %lu bytes is more than a bank", (unsigned long)size);
+		Quit (msg);
+	}
 	b = calloc (1,sizeof *b);
 	*baseptr = calloc (1,size ? (size_t)size : 1);
 	if (!b || !*baseptr)

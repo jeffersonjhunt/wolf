@@ -661,7 +661,7 @@ void SetupGameLevel (void)
 // copy the wall data to a data segment array
 //
 	memset (tilemap,0,sizeof(tilemap));
-	memset (actorat,0,sizeof(actorat));
+	memset (actorat,0,MAPSIZE*sizeof(*actorat));	/* OO-2: actorat is a pointer to its block */
 	map = mapsegs[0];
 	for (y=0;y<mapheight;y++)
 		for (x=0;x<mapwidth;x++)

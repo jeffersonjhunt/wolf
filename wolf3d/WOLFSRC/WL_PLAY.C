@@ -28,7 +28,7 @@ exit_t		playstate;
 
 int			DebugOk;
 
-objtype 	objlist[MAXACTORS],*new,*obj,*player,*lastobj,
+objtype 	*objlist,*new,*obj,*player,*lastobj,	/* OO-2: a block InitGame allocates, off the data bank */
 			*objfreelist,*killerobj;
 
 unsigned	farmapylookup[MAPSIZE];
@@ -39,7 +39,7 @@ int			extravbls;
 
 byte		tilemap[MAPSIZE][MAPSIZE];	// wall values only
 byte		spotvis[MAPSIZE][MAPSIZE];
-objtype		*actorat[MAPSIZE][MAPSIZE];
+objtype		*(*actorat)[MAPSIZE];	/* OO-2: a block InitGame allocates, off the data bank */
 
 //
 // replacing refresh manager
@@ -1059,8 +1059,9 @@ void StartMusic(void)
 #define WHITETICS		6
 
 
-byte	far redshifts[NUMREDSHIFTS][768];
-byte	far whiteshifts[NUMREDSHIFTS][768];
+byte	far (*redshifts)[768];	/* OO-2: off the data bank, in blocks InitRedShifts allocates (the owner's decision 2
+							   on #11) */
+byte	far (*whiteshifts)[768];
 
 int		damagecount,bonuscount;
 boolean	palshifted;
@@ -1080,6 +1081,8 @@ void InitRedShifts (void)
 	byte	far *workptr, far *baseptr;
 	int		i,j,delta;
 
+	MM_GetPtr ((memptr *)&redshifts,NUMREDSHIFTS*768L);	/* OO-2: off the data bank */
+	MM_GetPtr ((memptr *)&whiteshifts,NUMREDSHIFTS*768L);
 
 //
 // fade through intermediate frames

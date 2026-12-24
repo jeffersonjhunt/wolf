@@ -12,7 +12,7 @@
 */
 
 
-statobj_t	statobjlist[MAXSTATS],*laststatobj;
+statobj_t	*statobjlist,*laststatobj;	/* OO-2: a block InitGame allocates, off the data bank */
 
 
 struct

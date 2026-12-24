@@ -68,7 +68,7 @@ void            Quit (char *error);
 boolean         startgame,loadedgame,virtualreality;
 int             mouseadjustment;
 
-char	configname[13]="CONFIG.";
+char	configname[13+sizeof OO2_SETTINGS]=OO2_SETTINGS "CONFIG.";	/* OO-2: in the platform's settings folder */
 
 
 /*
@@ -345,9 +345,9 @@ boolean SaveTheGame(int file,int x,int y)
 	size += sizeof(gamestate) +
 			sizeof(LRstruct)*8 +
 			sizeof(tilemap) +
-			sizeof(actorat) +
+			MAPSIZE*sizeof(*actorat) +	/* OO-2: actorat and statobjlist are pointers to their blocks */
 			sizeof(laststatobj) +
-			sizeof(statobjlist) +
+			MAXSTATS*sizeof(*statobjlist) +
 			sizeof(doorposition) +
 			sizeof(pwallstate) +
 			sizeof(pwallx) +
@@ -382,8 +382,8 @@ boolean SaveTheGame(int file,int x,int y)
 	CA_FarWrite (file,(void far *)tilemap,sizeof(tilemap));
 	checksum = DoChecksum((byte far *)tilemap,sizeof(tilemap),checksum);
 	DiskFlopAnim(x,y);
-	CA_FarWrite (file,(void far *)actorat,sizeof(actorat));
-	checksum = DoChecksum((byte far *)actorat,sizeof(actorat),checksum);
+	CA_FarWrite (file,(void far *)actorat,MAPSIZE*sizeof(*actorat));	/* OO-2: a pointer to its block */
+	checksum = DoChecksum((byte far *)actorat,MAPSIZE*sizeof(*actorat),checksum);
 
 	CA_FarWrite (file,(void far *)areaconnect,sizeof(areaconnect));
 	CA_FarWrite (file,(void far *)areabyplayer,sizeof(areabyplayer));
@@ -403,8 +403,8 @@ boolean SaveTheGame(int file,int x,int y)
 	CA_FarWrite (file,(void far *)&laststatobj,sizeof(laststatobj));
 	checksum = DoChecksum((byte far *)&laststatobj,sizeof(laststatobj),checksum);
 	DiskFlopAnim(x,y);
-	CA_FarWrite (file,(void far *)statobjlist,sizeof(statobjlist));
-	checksum = DoChecksum((byte far *)statobjlist,sizeof(statobjlist),checksum);
+	CA_FarWrite (file,(void far *)statobjlist,MAXSTATS*sizeof(*statobjlist));	/* OO-2: a pointer to its block */
+	checksum = DoChecksum((byte far *)statobjlist,MAXSTATS*sizeof(*statobjlist),checksum);
 
 	DiskFlopAnim(x,y);
 	CA_FarWrite (file,(void far *)doorposition,sizeof(doorposition));
@@ -471,8 +471,8 @@ boolean LoadTheGame(int file,int x,int y)
 	CA_FarRead (file,(void far *)tilemap,sizeof(tilemap));
 	checksum = DoChecksum((byte far *)tilemap,sizeof(tilemap),checksum);
 	DiskFlopAnim(x,y);
-	CA_FarRead (file,(void far *)actorat,sizeof(actorat));
-	checksum = DoChecksum((byte far *)actorat,sizeof(actorat),checksum);
+	CA_FarRead (file,(void far *)actorat,MAPSIZE*sizeof(*actorat));	/* OO-2: a pointer to its block */
+	checksum = DoChecksum((byte far *)actorat,MAPSIZE*sizeof(*actorat),checksum);
 
 	CA_FarRead (file,(void far *)areaconnect,sizeof(areaconnect));
 	CA_FarRead (file,(void far *)areabyplayer,sizeof(areabyplayer));
@@ -500,8 +500,8 @@ boolean LoadTheGame(int file,int x,int y)
 	CA_FarRead (file,(void far *)&laststatobj,sizeof(laststatobj));
 	checksum = DoChecksum((byte far *)&laststatobj,sizeof(laststatobj),checksum);
 	DiskFlopAnim(x,y);
-	CA_FarRead (file,(void far *)statobjlist,sizeof(statobjlist));
-	checksum = DoChecksum((byte far *)statobjlist,sizeof(statobjlist),checksum);
+	CA_FarRead (file,(void far *)statobjlist,MAXSTATS*sizeof(*statobjlist));	/* OO-2: a pointer to its block */
+	checksum = DoChecksum((byte far *)statobjlist,MAXSTATS*sizeof(*statobjlist),checksum);
 
 	DiskFlopAnim(x,y);
 	CA_FarRead (file,(void far *)doorposition,sizeof(doorposition));
@@ -585,12 +585,13 @@ void ShutdownId (void)
 */
 
 /* OO-2: id's float and double tables are made on the host by tools/mktables.c, as BuildTables made them
-   (the card has no floating point); here they are copied in. sintable has the one entry BuildTables
-   wrote past its end (WL_DRAW.C). */
+   (the card has no floating point), into WOLFTAB.BIN, which is read here into a block, off the data bank
+   (src/port/tables.c; the owner's decision 2 on #11). sintable has the one entry BuildTables wrote past
+   its end (WL_DRAW.C). */
 void BuildTables (void)
 {
-	memcpy (finetangent,oo2_finetangent,sizeof(oo2_finetangent));
-	memcpy (sintable,oo2_sintable,sizeof(oo2_sintable));
+	OO2_LoadTables (&finetangent,&sintable);
+	costable = sintable+(ANGLES/4);
 }
 
 //===========================================================================
@@ -1088,6 +1089,9 @@ void InitGame (void)
 		virtualreality = false;
 
 	MM_Startup ();                  // so the signon screen can be freed
+	MM_GetPtr ((memptr *)&actorat,MAPSIZE*sizeof(*actorat));	/* OO-2: off the data bank, zeroed (the owner's */
+	MM_GetPtr ((memptr *)&objlist,MAXACTORS*sizeof(*objlist));	/* decision 2 on #11) */
+	MM_GetPtr ((memptr *)&statobjlist,MAXSTATS*sizeof(*statobjlist));
 
 	SignonScreen ();
 
@@ -1558,6 +1562,7 @@ void OO2_Main (void)	/* OO-2: the platform's main calls it, with the command lin
 	Patch386 ();
 
 	InitGame ();
+	OO2_Started ();	/* OO-2: the platform's: the card stops here in W2 */
 
 	DemoLoop();
 

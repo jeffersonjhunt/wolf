@@ -17,7 +17,6 @@ extern uint16_t	tilehit,pixx;
 extern int16_t	xtile,ytile,xtilestep,ytilestep;
 extern int32_t	xintercept,yintercept,xstep,ystep;
 extern int16_t	pixelangle[];
-extern int32_t	finetangent[];
 void HitVertWall (void), HitHorizWall (void), HitHorizDoor (void), HitVertDoor (void), HitHorizPWall (void),
 	HitVertPWall (void);
 

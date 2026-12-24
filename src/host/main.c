@@ -2,11 +2,11 @@
  * main.c: the host build's start, and its hooks for the golden checksums (reference/oo2ref_golden.c, shared with
  * the reference as it is, so both write the same GOLDEN.TXT).
  *
- *   wolf3d [-oostop DEMO STEP] [id's options]
+ *   wolf3d [-oostop DEMO STEP] [-ooready] [id's options]
  *
  * runs id's headless DemoLoop (OO2_GOLDEN: the four demos, then quit) in the current folder, which holds the game
  * data; GOLDEN.TXT and TABLES.BIN are written there. -oostop ends the run after the step STEP of demo DEMO is
- * written.
+ * written. -ooready ends it once InitGame is done, with the line OO2_Ready prints, as the card does in W2.
  */
 #include "WL_DEF.H"
 
@@ -15,7 +15,7 @@ void oo2ref_golden_step (void);
 void oo2ref_golden_end (void);
 void oo2ref_golden_close (void);
 
-static int stopdemo = -1, stopstep = -1, demo, step;
+static int stopdemo = -1, stopstep = -1, demo, step, ready;
 
 static void stopped (void)
 {
@@ -63,6 +63,22 @@ boolean CheckIs386 (void) { return true; }
 /* JABHACK.ASM's patch of Borland's long divide: there is none */
 void jabhack2 (void) {}
 
+/* id's start-up is done: with -ooready, its line, and the end, as on the card */
+void OO2_Started (void)
+{
+	if (!ready)
+		return;
+	OO2_Ready ();
+	ShutdownId ();
+	exit (0);
+}
+
+/* The page manager's banks (src/port/id_pm.c): the host has no banks, so a block of a bank's size */
+void *OO2_AllocBank (void)
+{
+	return malloc (0x10000);
+}
+
 unsigned OO2_RandomSeed (void)
 {
 	return 0;
@@ -79,6 +95,8 @@ int main (int argc, char **argv)
 			stopstep = atoi (argv[i + 2]);
 			i += 2;
 		}
+		else if (!strcmp (argv[i], "-ooready"))
+			ready = 1;
 		else
 			argv[n++] = argv[i];
 	_argc = n;

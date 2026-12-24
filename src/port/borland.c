@@ -109,7 +109,7 @@ char *strlwr (char *s)
 	return s;
 }
 
-/* findfirst and findnext read the platform's folder: src/host/files.c, and the card's in W2 */
+/* findfirst and findnext: src/port/findfile.c */
 
 unsigned _dos_write (int handle, const void *buf, unsigned n, uint16_t *written)
 {
