@@ -435,7 +435,7 @@ void OO2_Tic (void)
 {
 	int		m;
 	unsigned long	t, lo = 0xfffffffful, hi = 0, total = 0;
-	char	what[40];
+	char	what[64];
 
 	if (oo2_level < 0 || demoplayback)
 		return;
