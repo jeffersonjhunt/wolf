@@ -1,22 +1,28 @@
 """timing.py TIMING.BIN: what the reference's timing log (reference/oo2ref_timing.c) says about pacing the host.
 
-The host's clock moves only while id's code waits (docs/w1-host-plan.md, section 3), so in its model every demo
-step starts exactly 40 timer interrupts (4 tics at 700 Hz) after the last, and a sound started anywhere in a step
-starts at the step's start. This replays the log's sounds in that model and compares, at every point where the
+The port times each sound in game tics (the owner's decision on #6, 2026-12-23, "1a"; docs/w1-host-plan.md,
+section 3): a sound asked for in a demo step whose tic is T (lasttimecount) starts on tic T + 1 and plays 2 samples
+a tic, so a sound of len samples is over once TimeCount >= T + 1 + ceil(len/2), and playing while
+TimeCount < T + 1 + ceil(len/2). The logic sees TimeCount at a step's tic (4 tics a step). This replays the log's
+sounds by that rule and compares, at every point where the
 logic reads the sound (UpdateFace, and SD_PlaySound's priority check), what the model says is playing with what the
 reference found. It prints, per demo, the steps' lateness and drawing times, and for each chaingun pickup sound
 (GETGATLINGSND) where it started and ended, in the reference and in the model, and how far its end was from the
 nearest UpdateFace on either side.
 
-Exits 1 if the model and the reference disagree anywhere the logic can see it: then the host needs a model of the
-reference's drawing time, or the sound timed in game tics (the owner's decision 3 on #6). Standard library only.
+The logic reads the sound in one place a demo reaches: UpdateFace's look for GETGATLINGSND, before its two US_RndT
+calls. (ClipMove's "if (!SD_SoundPlaying ())" only starts HITWALLSND; PlaySoundLocGlobal's use of SD_PlaySound's
+answer only places a sound; MM_SortMem's only locks memory; SD_WaitSoundDone and WL_INTER's waits are outside a
+demo's steps.) Exits 1 if the rule and the reference disagree on what UpdateFace finds, or on a priority decision
+that involves the chaingun's sound; the other priority decisions, which only decide what is heard, are listed as
+"heard only". Standard library only.
 """
 import struct
 import sys
 
 GETGATLINGSND = 38      # AUDIOWL6.H
 STEP = 40               # interrupts a step: DEMOTICS (4) tics of 10 interrupts (700 Hz, AdLib music on)
-FX = 5                  # interrupts between sound effect services (140 Hz)
+TICS = 4                # tics a step (DEMOTICS)
 
 
 def records(path):
@@ -52,6 +58,7 @@ def analyse(demo, recs):
     """Replays one demo; returns (problems, report lines)."""
     out = []
     problems = []
+    notes = []
     lengths = {}                         # sound -> length in samples, from the starts the log saw
     for i, (typ, t, a, b, c) in enumerate(recs):
         if typ == "L" and i and recs[i - 1][0] == "P":
@@ -59,7 +66,7 @@ def analyse(demo, recs):
 
     step = 0                             # the step whose logic is running (0: before the first wait)
     steps = []                           # per step: [start, draw end, lateness]
-    model = None                         # (sound, priority, end) of the model's AdLib sound
+    model = None                         # (sound, priority, end tic) of the model's AdLib sound
     actual = None                        # (sound, start, step) of the reference's chaingun sound
     gat = []                             # the chaingun sounds: dicts
     flushes = 0
@@ -69,7 +76,7 @@ def analyse(demo, recs):
         return model[0] if model and mt < model[2] else 0
 
     for i, (typ, t, a, b, c) in enumerate(recs):
-        mt = step * STEP
+        mt = step * TICS                 # TimeCount at this step's logic, in tics
         if typ == "F":
             flushes += 1
         elif typ == "S":
@@ -87,12 +94,15 @@ def analyse(demo, recs):
             digi, prio = bool(b & 0x8000), b & 0x7FFF
             started = i + 1 < len(recs) and recs[i + 1][0] == "L"
             mb = mplaying(mt)
+            # Only the chaingun's sound reaches the logic (UpdateFace); a priority decision about any other sound
+            # decides only what is heard, and is noted, not failed.
+            seen = problems if GETGATLINGSND in (sound, before, mb) else notes
             if mb != before:
-                problems.append("demo %d step %d: SD_PlaySound (%d) found %d playing, the model %d"
+                seen.append("demo %d step %d: SD_PlaySound (%d) found %d playing, the model %d"
                                 % (demo, step, sound, before, mb))
             mstart = not digi and prio >= (model[1] if mb else 0)
             if mstart != started:
-                problems.append("demo %d step %d: SD_PlaySound (%d) %s in the reference, %s in the model"
+                seen.append("demo %d step %d: SD_PlaySound (%d) %s in the reference, %s in the model"
                                 % (demo, step, sound, "started" if started else "didn't start",
                                    "starts" if mstart else "doesn't"))
             if started and gat and gat[-1]["end"] is None:
@@ -101,7 +111,7 @@ def analyse(demo, recs):
             if mstart:
                 if sound not in lengths:
                     problems.append("demo %d step %d: sound %d's length is not in the log" % (demo, step, sound))
-                model = (sound, prio, mt + FX * lengths.get(sound, 0))
+                model = (sound, prio, mt + 1 + (lengths.get(sound, 0) + 1) // 2)
             if started and sound == GETGATLINGSND:
                 k = steps[-1][0] if steps else None
                 gat.append({"step": step, "start": t, "stepstart": k, "end": None, "how": None,
@@ -122,7 +132,7 @@ def analyse(demo, recs):
     for g in gat:
         if g["mend"] is None:
             continue
-        for s in range(g["step"] + 1, g["step"] + 1 + (g["mend"] - g["mstart"] + STEP - 1) // STEP):
+        for s in range(g["step"] + 1, g["step"] + 1 + (g["mend"] - g["mstart"] + TICS - 1) // TICS):
             if s <= len(steps) and s not in useen:
                 problems.append("demo %d step %d: the model has the chaingun playing, and no UpdateFace logged it"
                                 % (demo, s))
@@ -149,10 +159,10 @@ def analyse(demo, recs):
         if g["mend"] is not None:
             msteps = [s for s, _, _, m in g["u"] if m]
             mrel = g["mend"] - g["mstart"]
-            line += ("; the model ends it %d interrupts after its step's start (%d steps of UpdateFace), %d from "
-                     "the nearest step" % (mrel, len(msteps), min(mrel % STEP, STEP - mrel % STEP)))
+            line += ("; the model ends it %d tics after its step's tic (%d steps of UpdateFace), %d tics from "
+                     "the nearest step" % (mrel, len(msteps), min(mrel % TICS, TICS - mrel % TICS)))
         out.append(line)
-    return problems, out
+    return problems, notes, out
 
 
 def main():
@@ -160,18 +170,22 @@ def main():
         sys.exit(__doc__)
     demos = split(sys.argv[1])
     allp = []
+    alln = []
     for d in sorted(demos):
-        p, lines = analyse(d, demos[d])
+        p, n, lines = analyse(d, demos[d])
         print("\n".join(lines))
         allp += p
+        alln += n
+    for n in alln:
+        print("timing: (heard only) " + n)
     if sorted(demos) != [0, 1, 2, 3]:
         allp.append("the log has demos %s, not 0 to 3" % sorted(demos))
     for p in allp:
         print("timing: " + p)
     if allp:
-        print("timing: the model in game tics differs from the reference in %d places" % len(allp))
+        print("timing: the sound in game tics differs from the reference in %d places" % len(allp))
         sys.exit(1)
-    print("timing: the model in game tics agrees with the reference at every point the logic reads the sound")
+    print("timing: the sound in game tics agrees with the reference at every point the logic reads the sound")
 
 
 if __name__ == "__main__":

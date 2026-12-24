@@ -75,8 +75,10 @@ The options:
    debugger, much slower, and the same compiler's bugs on both sides, so it can't catch one.
 4. **A native build with the widths made 16-bit at build time, and an audit for what that can't fix** (recommended):
    - **Build-time rewriting, not committed:** a `tools/` script copies id's files into `build/host/src/`, replacing the
-     tokens `int`, bare `unsigned` and `unsigned int` in declarations with `int16_t` and `uint16_t` (and leaving
-     `long`, `char` and the system headers alone). id's files stay as they are; the rewrite is mechanical and
+     tokens `int`, bare `unsigned` and `unsigned int` with `int16_t` and `uint16_t`, and `long` and `unsigned long`
+     with `int32_t` and `uint32_t` (the host's `long` is 64 bits, and id reads `long`s by `sizeof`: the map
+     headers, MAPHEAD's offsets, `fixed`), leaving `char` and the system headers alone (`tools/host16.py`; see
+     section 5, the decisions of 2026-12-23, second round). id's files stay as they are; the rewrite is mechanical and
      checked by a test that it changed only those tokens. `sizeof`, structs and stores are then 16-bit, as on the
      card.
    - **The compiler flags match oocc's choices:** `-funsigned-char`, as oocc's plain `char` (decision 2: id's code is
@@ -261,3 +263,26 @@ differs from this plan's own on question 2 only; each decision is given under it
 6. **How much of the renderer the W1 host draws:** nothing, or a frame buffer from the start?
    **Decided: nothing in W1.** The pixel calls are stubs and the renderer's logic runs; the frame buffer is W5's and
    W6's, and the goldens don't depend on pixels.
+
+### What step 1 found, and the second round (2026-12-23)
+
+`make timing` (step 1, [reference/README.md](../reference/README.md#the-timing-log)) found that the sound's timing
+reaches the logic: in demo 1 the chaingun is picked up at step 1110, and its sound (304 samples, 152 tics, exactly
+38 steps) ends in the reference 5 interrupts after UpdateFace looks at step 1148, and exactly on that look in a
+model where a step's drawing takes no time. The owner, 2026-12-23, on wolf issue 6: **"1a, 2 and 3 as
+recommended"**:
+
+1. **(1a) The sound in game tics.** The port times each sound in game tics: a sound asked for in a step whose tic
+   is T (`lasttimecount`) starts on tic T + 1 and plays 2 samples a tic, so a sound of `len` samples is playing while
+   `TimeCount < T + 1 + ceil(len/2)` and over once `TimeCount >= T + 1 + ceil(len/2)`. `tools/ref/timing.py`
+   replays the log by this rule: it agrees with the reference at every UpdateFace look in all four demos (the
+   chaingun's sound ends between steps 1148 and 1149, as in the reference), so **id's goldens stay as they are**.
+   UpdateFace's look is the only place a demo's logic reads the sound (ClipMove's `!SD_SoundPlaying ()` only
+   starts HITWALLSND, PlaySoundLocGlobal's use of SD_PlaySound's answer only places a sound, MM_SortMem's only
+   locks memory). The rule and the reference still differ on 23 priority decisions about other sounds (which sound
+   is heard: HITWALLSND starting or not, and the like, among them demo 3's at step 532; its one at step 473 goes);
+   none involves the chaingun's sound, and none reaches the logic.
+2. **`long` is rewritten too:** `long` and `unsigned long` become `int32_t` and `uint32_t` in the build-time rewrite
+   (section 1).
+3. **`postsource`'s high word holds the page number** (WL_DRAW.C's Hit routines), not a segment, which the port
+   has none of; ScalePost takes the page by `PM_GetPage`. **For W5 and W6**, whose ScalePost draws.
