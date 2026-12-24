@@ -102,7 +102,7 @@ static void atend (void)
 {
 	gs_shutdown ();
 	if (!ready)
-		fail ("the program ended before id's start-up and shutdown were done");
+		fail ("the program ended before id's start-up, the sums it was asked for and the shutdown were done");
 	stackreport ();
 }
 
