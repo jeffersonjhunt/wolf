@@ -1282,6 +1282,7 @@ restart:
 
 		fizzlein = true;
 		DrawLevel ();
+		OO2_Loaded ();	/* OO-2: the level mode's state at load (src/port/level.c); nothing without -oolevel */
 
 startplayloop:
 		PlayLoop ();

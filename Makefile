@@ -109,7 +109,8 @@ OO2CC    := $(OO2SDK)/bin/cc65 -t oodos -O -DOO2_STACKSIZE=$(STACK)UL -I src/por
             -I $(B)/oo/src -I $(B)/oo/shim
 OO2HDRS  := $(wildcard wolf3d/WOLFSRC/*.H src/port/*.h) $(B)/oo/shim/.done $(B)/oo/src/.done Makefile $(SDKDEP)
 OO2IDS   := $(addprefix $(OO2B)/,$(addsuffix .s,$(HOSTID)))
-OO2PORTS := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/port/*.c)))) $(OO2B)/rndtable.s
+OO2GEN   := $(OO2B)/rndtable.s $(OO2B)/oo2ref_states.s
+OO2PORTS := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/port/*.c)))) $(OO2GEN)
 OO2OWNS  := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/oo2/*.c))))
 OO2ASM   := $(OO2IDS) $(OO2PORTS) $(OO2OWNS)
 oo2wrap   = mkdir -p $(OO2B) && printf '\043include "borland.h"\n\043include "%s"\n' $(notdir $<) > $(OO2B)/oo_$*.c
@@ -117,10 +118,14 @@ oo2wrap   = mkdir -p $(OO2B) && printf '\043include "borland.h"\n\043include "%s
 $(OO2IDS): $(OO2B)/%.s: wolf3d/WOLFSRC/%.C $(OO2HDRS) | sdk
 	$(oo2wrap)
 	$(OO2CC) -I $(B)/oo/src -o $@ $(OO2B)/oo_$*.c
-$(filter-out $(OO2B)/rndtable.s,$(OO2PORTS)): $(OO2B)/%.s: src/port/%.c $(OO2HDRS) | sdk
+$(filter-out $(OO2GEN),$(OO2PORTS)): $(OO2B)/%.s: src/port/%.c $(OO2HDRS) | sdk
 	$(oo2wrap)
 	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
 $(OO2B)/rndtable.s: $(OO2B)/%.s: $(HB)/gen/rndtable.c $(OO2HDRS) | sdk
+	$(oo2wrap)
+	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
+# id's states by name (the goldens' numbering), which the level mode writes a state as (W3, #12)
+$(OO2B)/oo2ref_states.s: $(OO2B)/%.s: $(HB)/oo2ref_states.c $(OO2HDRS) | sdk
 	$(oo2wrap)
 	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
 $(OO2OWNS): $(OO2B)/%.s: src/oo2/%.c $(OO2HDRS) | sdk
@@ -365,7 +370,7 @@ OOFLAGS := -t oodos -O -W +port32 -DOO2_STACKSIZE=$(STACK)UL -I src/port -I src/
            -I $(OOB)/shim
 OOIDSRC := $(addprefix wolf3d/WOLFSRC/,$(addsuffix .C,$(HOSTID)))
 OOID    := $(addprefix $(OOB)/src/,$(addsuffix .C,$(HOSTID)))
-OOPORT  := $(HOSTPORT) $(HB)/gen/rndtable.c $(wildcard src/oo2/*.c)
+OOPORT  := $(HOSTPORT) $(HB)/gen/rndtable.c $(HB)/oo2ref_states.c $(wildcard src/oo2/*.c)
 
 # id's files, by links in a folder of their own, and each header by its lower-case name too where the file system
 # minds case (WL_MENU.C includes "wl_def.h"); the port's files find id's headers here too. oocc looks for a quoted

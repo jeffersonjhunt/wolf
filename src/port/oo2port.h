@@ -55,6 +55,10 @@ void OO2_Main (void);
 void OO2_Started (void);
 void OO2_Ready (void);
 
+/* The platform's end once the port's runs are done (OO2_Started's, and the level mode's after its tic): id's
+   managers shut down, then the program's normal end, which on the card reports the stack */
+void OO2_Finish (void);
+
 /* The data sums (src/port/sums.c), which OO2_Started runs after the ready line when the program is given -oosums:
    a CRC-32 of each VSWAP chunk, map, graphics chunk and audio chunk, and of the settings, each read through id's
    own calls, one line each, which make test compares between the two builds (tools/sumcheck.py) */
@@ -69,6 +73,18 @@ void OO2_CrcStart (struct oo2_crc *c);
 void OO2_CrcBytes (struct oo2_crc *c, const void *p, uint16_t n);
 uint32_t OO2_CrcEnd (const struct oo2_crc *c);
 uint32_t OO2_CrcOf (const void *p, uint16_t n);
+
+/* The level mode (W3, #12; src/port/level.c). The platform's main gives OO2_LevelOption what follows "-oolevel" on
+   the command line: "E M" (the episode, 0 to 5, and the map in it, 0 to 9) or "all". It returns how many of those
+   arguments it took, or 0 if they are neither. Then OO2_Started calls OO2_Level, which starts a game as the menu
+   does and runs id's GameLoop; it ends by OO2_Finish. id's GameLoop calls OO2_Loaded once the level is set up, and
+   PlayLoop calls OO2_Tic after each tic: each prints the level's state as CRC lines, and does nothing without
+   -oolevel. */
+extern int oo2_level;			/* the map asked for, 0 to 59, or -1: no -oolevel */
+int OO2_LevelOption (int argc, char **argv);
+void OO2_Level (void);
+void OO2_Loaded (void);
+void OO2_Tic (void);
 
 /* The size a memory manager block was asked for, by its owner (src/port/id_mm.c): a memptr *, which is void ** */
 uint32_t OO2_BlockSize (void **baseptr);
