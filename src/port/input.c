@@ -1,6 +1,7 @@
 /*
- * input.c: the host's input: no key is down, and there is no mouse or joystick, so IN_CheckAck never ends a demo;
- * the demos' moves come from the demo buffer, in id's own PollControls (docs/w1-host-plan.md, section 2).
+ * input.c: the headless input, on the host and the card (the owner's decision 8 on #11, until W7): no key is down,
+ * and there is no mouse or joystick, so IN_CheckAck never ends a demo; the demos' moves come from the demo buffer,
+ * in id's own PollControls (docs/w1-host-plan.md, section 2).
  */
 #include "WL_DEF.H"
 

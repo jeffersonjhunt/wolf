@@ -1,12 +1,13 @@
 /*
- * id_sd.c: ID_SD's sound manager for the host (docs/w1-host-plan.md, sections 2 and 3). ID_SD.C is the machine's:
+ * id_sd.c: ID_SD's sound model, on the host and the card (docs/w1-host-plan.md, sections 2 and 3; the owner's
+ * decision 8 on #11, until W7 and W8 put OOGS in its place). ID_SD.C is the machine's:
  * the timer interrupt, the AdLib's and the SoundBlaster's ports and DMA. This keeps everything of it the game's logic
  * can see, as id's code does it (SD_PlaySound's priorities, SD_SoundPlaying's answer, TimeCount), and nothing that
  * makes a sound.
  *
  * The clock is virtual. sd_tick() is one timer interrupt at 700 Hz (id's rate with AdLib music on): every 10th adds
- * one to TimeCount, 70 a second. It runs only when id's code waits: each of id's busy waits calls pl_idle(), which on
- * the host calls sd_tick() once.
+ * one to TimeCount, 70 a second. It runs only when id's code waits: each of id's busy waits calls pl_idle(), which
+ * calls sd_tick() once, on both builds.
  *
  * The sound is timed in game tics (the owner's rule "1a", 2026-12-23, plan section 5): a sound asked for in a step
  * whose tic is T (lasttimecount) starts on tic T + 1 and plays 2 samples a tic (the AdLib service's 140 Hz), so a
@@ -34,7 +35,7 @@ static int16_t		LeftPosition, RightPosition;
 static soundnames	SoundNumber, DigiNumber;
 static word			SoundPriority, DigiPriority;
 static memptr		*SoundTable;		/* id's: the cached sounds of the current mode, in audiosegs */
-static boolean		sqActive;
+boolean				sqActive;			/* id's: the music is on (nothing reads it until W8 plays it) */
 static void			(*SoundUserHook) (void);
 
 static uint32_t		sdclock;			/* tics since start; TimeCount's resets don't move it */
@@ -82,7 +83,7 @@ void sd_tick (void)
 		SoundUserHook ();
 }
 
-/* id's busy waits: on the host, time moves only here */
+/* id's busy waits: time moves only here */
 void pl_idle (void)
 {
 	sd_tick ();
@@ -118,7 +119,7 @@ void SD_Startup (void)
 				break;
 			pg += (p[1] + (PMPageSize - 1)) / PMPageSize;
 		}
-		MM_GetPtr ((memptr *)&DigiList,i * sizeof(word) * 2);
+		MM_GetPtr ((memptr *)&DigiList,(uint32_t)(i * sizeof(word) * 2));	/* at most a page: 16 bits hold it */
 		_fmemcpy ((void far *)DigiList,(void far *)list,i * sizeof(word) * 2);
 		MM_FreePtr (&list);
 		NumDigi = i;
@@ -296,7 +297,7 @@ boolean SD_PlaySound (soundnames sound)
 	ispos = nextsoundpos;
 	nextsoundpos = false;
 
-	if (sound == -1)
+	if (sound == (soundnames)-1)	/* id's -1: soundnames is a byte on oocc and the host */
 		return false;
 
 	s = SoundTable ? (SoundCommon far *)SoundTable[sound] : NULL;

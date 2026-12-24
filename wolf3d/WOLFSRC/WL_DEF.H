@@ -782,8 +782,8 @@ extern	int		mouseadjustment;
 // math tables
 //
 extern	int			pixelangle[MAXVIEWWIDTH];
-extern	long		far finetangent[FINEANGLES/4];
-extern	fixed 		far sintable[],far *costable;
+extern	long		far *finetangent;	/* OO-2: in the tables' block (src/port/tables.c), not the data bank */
+extern	fixed 		far *sintable,far *costable;
 
 //
 // derived constants
@@ -792,7 +792,7 @@ extern	fixed 	scale,maxslope;
 extern	long	heightnumerator;
 extern	int		minheightdiv;
 
-extern	char	configname[13];
+extern	char	configname[];	/* OO-2: with the settings folder before it (WL_MAIN.C) */
 
 
 
@@ -869,9 +869,9 @@ extern	exit_t		playstate;
 
 extern	boolean		madenoise;
 
-extern	objtype 	objlist[MAXACTORS],*new,*obj,*player,*lastobj,
+extern	objtype 	*objlist,*new,*obj,*player,*lastobj,	/* OO-2: a block InitGame allocates, off the data bank */
 					*objfreelist,*killerobj;
-extern	statobj_t	statobjlist[MAXSTATS],*laststatobj;
+extern	statobj_t	*statobjlist,*laststatobj;	/* OO-2: a block InitGame allocates, off the data bank */
 extern	doorobj_t	doorobjlist[MAXDOORS],*lastdoorobj;
 
 extern	unsigned	farmapylookup[MAPSIZE];
@@ -879,7 +879,7 @@ extern	byte		*nearmapylookup[MAPSIZE];
 
 extern	byte		tilemap[MAPSIZE][MAPSIZE];	// wall values only
 extern	byte		spotvis[MAPSIZE][MAPSIZE];
-extern	objtype		*actorat[MAPSIZE][MAPSIZE];
+extern	objtype		*(*actorat)[MAPSIZE];	/* OO-2: a block InitGame allocates, off the data bank */
 
 #define UPDATESIZE			(UPDATEWIDE*UPDATEHIGH)
 extern	byte		update[UPDATESIZE];
@@ -981,8 +981,8 @@ extern	fixed	mindist;
 // math tables
 //
 extern	int			pixelangle[MAXVIEWWIDTH];
-extern	long		far finetangent[FINEANGLES/4];
-extern	fixed 		far sintable[],far *costable;
+extern	long		far *finetangent;	/* OO-2: in the tables' block (src/port/tables.c), not the data bank */
+extern	fixed 		far *sintable,far *costable;
 
 //
 // derived constants

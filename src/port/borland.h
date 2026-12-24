@@ -86,11 +86,15 @@ char *ltoa (long value, char *string, int radix);
 char *ultoa (unsigned long value, char *string, int radix);
 char *strlwr (char *s);
 
-/* DIR.H's file search, which the menu uses to find saved games: there are none on the host */
+/* DIR.H's file search, which CheckForEpisodes uses to find the data and the menu the saved games
+   (src/port/findfile.c), over the platform's list of the current folder's names that match the pattern, up to
+   max of them, each under 13 characters (src/host/files.c, src/oo2/files.c) */
 struct ffblk { char ff_name[13]; };
 #define FA_ARCH 0x20
 int findfirst (const char *path, struct ffblk *f, int attrib);
 int findnext (struct ffblk *f);
+int OO2_FolderNames (const char *pattern, char (*names)[13], int max);	/* the platform's: max names that match */
+int OO2_FileMatch (const char *pattern, const char *name);			/* a DOS pattern, case not minded */
 
 /* Borland's pseudo-registers and geninterrupt, as id calls the mouse driver and the BIOS through them
    (ID_IN.H's Mouse, WL_MENU.C, WL_MAIN.C): the platform answers what it has (src/port/borland.c). */

@@ -1,8 +1,9 @@
 /*
  * mktables.c: the trig and projection tables, made on the host as id's BuildTables and CalcProjection (WL_MAIN.C)
  * make them, with the same float and double variables and id's widths (int 16 bits, long 32). The card has no
- * floating point (the owner's decision 5 on #6), so the port builds these in (src/port/oo2port.h); the host
- * build's TABLES.BIN is checked against the reference's (make hosttables).
+ * floating point (the owner's decision 5 on #6), so the port makes them here, and tools/mktabfile.c puts them in
+ * WOLFTAB.BIN, which both builds read (src/port/oo2port.h); the host build's TABLES.BIN is checked against the
+ * reference's (make hostunit).
  *
  *   mktables OUT.c
  *
@@ -120,7 +121,7 @@ int main (int argc, char **argv)
 			fprintf (f, "%d,%s", pixelangle[i], i % 16 == 15 ? "\n" : " ");
 		fprintf (f, "};\n");
 	}
-	fprintf (f, "\nconst struct oo2_projection oo2_projections[20] = {\n");
+	fprintf (f, "\nstruct oo2_projection oo2_projections[20] = {\n");
 	for (w = 0; w < NPROJ; w++)
 		fprintf (f, "\t{ %u, %ldL, %ldL, %d, pixelangle%u },\n", (w+1)*16, (long)sc[w], (long)hn[w], md[w], (w+1)*16);
 	fprintf (f, "};\n");

@@ -1,9 +1,16 @@
-# W0: the card boots, WOLF3D starts from its bundle on WOLF:, starts OOGS and finds every data file at its size.
-# Any "wolf: FAIL" line (a data file missing or the wrong size, or OOGS not starting) fails the test.
+# W2 (#11): the card boots, WOLF3D starts from its bundle on WOLF:, finds it by its own path, starts OOGS, runs id's
+# start-up (InitGame) and prints its ready line, then its stack's deepest use. make test compares the ready line
+# with the host build's (tools/cardcheck.py). Any "wolf: FAIL" line (an OODOS older than 2.14, the bundle not
+# found, OOGS not starting, the program ending before id's start-up and shutdown were done) fails the test, as
+# does a stack that overflowed.
 fail wolf: FAIL
+fail stack: overflow
 # COM1's prompt, then the screen's: the card's Startup makes WOLF: current, where WOLF3D.APP is
 wait SYSTEM:/>
 wait-screen WOLF:/>
 usb WOLF3D\r
 wait wolf: OOGS
-wait wolf: ready
+# then the stack's report, which comes after the ready line, by its last word: oo2-test breaks its transcript after
+# the text a wait matched, so the ready line isn't waited for by its own words, which would split it for
+# tools/cardcheck.py; make test's cardcheck fails if it isn't there
+wait above)

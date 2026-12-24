@@ -20,7 +20,7 @@
 int16_t OO2_AtanAngle (int32_t dy, int32_t dx);
 struct oo2_atansep { uint32_t u, w; int16_t value; };
 struct oo2_atanquad { int16_t base, n; const struct oo2_atansep *sep; };
-extern const struct oo2_atanquad oo2_atanquads[4];
+extern struct oo2_atanquad oo2_atanquads[4];
 extern const int32_t oo2_atannear[720][2];
 
 void Quit (char *error)

@@ -1,0 +1,7 @@
+; One Off Wolfenstein's bundle manifest, WOLF3D.APP/INFO (OOFS's spec/single.md, "The manifest"). The creator is the
+; private code wolf until the owner's registration of WOLF reaches an SDK (the owner's decision 4 on #11). The shell
+; runs WOLF3D as the bundle's COMMAND.816.
+NAME      = One Off Wolfenstein
+CREATOR   = wolf
+REQUIRES  = 65816, OODOS 2.14
+COMMAND   = WOLF3D

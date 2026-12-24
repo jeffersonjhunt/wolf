@@ -1,9 +1,8 @@
-"""wl6data.py: the game data's list (tools/data.md5), checked, fetched and given to the program.
+"""wl6data.py: the game data's list (tools/data.md5), checked and fetched.
 
     python3 -I tools/wl6data.py check DIR      every file in the list is in DIR, at its size and MD5; else fails
     python3 -I tools/wl6data.py fetch DIR      make data: fetches into DIR each file that isn't there or doesn't
                                                match, from WOLF_DATA_URI, and refuses one that doesn't match
-    python3 -I tools/wl6data.py header OUT     the list's names and sizes as a C header, for src/wolf3d.c
 
 WOLF_DATA_URI comes from a private settings file outside the repo (docs/BUILD.md, "The game data"): an s3:// folder,
 fetched with the aws command, or a local folder. It is never printed: it names a private bucket.
@@ -129,22 +128,10 @@ def fetch(d):
     return check(d)
 
 
-def header(out):
-    e = entries()
-    lines = ["/* Made by tools/wl6data.py from tools/data.md5: never edit, never commit. */",
-             "#define WL6_FILES %d" % len(e),
-             "static const struct wl6file { const char *name; unsigned long size; } wl6files[WL6_FILES] = {"]
-    lines += ['    { "%s", %dUL },' % (n, s) for n, s, _ in e]
-    lines += ["};", ""]
-    with open(out, "w", encoding="ascii") as f:
-        f.write("\n".join(lines))
-    return 0
-
-
 def main(argv):
-    if len(argv) != 3 or argv[1] not in ("check", "fetch", "header"):
+    if len(argv) != 3 or argv[1] not in ("check", "fetch"):
         sys.exit(__doc__)
-    return {"check": check, "fetch": fetch, "header": header}[argv[1]](argv[2])
+    return {"check": check, "fetch": fetch}[argv[1]](argv[2])
 
 
 if __name__ == "__main__":

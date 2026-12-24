@@ -219,7 +219,7 @@ def main():
             out.append("\t{ %dUL, %dUL, %d }," % (u, w, value))
         out.append("};")
     out.append("")
-    out.append("const struct oo2_atanquad oo2_atanquads[4] = {")
+    out.append("struct oo2_atanquad oo2_atanquads[4] = {")
     for q in range(4):
         out.append("\t{ %d, %d, sep%d }," % (base[q], len(quads[q]), q))
     out.append("};")

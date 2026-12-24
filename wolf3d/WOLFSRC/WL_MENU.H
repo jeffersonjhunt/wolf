@@ -195,7 +195,8 @@ extern char SaveGameNames[10][32],SaveName[13];
 
 enum {MOUSE,JOYSTICK,KEYBOARDBTNS,KEYBOARDMOVE};	// FOR INPUT TYPES
 
-enum
+typedef enum	/* OO-2: a type, not a variable defined in every file that includes this (oocc's linker has no common
+				   symbols); nothing uses the variable */
 {
 	newgame,
 	soundmenu,

@@ -28,7 +28,29 @@ void OO2_GoldenClose (void);
 /* id's main, which the platform's calls */
 void OO2_Main (void);
 
-/* The clock (src/host/id_sd.c): id's busy waits call pl_idle (); on the host it runs one timer interrupt,
+/* The platform's, called by id's main once InitGame is done: on the card it prints OO2_Ready's line and stops there
+   (W2), and the host does the same with -ooready (src/host/main.c, src/oo2/main.c). OO2_Ready prints what id's
+   start-up read and made (src/port/ready.c), the same line on both builds. */
+void OO2_Started (void);
+void OO2_Ready (void);
+
+/* Where id's settings file is kept, as a prefix to its name (WL_MAIN.C's configname): on the card
+   SYSTEM:/Data/WOLF3D/, outside the bundle (spec.md, "Saves and settings"), which the card's main makes; on the
+   host the current folder. The saves follow in W10. */
+#ifdef OO2_HOST
+#define OO2_SETTINGS ""
+#else
+#define OO2_SETTINGS "SYSTEM:/Data/WOLF3D/"
+#endif
+
+/* A block of OO2_BANKSLOTS 4 KB slots from a bank's start, for the page manager to cut into pages
+   (src/port/id_pm.c): the platform's (on the card OODOS's mem_alloc). NULL if there is none. 15, not 16: the 16th
+   would end at the bank's end, where a pointer one past it wraps; and a block asks for no more than it uses
+   (review finding Q6 on #11). */
+#define OO2_BANKSLOTS	15
+void *OO2_AllocBank (void);
+
+/* The clock (src/port/id_sd.c): id's busy waits call pl_idle (); on both builds it runs one timer interrupt,
    sd_tick (), 700 a second, so time moves only while id's code waits */
 void pl_idle (void);
 void sd_tick (void);
@@ -37,10 +59,13 @@ void sd_tick (void);
 unsigned OO2_RandomSeed (void);
 
 /* The tables id's BuildTables and CalcProjection made with float and double, made on the host by
-   tools/mktables.c into build/gen/tables.c: sintable with the one entry past its end that BuildTables writes,
-   and CalcProjection's results for every view width SetViewSize can be given (16 to 320, by 16) */
-extern const int32_t oo2_finetangent[900];
-extern const int32_t oo2_sintable[451];
+   tools/mktables.c (and the atan2's by tools/mkatan.py), and put in WOLFTAB.BIN by tools/mktabfile.c, which both
+   builds read at start, off the data bank (the owner's decision 2 on #11): finetangent, sintable with the one
+   entry past its end that BuildTables writes, and CalcProjection's results for every view width SetViewSize
+   can be given (16 to 320, by 16). OO2_LoadTables reads the file into a block (src/port/tables.c), points
+   finetangent and sintable into it, and fills oo2_projections and oo2_atanquads; the unit tests and
+   mktabfile link the generated C (build/host/gen/tables.c and atan.c) instead. */
+void OO2_LoadTables (int32_t **finetangent, int32_t **sintable);
 struct oo2_projection
 {
 	uint16_t viewwidth;
@@ -48,7 +73,7 @@ struct oo2_projection
 	int16_t minheightdiv;
 	const int16_t *pixelangle;
 };
-extern const struct oo2_projection oo2_projections[20];
+extern struct oo2_projection oo2_projections[20];
 
 /* id's aim, atan2 through floats (T_Launch and the others), in integers: the answer in ANGLES (0-359) for the
    direction (dx,dy), |dx| and |dy| below 2**22. src/port/atan2.c; its table is made by tools/mkatan.py. */
@@ -63,14 +88,14 @@ struct oo2_atanquad
 	int16_t base, n;			/* the answer on the quadrant's first axis, and the separators in it */
 	const struct oo2_atansep *sep;
 };
-extern const struct oo2_atanquad oo2_atanquads[4];
+extern struct oo2_atanquad oo2_atanquads[4];
 
 /* The VGA's memory at an offset in segment A000h, which id's code reads and writes directly (CA_CacheScreen, the
    debug keys' PicturePause), in place of MK_FP (0xa000, offset): the platform's. The headless builds have none,
    and stop if it is reached (src/port/borland.c); W5 puts OOGS in its place. */
 void *OO2_VGAMemory (unsigned offset);
 
-/* The drawing, which is the platform's (src/host: nothing, in W1) */
+/* The drawing, which is the platform's (src/port/video.c: nothing, until W5 and W6) */
 void OO2_ScalePost (void);                 /* WL_DRAW's ScalePost: postx, postwidth, postsource, wallheight */
 void OO2_ClearView (unsigned ceiling);     /* WL_DRAW's VGAClearScreen */
 void OO2_ShowPage (unsigned displayofs);   /* the CRTC's start address */

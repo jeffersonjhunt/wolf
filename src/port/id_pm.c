@@ -1,6 +1,11 @@
 /*
- * id_pm.c: ID_PM's page manager for the host, over the VSWAP file (docs/w1-host-plan.md, section 2): each page is
- * read on demand and kept. The card's is W2's, over OODOS's memory. There is no EMS or XMS.
+ * id_pm.c: ID_PM's page manager, on the host and the card, over the VSWAP file (docs/w1-host-plan.md, section 2;
+ * plan section 2 on #11): each page is read on demand and kept, never purged; there is no EMS or XMS.
+ *
+ * A page is a 4 KB slot, and the slots are cut from blocks of 15 the platform gives (OO2_AllocBank: on the card
+ * OODOS's mem_alloc, 240 pages from a bank's start; on the host the heap), so no page crosses a bank and none
+ * ends at a bank's end, where a C pointer one past it would wrap to the bank's start. The card holds a few dozen
+ * of OODOS's memory runs for every page, not one a page. The host cuts its memory the same way.
  */
 #include "WL_DEF.H"
 
@@ -13,6 +18,28 @@ char			PageFileName[13] = {"VSWAP."};
 static int16_t	pagefile = -1;
 static memptr	*pages;
 static uint32_t	framecount;
+
+#define SLOTS	OO2_BANKSLOTS	/* 4 KB slots a bank: the 16th would end at the bank's end (oo2port.h) */
+static byte		*bank;			/* the bank slots are being cut from */
+static uint16_t	slotsleft;
+
+/* A zeroed slot for a page */
+static memptr newslot (void)
+{
+	byte *slot;
+
+	if (!slotsleft)
+	{
+		bank = OO2_AllocBank ();
+		if (!bank)
+			Quit ("PM_GetPage: out of memory");
+		slotsleft = SLOTS;
+	}
+	slot = bank + (SLOTS - slotsleft) * (uint16_t)PMPageSize;
+	slotsleft--;
+	memset (slot,0,PMPageSize);
+	return slot;
+}
 
 void PM_Startup (void)
 {
@@ -74,8 +101,10 @@ memptr PM_GetPage (int16_t pagenum)
 
 		if (!page->offset)	// JDC: sparse page
 			Quit ("Tried to load a sparse page!");
-		pages[pagenum] = calloc (1,PMPageSize > page->length ? PMPageSize : page->length);
-		if (!pages[pagenum] || lseek (pagefile,page->offset,SEEK_SET) != (off_t)page->offset
+		if (page->length > PMPageSize)
+			Quit ("PM_GetPage: a page longer than a slot");
+		pages[pagenum] = newslot ();
+		if (lseek (pagefile,page->offset,SEEK_SET) != (off_t)page->offset
 		|| !CA_FarRead (pagefile,pages[pagenum],page->length))
 			Quit ("PM_GetPage: can't read the page");
 		page->mainPage = pagenum;
