@@ -67,11 +67,31 @@ def check(d):
     return 0
 
 
+def scrub(text, uri):
+    """text with the URI, its folder and its bucket replaced: what aws says, made safe to print."""
+    bucket, _, key = uri[len("s3://"):].partition("/")
+    for secret, mark in ((uri.rstrip("/"), "<WOLF_DATA_URI>"), ("s3://" + bucket, "<WOLF_DATA_URI>"),
+                         (key.rstrip("/"), "<WOLF_DATA_URI>"), (bucket, "<bucket>")):
+        if secret:
+            text = text.replace(secret, mark)
+    return " ".join(text.split()) or "(no message)"
+
+
 def fetch_one(uri, name, part):
     """Copies the file name from the folder uri to part. Never prints uri."""
     src = uri.rstrip("/") + "/" + name
     if uri.startswith("s3://"):
-        r = subprocess.run(["aws", "s3", "cp", "--only-show-errors", src, part])
+        # aws's own messages name the bucket: they are captured, and the URI and the bucket are replaced before
+        # any of it is printed.
+        try:
+            r = subprocess.run(["aws", "s3", "cp", "--only-show-errors", src, part],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except FileNotFoundError:
+            print("data: %s: no aws command: install the AWS CLI, or set WOLF_DATA_URI to a local folder "
+                  "(docs/BUILD.md, 'The game data')" % name)
+            return False
+        if r.returncode != 0:
+            print("data: %s: aws: %s" % (name, scrub(r.stdout.decode("utf-8", "replace"), uri)))
         return r.returncode == 0
     try:
         shutil.copyfile(src, part)
