@@ -6,9 +6,10 @@ questions for the owner") and 8 (the plan).
 
 ## What it is
 
-- **The program:** One Off Wolfenstein, an OODOS bundle (`WOLF3D.APP`, as DOOM's `DOOM.APP`) for OODOS 2.13 or
+- **The program:** One Off Wolfenstein, an OODOS bundle (`WOLF3D.APP`, as DOOM's `DOOM.APP`) for OODOS 2.14 or
   later, built with the OO-2 SDK and linked with OOGS, holding the program and what it needs. It plays the game data
-  from the card.
+  from the card. It finds its bundle by its own path (OODOS 2.14's `PROC_PATH`), and refuses an older
+  OODOS with a message saying so (the owner, 2026-12-24, decision 3 on issue 11).
 - **The game data:** the registered `.WL6` set, the owner's copy (the owner, 2026-12-23). Its version is confirmed
   against id's source in spike S3; id's source release builds v1.4.
 - **Faithful game logic.** The same tics, the same random table and the same actor logic as id's code, so id's
