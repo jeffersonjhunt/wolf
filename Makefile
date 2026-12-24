@@ -9,9 +9,12 @@
 #   make card       build/wolf.img: the SDK's OODOS card, with WOLF.OOF mounted as WOLF: at boot and made the current
 #                   folder; on it WOLF3D.APP, the bundle (COMMAND.816, INFO, WOLFTAB.BIN and the data files)
 #   make run        boot that card in the emulator: type WOLF3D at the prompt (Ctrl-] then q to quit)
-#   make test       the card's test, headless (test/wolf.test): id's start-up on the card, its ready line compared
-#                   with the host build's (tools/cardcheck.py); GATE="<oocs>/tools/gate.sh LOG" runs the card under
-#                   the machine's gate lock
+#   make test       the card's tests, headless: test/wolf.test, id's start-up on the card, its ready line and data
+#                   sums compared with the host build's (tools/cardcheck.py, tools/sumcheck.py); then
+#                   test/level.test, the level mode's state on E1M1 at load and a tic later, compared with the
+#                   host build's (tools/levelcheck.py); at a milestone, -oolevel all in the test for every map too.
+#                   GATE="<oocs>/tools/gate.sh LOG" runs each card under the machine's gate lock, the first's output
+#                   in LOG and the second's in LOG.level
 #   make goldens    the golden reference (reference/README.md): id's code as imported, built for DOS in a container,
 #                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
 #                   against reference/goldens.sha256. GATE as for make test
@@ -24,7 +27,8 @@
 #                   step's state, for make hosttest's report of what differs. GATE as for make test
 #   make atanref    the reference's own atan2 at the directions nearest id's aiming thresholds, against the port's
 #                   integer one (tools/mkatan.py, src/port/atan2.c). GATE as for make test
-#   make hostunit   the host build's unit tests, each against its reference, and demo 0's step 0 against the golden
+#   make hostunit   the host build's unit tests, each against its reference, and demo 0's step 0 against the golden,
+#                   by the demo and by the level mode on its map (-oolevel 3 7)
 #   make hosttest   hostunit, then the four demos on the host compared with the reference step by step. Needs make
 #                   goldens and make golddump first: the host's tests never run the reference themselves
 #   make audit16    the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker;
@@ -102,14 +106,20 @@ $(DATA)/%.WL6:
 # fail), the port's and the card's with it. Then tools/oo2link.py (DOOM's) packs the files' code into code banks,
 # largest first, and links with the SDK's OOGS (oogs.lib, named after the sources, as os.lib is): -m writes the map,
 # -Ln the labels (the debugger's --symbols). The stack is STACK bytes in bank 0's shared pool (oocc's doc/oodos.md:
-# measure, then ask for that with room); the program prints its deepest use at its end.
+# measure, then ask for that with room); the program prints its deepest use at its end. W3 (#12) measured 1,040
+# bytes below main at the deepest, in id's start-up, on start-up and one quiet tic of E1M1 only. The program paints
+# STACK less 576 bytes (512 kept for what is above main, 64 for its own frame), 3,520 at 4096, and flags an
+# overflow only once the lowest painted byte is gone: about 2,480 bytes of room before that, where 2048 would leave
+# about 430. An overflow in real play would be silent on the card, so it stays 4096 until W4 measures it again
+# over the demos' play.
 STACK    := 4096
 OO2B     := $(B)/oo2
 OO2CC    := $(OO2SDK)/bin/cc65 -t oodos -O -DOO2_STACKSIZE=$(STACK)UL -I src/port -I src/oo2 -I $(OO2SDK)/include \
             -I $(B)/oo/src -I $(B)/oo/shim
 OO2HDRS  := $(wildcard wolf3d/WOLFSRC/*.H src/port/*.h) $(B)/oo/shim/.done $(B)/oo/src/.done Makefile $(SDKDEP)
 OO2IDS   := $(addprefix $(OO2B)/,$(addsuffix .s,$(HOSTID)))
-OO2PORTS := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/port/*.c)))) $(OO2B)/rndtable.s
+OO2GEN   := $(OO2B)/rndtable.s $(OO2B)/oo2ref_states.s
+OO2PORTS := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/port/*.c)))) $(OO2GEN)
 OO2OWNS  := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/oo2/*.c))))
 OO2ASM   := $(OO2IDS) $(OO2PORTS) $(OO2OWNS)
 oo2wrap   = mkdir -p $(OO2B) && printf '\043include "borland.h"\n\043include "%s"\n' $(notdir $<) > $(OO2B)/oo_$*.c
@@ -117,10 +127,14 @@ oo2wrap   = mkdir -p $(OO2B) && printf '\043include "borland.h"\n\043include "%s
 $(OO2IDS): $(OO2B)/%.s: wolf3d/WOLFSRC/%.C $(OO2HDRS) | sdk
 	$(oo2wrap)
 	$(OO2CC) -I $(B)/oo/src -o $@ $(OO2B)/oo_$*.c
-$(filter-out $(OO2B)/rndtable.s,$(OO2PORTS)): $(OO2B)/%.s: src/port/%.c $(OO2HDRS) | sdk
+$(filter-out $(OO2GEN),$(OO2PORTS)): $(OO2B)/%.s: src/port/%.c $(OO2HDRS) | sdk
 	$(oo2wrap)
 	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
 $(OO2B)/rndtable.s: $(OO2B)/%.s: $(HB)/gen/rndtable.c $(OO2HDRS) | sdk
+	$(oo2wrap)
+	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
+# id's states by name (the goldens' numbering), which the level mode writes a state as (W3, #12)
+$(OO2B)/oo2ref_states.s: $(OO2B)/%.s: $(HB)/oo2ref_states.c $(OO2HDRS) | sdk
 	$(oo2wrap)
 	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
 $(OO2OWNS): $(OO2B)/%.s: src/oo2/%.c $(OO2HDRS) | sdk
@@ -174,16 +188,34 @@ run: $(B)/wolf.img
 # its own, from VGAGRAPH by id's Huffman where the card reads the pictures expanded. tools/cardcheck.py compares the
 # two ready lines, and tools/sumcheck.py the two lists of sums, entry by entry. oo2-test's --timeout bounds each
 # step in this computer's seconds: the card's read of everything is one step.
+# W3 (#12): the card runs the level mode (-oolevel 0 0: src/port/level.c), E1M1 at load and a tic later, a CRC
+# line for each piece of the level's state and each record; the host build does the same in a run folder of its
+# own, and tools/levelcheck.py compares the two entry by entry (with the ready lines, by cardcheck). The card's
+# whole run is one step of oo2-test's: about 16 s of the card's time and 13 s of this computer's, so 300 s is a
+# bound with room for a slower or busier machine, not a measure. At a milestone, by hand (the owner's decision on
+# #12): with test/level.test's "-oolevel 0 0" changed to "-oolevel all", make test runs every map at load too,
+# on both builds: the host is given what the test types (LEVEL). That takes about 4 minutes of the card's time, so
+# the bound is then 900 s. Its log, under the gate, is GATE's with .level after it.
+LEVEL     := $(shell sed -n 's/^usb WOLF3D -oolevel \(.*\)\\r$$/\1/p' test/level.test)
+LEVELTIMEOUT := $(if $(filter all,$(LEVEL)),900,300)
 HOSTREADY := $(HB)/ready
-test: $(B)/wolf.img test/wolf.test $(HB)/wolf3d $(B)/WOLFTAB.BIN tools/cardcheck.py tools/sumcheck.py
-	rm -f $(B)/test.log $(HOSTREADY)/ready.txt
-	mkdir -p $(HOSTREADY)
-	for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $(HOSTREADY)/ || exit 1; done
-	cp --remove-destination $(CONFIG) $(HOSTREADY)/CONFIG.WL6
+HOSTLEVEL := $(HB)/level
+test: $(B)/wolf.img test/wolf.test test/level.test $(HB)/wolf3d $(B)/WOLFTAB.BIN tools/cardcheck.py tools/sumcheck.py \
+		tools/levelcheck.py
+	test -n "$(LEVEL)" || { echo "test: test/level.test types no 'WOLF3D -oolevel ...'"; exit 1; }
+	rm -f $(B)/test.log $(B)/level.log $(HOSTREADY)/ready.txt $(HOSTLEVEL)/level.txt
+	for d in $(HOSTREADY) $(HOSTLEVEL); do mkdir -p $$d && \
+		for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $$d/ || exit 1; done && \
+		cp --remove-destination $(CONFIG) $$d/CONFIG.WL6 || exit 1; done
 	cd $(HOSTREADY) && ../wolf3d -oosums > ready.txt
+	cd $(HOSTLEVEL) && ../wolf3d -oolevel $(LEVEL) > level.txt
 	$(GATE) $(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
 	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
 	python3 -I tools/sumcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
+	$(if $(GATE),$(GATE).level) $(OO2SDK)/bin/oo2-test --timeout $(LEVELTIMEOUT) --transcript $(B)/level.log $(B)/wolf.img \
+		test/level.test
+	python3 -I tools/cardcheck.py $(HOSTLEVEL)/level.txt $(B)/level.log
+	python3 -I tools/levelcheck.py $(HOSTLEVEL)/level.txt $(B)/level.log
 
 # The golden reference: built from wolf3d/ as imported (the git tree reference/REF names), never from the working
 # tree, so later changes to id's code can't move the goldens. From the game data, checked first: build/ only.
@@ -336,6 +368,9 @@ hostunit: $(HB)/wolf3d $(B)/WOLFTAB.BIN $(HB)/atantest $(HB)/fixedtest $(HB)/huf
 	head -1 $(GOLDENS)/GOLDEN.TXT | tr -d '\r' > $(HOSTRUN)/want.txt
 	tr -d '\r' < $(HOSTRUN)/GOLDEN.TXT > $(HOSTRUN)/got.txt
 	test -s $(HOSTRUN)/want.txt && cmp $(HOSTRUN)/want.txt $(HOSTRUN)/got.txt && echo "host: demo 0 step 0 matches the golden: $$(cat $(HOSTRUN)/got.txt)"
+	cd $(HOSTRUN) && ../wolf3d -oolevel 3 7 > level.txt
+	sed -n 's/^wolf: level 37 load golden 1 [0-9]* \([0-9a-f]\{8\}\)$$/0 0 \1/p' $(HOSTRUN)/level.txt > $(HOSTRUN)/levelgot.txt
+	cmp $(HOSTRUN)/want.txt $(HOSTRUN)/levelgot.txt && echo "host: -oolevel 3 7 (E4M8 by NewGame and GameLoop) matches demo 0's step 0: $$(cat $(HOSTRUN)/levelgot.txt)"
 
 # W1's test (plan step 6): the unit tests, then the four demos on the host, compared with the reference step by step;
 # the first step that differs fails it, with the fields of the state that differ (tools/ref/golddiff.py).
@@ -365,7 +400,7 @@ OOFLAGS := -t oodos -O -W +port32 -DOO2_STACKSIZE=$(STACK)UL -I src/port -I src/
            -I $(OOB)/shim
 OOIDSRC := $(addprefix wolf3d/WOLFSRC/,$(addsuffix .C,$(HOSTID)))
 OOID    := $(addprefix $(OOB)/src/,$(addsuffix .C,$(HOSTID)))
-OOPORT  := $(HOSTPORT) $(HB)/gen/rndtable.c $(wildcard src/oo2/*.c)
+OOPORT  := $(HOSTPORT) $(HB)/gen/rndtable.c $(HB)/oo2ref_states.c $(wildcard src/oo2/*.c)
 
 # id's files, by links in a folder of their own, and each header by its lower-case name too where the file system
 # minds case (WL_MENU.C includes "wl_def.h"); the port's files find id's headers here too. oocc looks for a quoted

@@ -13,6 +13,8 @@
  * - Given -oosums (taken out of the command line before id sees it), it prints the data sums after the ready line
  *   (src/port/sums.c), then the machine time they took and the memory OODOS gives the program, a record for the
  *   report, never compared.
+ * - Given -oolevel E M or -oolevel all (W3, #12; taken out too), it then runs the level mode (src/port/level.c):
+ *   id's GameLoop on that level, its state at load and a tic later, which ends by OO2_Finish.
  * - What it prints reaches COM1 (src/oo2/oosay.c). A line "wolf: FAIL" fails the card's test, after the line that
  *   says why (oo2-test stops at the marker's first characters, so a reason after it would be lost); an end before
  *   the ready line fails it too.
@@ -102,12 +104,12 @@ static void atend (void)
 {
 	gs_shutdown ();
 	if (!ready)
-		fail ("the program ended before id's start-up, the sums it was asked for and the shutdown were done");
+		fail ("the program ended before id's start-up, the sums or level it was asked for and the shutdown were "
+			  "done");
 	stackreport ();
 }
 
-/* id's start-up is done: its line, and the end. ready only once ShutdownId has returned, so a Quit in it still
-   fails the test (review finding Q2 on #11) */
+/* id's start-up is done: its line, the sums or the level mode if asked for, and the end (OO2_Finish) */
 void OO2_Started (void)
 {
 	unsigned long		t;
@@ -126,6 +128,15 @@ void OO2_Started (void)
 				"the page manager's %u banks; %u pages free\n", t, m.blocks, m.bpages, oo2_pagebanks * OO2_BANKSLOTS * 16,
 				oo2_pagebanks, m.free);
 	}
+	if (oo2_level >= 0)
+		OO2_Level ();
+	OO2_Finish ();
+}
+
+/* The end: ready only once ShutdownId has returned, so a Quit in it still fails the test (review finding Q2 on
+   #11) */
+void OO2_Finish (void)
+{
 	ShutdownId ();
 	ready = true;
 	exit (0);
@@ -204,9 +215,19 @@ int main (int argc, char **argv)
 			caps.version & 0xFF, caps.os_version >> 8, caps.os_version & 0xFF, caps.flags, caps.vid_fw >> 8,
 			caps.vid_fw & 0xFF);
 
-	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums is the port's: id never sees it */
+	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums and -oolevel are the port's: id never sees them */
 		if (!strcmp (argv[e], "-oosums"))
 			sums = true;
+		else if (!strcmp (argv[e], "-oolevel"))
+		{
+			v = OO2_LevelOption (argc - (int)e - 1, argv + e + 1);
+			if (!v)
+			{
+				fail ("-oolevel takes E M (the episode 0-5, the map 0-9) or all");
+				return 1;
+			}
+			e += v;
+		}
 		else
 			argv[len++] = argv[e];
 	_argc = argc < 1 ? argc : (int)len;

@@ -1434,6 +1434,7 @@ void PlayLoop (void)
 		if (demoplayback)
 			OO2_GoldenStep ();
 #endif
+		OO2_Tic ();	/* OO-2: the level mode's state after a tic (src/port/level.c); nothing without -oolevel */
 
 		SD_Poll ();
 		UpdateSoundLoc();	// JAB

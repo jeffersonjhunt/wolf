@@ -1,0 +1,18 @@
+# W3 (#12): the card boots, WOLF3D starts from its bundle on WOLF: and runs id's start-up as test/wolf.test's does,
+# then the level mode (src/port/level.c): -oolevel 0 0 starts a game on E1M1 as the menu does, through id's
+# GameLoop, and prints the level's state at load and a tic later; then its stack's deepest use. make test compares
+# the lines with the host build's (tools/levelcheck.py). Any "wolf: FAIL" line (the reasons test/wolf.test's says,
+# or -oolevel not understood) fails the test, as does a stack that overflowed.
+# At a milestone, by hand (the owner's decision on #12): change "-oolevel 0 0" below to "-oolevel all", and make
+# test runs E1M1 and then the other 59 maps at load; the Makefile gives the host what this line types
+# (docs/BUILD.md). It takes about 4 minutes of the card's time, so it isn't make test's.
+fail wolf: FAIL
+fail stack: overflow
+# COM1's prompt, then the screen's: the card's Startup makes WOLF: current, where WOLF3D.APP is
+wait SYSTEM:/>
+wait-screen WOLF:/>
+usb WOLF3D -oolevel 0 0\r
+wait wolf: OOGS
+# then the stack's report, by its last word, as test/wolf.test waits for it: the level's lines aren't waited for by
+# their own words, which would split them in the transcript; make test's levelcheck fails if they aren't there
+wait above)

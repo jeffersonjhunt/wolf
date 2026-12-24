@@ -12,7 +12,7 @@ make clean test                                      # build, make the card, and
 | `make data` | fetches the game data into `private/` and checks it (below); fetches nothing if `private/` already matches |
 | `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
-| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`) |
+| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`) |
 | `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
 | `make host`, `make hosttest` | the host build, and its tests against the goldens ([w1-host-plan.md](w1-host-plan.md)) |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
@@ -24,7 +24,8 @@ Every build target first checks that `OO2SDK` is the version, the kit and the ca
 run `make clean`: the new SDK's files may be older than what the old one built.
 
 **On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="<oocs>/tools/gate.sh LOG"` runs
-`oo2-test` under it (oocs `tools/gate.sh`; the output goes to `LOG`, which ends with `exit N`).
+each `oo2-test` under it (oocs `tools/gate.sh`; the output goes to `LOG`, and the level test's to `LOG.level`, each
+ending with `exit N`).
 
 The golden reference (`make goldens`, [../reference/README.md](../reference/README.md), from spike S4) builds id's
 code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a container image `reference/Dockerfile` defines:
@@ -91,7 +92,9 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   them in the file. Both builds read it at start into a block (`src/port/tables.c`), so the host build's check of
   its tables against the reference's (`make hostunit`) checks the file too.
 - **The stack** is `STACK` bytes in the Makefile, in bank 0's shared pool; the program paints it at start and prints
-  its deepest use at its end (`stack: N bytes below main, of S`), as DOOM does.
+  its deepest use at its end (`stack: N bytes below main, of S`), as DOOM does. It is 4,096 until W4 measures real play:
+  W3 measured 1,040 bytes below `main` at the deepest (id's start-up), of the 3,520 painted (the Makefile says
+  why).
 - **Where things are found:** the program is `WOLF:/WOLF3D.APP/COMMAND.816`, a path OODOS gives a program from
   2.14 (`PROC_PATH`, by the SDK's `proc_path`; SDK 0.4.0's `argv[0]` is `""`). The program makes
   its folder, the bundle, the current folder, so id's bare names find the data, and an older OODOS, which can't
@@ -122,6 +125,26 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   the ready line also shows). It prints a CRC-32 of each, one `wolf: sum` line apiece, then a `wolf: sums` line with
   the count of each kind. The card also prints the machine time the sums took and the memory it holds, a record
   that is never compared.
+- **The level mode** (`-oolevel E M` or `-oolevel all`, on both builds: `src/port/level.c`; W3, the owner's
+  decisions on issue 12). After the ready line, the program starts a game as the menu does, `NewGame (gd_hard, E)`
+  on map M, and runs id's own `GameLoop`, headless. Two marked hooks in id's code print the level's state: one in
+  `GameLoop` once the level is set up (`OO2_Loaded`), one in `PlayLoop` after each tic, where the goldens take
+  their step (`OO2_Tic`). Both do nothing without the option. The tic is `PlayLoop`'s first pass with no input:
+  `CalcTics` waits on the shared virtual clock, so `tics` is 1 on both builds, then the doors, the push wall, each
+  actor and the cast run. The state is one `wolf: level` line for each piece (the map planes, `tilemap`,
+  `actorat`, `spotvis`, the actors, statics and doors, the areas, `gamestate`, the play loop's globals, and which
+  chunks and pages are in memory): a CRC-32 of every field, each written at a fixed width, with pointers as
+  numbers (an actor as its index, a state as its number in id's states sorted by name), so the two builds' layouts
+  don't matter. On E1M1 each actor, static and door has a line of its own too. `-oolevel all` is E1M1 at load and
+  a tic later, then each of the other 59 maps at load, set up one after another by the calls `GameLoop` makes
+  between levels that change the state (`StopMusic`, `ClearMemory`, `SetupGameLevel`, `StartMusic`,
+  `PM_CheckMainMem`). It skips the intermission, `DrawPlayScreen`, `PreloadGraphics` and `DrawLevel`, and runs no
+  tic or cast on those maps. A map's state at load depends on the one before it in the same run (a door's `ticcount`, the push wall,
+  a dressing's `itemnumber`), the same on both builds. At load there is also a `golden` line, the golden
+  checksums' own fields, which `make hostunit` compares with demo 0's step 0 on E4M8 (`-oolevel 3 7`). The card
+  also prints the machine time of each part, a record never compared.
+- **The CRC** of the sums and the level is zlib's, by a table in 16-bit halves, so the 65816 does no 32-bit
+  arithmetic for each byte (`src/port/crc.c`).
 
 ## The card
 
@@ -163,6 +186,27 @@ from the card, is extra, or appears twice. It also fails if a kind has no entrie
 match the entries, or if every one of the host's CRCs is the same. The host reads the pictures from `VGAGRAPH` by
 id's Huffman, and the card reads them from the expanded files, so the compare is also the check of
 `tools/mkvgaexp.py`.
+
+`test/level.test` boots the card again and types `WOLF3D -oolevel 0 0`, then waits for the stack's report as
+`test/wolf.test` does. `make test` runs the host build the same way, in `build/host/level/`, with what the test
+types. `tools/cardcheck.py`
+compares the two ready lines, and `tools/levelcheck.py` the level lines, entry by entry, keyed by map, phase,
+piece and record, with sumcheck's rules: an entry that differs, is missing, is extra or appears twice fails, and
+so does a `wolf: levels` count that doesn't match. It also fails if the host has no E1M1 line at load or at the
+tic for a piece or a kind of record, if E1M1's tic lines are its load lines in the actors, `gamestate`, the
+globals or `spotvis` (the tic changed nothing), if no actor's state or `ticcount` differs between the two (no
+actor thought: the cast alone changes the clock, `spotvis` and the view), or if a kind of record's CRCs are all
+the same. With `-oolevel all` it also fails if a piece's CRCs at load are the same on every one of maps 1 to 59
+(E1M1 left out, so its own load and tic can't make the two values). `spotvis`, `pages` and `grcached` are left out
+of that, being the same on those maps by what the loop does: the first two are what E1M1's tic left, as only the
+cast marks `spotvis` and asks for wall pages, and no level load caches a graphics chunk. They are still compared
+entry by entry.
+
+**Every map, at a milestone** (the owner's decision on issue 12): change `-oolevel 0 0` in `test/level.test` to
+`-oolevel all` and run `make test`. The Makefile reads the option from the test, so the host runs the same, and the
+card's bound goes from 300 s to 900 s. The card then sets up each of the other 59 maps after E1M1 and prints each
+at load: about 4 minutes of the card's time, which is why it isn't in `make test` itself. Put the change back
+afterwards, and report the result on the milestone.
 
 ## The game data
 

@@ -2,12 +2,13 @@
  * main.c: the host build's start, and its hooks for the golden checksums (reference/oo2ref_golden.c, shared with
  * the reference as it is, so both write the same GOLDEN.TXT).
  *
- *   wolf3d [-oostop DEMO STEP] [-ooready] [-oosums] [id's options]
+ *   wolf3d [-oostop DEMO STEP] [-ooready] [-oosums] [-oolevel E M | -oolevel all] [id's options]
  *
  * runs id's headless DemoLoop (OO2_GOLDEN: the four demos, then quit) in the current folder, which holds the game
  * data; GOLDEN.TXT and TABLES.BIN are written there. -oostop ends the run after the step STEP of demo DEMO is
  * written. -ooready ends it once InitGame is done, with the line OO2_Ready prints, as the card does in W2;
- * -oosums does the same, and after the ready line prints the data sums (src/port/sums.c), as the card does.
+ * -oosums does the same, and after the ready line prints the data sums (src/port/sums.c), as the card does;
+ * -oolevel does the same, then runs the level mode (src/port/level.c), as the card does.
  */
 #include "WL_DEF.H"
 
@@ -64,7 +65,8 @@ boolean CheckIs386 (void) { return true; }
 /* JABHACK.ASM's patch of Borland's long divide: there is none */
 void jabhack2 (void) {}
 
-/* id's start-up is done: with -ooready, its line, and the end, as on the card; with -oosums the data sums too */
+/* id's start-up is done: with -ooready, its line, and the end, as on the card; with -oosums the data sums too, and
+   with -oolevel the level mode, which ends by OO2_Finish */
 void OO2_Started (void)
 {
 	if (!ready)
@@ -72,6 +74,13 @@ void OO2_Started (void)
 	OO2_Ready ();
 	if (sums)
 		OO2_Sums ();
+	if (oo2_level >= 0)
+		OO2_Level ();
+	OO2_Finish ();
+}
+
+void OO2_Finish (void)
+{
 	ShutdownId ();
 	exit (0);
 }
@@ -89,7 +98,7 @@ unsigned OO2_RandomSeed (void)
 
 int main (int argc, char **argv)
 {
-	int i, n = 1;
+	int i, k, n = 1;
 
 	for (i = 1; i < argc; i++)
 		if (!strcmp (argv[i], "-oostop") && i + 2 < argc)
@@ -102,6 +111,17 @@ int main (int argc, char **argv)
 			ready = 1;
 		else if (!strcmp (argv[i], "-oosums"))
 			ready = sums = 1;
+		else if (!strcmp (argv[i], "-oolevel"))
+		{
+			k = OO2_LevelOption (argc - i - 1, argv + i + 1);
+			if (!k)
+			{
+				fprintf (stderr, "oo2: -oolevel takes E M (episode 0-5, map 0-9) or all\n");
+				return 2;
+			}
+			ready = 1;
+			i += k;
+		}
 		else
 			argv[n++] = argv[i];
 	_argc = n;
