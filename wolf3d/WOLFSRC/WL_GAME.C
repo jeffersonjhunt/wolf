@@ -1085,7 +1085,13 @@ void PlayDemo (int demonumber)
 	PM_CheckMainMem ();
 	fizzlein = true;
 
+#ifdef OO2_GOLDEN	/* OO-2: the golden checksums (reference/oo2ref_golden.c), step 0 before the first refresh */
+	OO2_GoldenBegin (demonumber);
+#endif
 	PlayLoop ();
+#ifdef OO2_GOLDEN	/* OO-2: the golden checksums, the demo's end */
+	OO2_GoldenEnd ();
+#endif
 
 #ifdef DEMOSEXTERN
 	UNCACHEGRCHUNK(dems[demonumber]);
@@ -1114,8 +1120,7 @@ void PlayDemo (int demonumber)
 
 void Died (void)
 {
-	float	fangle;
-	long	dx,dy;
+	long	dx,dy;	/* OO-2: no float fangle */
 	int		iangle,curangle,clockwise,counter,change;
 
 	gamestate.weapon = -1;			// take away weapon
@@ -1126,11 +1131,7 @@ void Died (void)
 	dx = killerobj->x - player->x;
 	dy = player->y - killerobj->y;
 
-	fangle = atan2(dy,dx);			// returns -pi to pi
-	if (fangle<0)
-		fangle = M_PI*2+fangle;
-
-	iangle = fangle/(M_PI*2)*ANGLES;
+	iangle = OO2_AtanAngle (dy,dx);	/* OO-2: id's float atan2, in integers (src/port/atan2.c) */
 
 	if (player->angle > iangle)
 	{

@@ -124,7 +124,7 @@ HOSTID     := WL_MAIN WL_TEXT WL_MENU WL_INTER WL_GAME WL_PLAY WL_DEBUG WL_DRAW 
 HOSTPORT   := $(wildcard src/port/*.c)
 HOSTDEV    := $(wildcard src/host/*.c)
 HOSTGOLD   := reference/oo2ref_golden.c
-HOSTCFLAGS := -x c -std=gnu89 -O1 -g -funsigned-char -fshort-enums -fwrapv -fno-strict-aliasing \
+HOSTCFLAGS := -x c -std=gnu89 -O1 -g -fcommon -funsigned-char -fshort-enums -fwrapv -fno-strict-aliasing \
               -fno-delete-null-pointer-checks -DOO2_HOST -DOO2_GOLDEN -include src/port/borland.h \
               -I$(HB)/src -Isrc/port -Isrc/host -idirafter $(HB)/shim
 # Warnings that mean an assumption the host can't keep: a pointer held in a 16-bit integer, or a call to nothing
@@ -153,9 +153,25 @@ $(HB)/src/.done: $(addprefix wolf3d/WOLFSRC/,$(addsuffix .C,$(HOSTID))) $(IDH) t
 $(HB)/oo2ref_states.c: $(HB)/src/.done reference/mkstates.py src/port/borland.h
 	for f in $(HOSTID); do $(HOSTCC) $(HOSTCFLAGS) -w -E $(HB)/src/$$f.C || exit 1; done | python3 -I reference/mkstates.py > $@
 
-$(HB)/wolf3d: $(HB)/src/.done $(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) $(HB)/oo2ref_states.c $(wildcard src/port/*.h src/host/*.h) Makefile
-	$(HOSTCC) $(HOSTCFLAGS) $(HOSTWARN) -o $@ $(addprefix $(HB)/src/,$(addsuffix .C,$(HOSTID))) \
-		$(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) $(HB)/oo2ref_states.c -lm
+# Made on the host from id's files: the float tables (the card has none) and US_RndT's table, from id's assembly
+$(HB)/mktables: tools/mktables.c | $(B)
+	mkdir -p $(HB)
+	$(HOSTCC) -O1 -Wall -Werror -o $@ $< -lm
+$(HB)/gen/tables.c: $(HB)/mktables
+	mkdir -p $(HB)/gen
+	$(HB)/mktables $@
+$(HB)/gen/rndtable.c: wolf3d/WOLFSRC/ID_US_A.ASM tools/mkrndtable.py | $(B)
+	mkdir -p $(HB)/gen
+	python3 -I tools/mkrndtable.py $< $@
+$(HB)/gen/atan.c: tools/mkatan.py | $(B)
+	mkdir -p $(HB)/gen
+	python3 -I tools/mkatan.py $@
+HOSTGEN    := $(HB)/gen/tables.c $(HB)/gen/rndtable.c $(HB)/gen/atan.c $(HB)/oo2ref_states.c
+
+$(HB)/wolf3d: $(HB)/src/.done $(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) reference/oo2ref_tables.c $(HOSTGEN) \
+		$(wildcard src/port/*.h src/host/*.h) Makefile
+	$(HOSTCC) $(HOSTCFLAGS) -DOO2_TABLES $(HOSTWARN) -o $@ $(addprefix $(HB)/src/,$(addsuffix .C,$(HOSTID))) \
+		$(HOSTPORT) $(HOSTDEV) $(HOSTGOLD) reference/oo2ref_tables.c $(HOSTGEN)
 
 # The timing log: the same reference with -DOO2REF_TIMING, in a run of its own so the goldens stay as they are.
 TIMING := $(B)/timing
@@ -170,7 +186,34 @@ $(TIMING)/TIMING.BIN: $(filter-out reference/README.md reference/goldens.sha256,
 $(B):
 	mkdir -p $(B)
 
+# The host build's unit tests (plan step 3), each against its reference, and the host's demo 0 step 0 against the
+# golden. The game data is needed: a missing file fails. (make hosttest, plan step 6, runs the four demos.) The
+# run folder's files are written over each time (wolf3d truncates GOLDEN.TXT and TABLES.BIN).
+HOSTUNITCC := $(HOSTCC) -O2 -std=gnu99 -ffp-contract=off -Isrc/port
+
+$(HB)/atantest: test/host/atantest.c src/port/atan2.c $(HB)/gen/atan.c src/port/oo2port.h
+	$(HOSTUNITCC) -DOO2_ATANTEST -o $@ test/host/atantest.c src/port/atan2.c $(HB)/gen/atan.c -lm
+$(HB)/fixedtest: test/host/fixedtest.c src/port/fixed.c $(HB)/gen/tables.c
+	$(HOSTUNITCC) -o $@ test/host/fixedtest.c src/port/fixed.c $(HB)/gen/tables.c
+$(HB)/hufftest: test/host/hufftest.c src/port/huff.c
+	$(HOSTUNITCC) -o $@ test/host/hufftest.c src/port/huff.c
+
+hostunit: $(HB)/wolf3d $(HB)/atantest $(HB)/fixedtest $(HB)/hufftest $(GOLDENS)/GOLDEN.TXT $(APPDATA) $(CONFIG)
+	python3 -I tools/mkatan.py $(HB)/gen/atan.c
+	$(HB)/atantest
+	$(HB)/fixedtest
+	$(HB)/hufftest $(DATA)/VGAHEAD.WL6 $(DATA)/VGAGRAPH.WL6 $(DATA)/VGADICT.WL6 $(HB)/huff.bin
+	python3 -I test/host/hufftest.py $(DATA)/VGAHEAD.WL6 $(DATA)/VGAGRAPH.WL6 $(DATA)/VGADICT.WL6 $(HB)/huff.bin
+	python3 -I test/host/rndtest.py $(HB)/gen/rndtable.c reference/id_us_a.S
+	mkdir -p $(HB)/run
+	for f in $(APPDATA) $(CONFIG); do ln -sf $(CURDIR)/$$f $(HB)/run/ || exit 1; done
+	cd $(HB)/run && ../wolf3d -oostop 0 0
+	python3 -I tools/ref/tables.py compare $(GOLDENS)/TABLES.BIN $(HB)/run/TABLES.BIN
+	head -1 $(GOLDENS)/GOLDEN.TXT | tr -d '\r' > $(HB)/run/want.txt
+	tr -d '\r' < $(HB)/run/GOLDEN.TXT > $(HB)/run/got.txt
+	test -s $(HB)/run/want.txt && cmp $(HB)/run/want.txt $(HB)/run/got.txt && echo "host: demo 0 step 0 matches the golden: $$(cat $(HB)/run/got.txt)"
+
 clean:
 	rm -rf $(B)
 
-.PHONY: all sdk data card run test goldens timing host clean
+.PHONY: all sdk data card run test goldens timing host hostunit clean

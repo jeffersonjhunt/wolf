@@ -6,7 +6,10 @@
  * Only unsigned 32-bit arithmetic, so the result is the same at any int width and nothing depends on how C
  * shifts or overflows a signed number.
  */
-#include "WL_DEF.H"
+#include <stdint.h>
+
+typedef int32_t fixed;			/* WL_DEF.H's: id's long */
+void Quit (char *error);		/* id's, in WL_MAIN.C */
 
 /*
  * FixedByFrac: a 16.16 two's complement number times a fraction given as sign and magnitude (bit 31 the sign, the

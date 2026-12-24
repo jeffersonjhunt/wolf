@@ -50,7 +50,8 @@ fixed	mindist		= MINDIST;
 //
 int			pixelangle[MAXVIEWWIDTH];
 long		far finetangent[FINEANGLES/4];
-fixed 		far sintable[ANGLES+ANGLES/4],far *costable = sintable+(ANGLES/4);
+fixed 		far sintable[ANGLES+ANGLES/4+1],far *costable = sintable+(ANGLES/4);	/* OO-2: one more, for the entry
+															   BuildTables writes past the end */
 
 //
 // refresh variables

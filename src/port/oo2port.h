@@ -18,6 +18,48 @@ void OO2_HuffExpand (const unsigned char *source, unsigned char *dest, int32_t l
 /* The text screen id leaves on the way out: n bytes of characters and attributes, 80x25 */
 void OO2_TextScreen (const unsigned char *text, unsigned n);
 
+/* The golden checksums (reference/oo2ref_golden.c), by the platform's hooks: the demo's start, each step, its end,
+   and after the last demo */
+void OO2_GoldenBegin (int demonumber);
+void OO2_GoldenStep (void);
+void OO2_GoldenEnd (void);
+void OO2_GoldenClose (void);
+
+/* id's main, which the platform's calls */
+void OO2_Main (void);
+
+/* The platform's seed for US_InitRndT (TRUE): DOS's clock was id's; the host's is 0, so no run takes the time */
+unsigned OO2_RandomSeed (void);
+
+/* The tables id's BuildTables and CalcProjection made with float and double, made on the host by
+   tools/mktables.c into build/gen/tables.c: sintable with the one entry past its end that BuildTables writes,
+   and CalcProjection's results for every view width SetViewSize can be given (16 to 320, by 16) */
+extern const int32_t oo2_finetangent[900];
+extern const int32_t oo2_sintable[451];
+struct oo2_projection
+{
+	uint16_t viewwidth;
+	int32_t scale, heightnumerator;
+	int16_t minheightdiv;
+	const int16_t *pixelangle;
+};
+extern const struct oo2_projection oo2_projections[20];
+
+/* id's aim, atan2 through floats (T_Launch and the others), in integers: the answer in ANGLES (0-359) for the
+   direction (dx,dy), |dx| and |dy| below 2**22. src/port/atan2.c; its table is made by tools/mkatan.py. */
+int16_t OO2_AtanAngle (int32_t dy, int32_t dx);
+struct oo2_atansep
+{
+	uint32_t u, w;				/* the separator's direction, turned into the quadrant */
+	int16_t value;				/* the answer from it on */
+};
+struct oo2_atanquad
+{
+	int16_t base, n;			/* the answer on the quadrant's first axis, and the separators in it */
+	const struct oo2_atansep *sep;
+};
+extern const struct oo2_atanquad oo2_atanquads[4];
+
 /* The drawing, which is the platform's (src/host: nothing, in W1) */
 void OO2_ScalePost (void);                 /* WL_DRAW's ScalePost: postx, postwidth, postsource, wallheight */
 void OO2_ClearView (unsigned ceiling);     /* WL_DRAW's VGAClearScreen */

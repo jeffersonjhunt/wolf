@@ -1624,15 +1624,11 @@ void SpawnDeath (int tilex, int tiley)
 void T_Launch (objtype *ob)
 {
 	long	deltax,deltay;
-	float	angle;
-	int		iangle;
+	int		iangle;	/* OO-2: no float angle */
 
 	deltax = player->x - ob->x;
 	deltay = ob->y - player->y;
-	angle = atan2 (deltay,deltax);
-	if (angle<0)
-		angle = M_PI*2+angle;
-	iangle = angle/(M_PI*2)*ANGLES;
+	iangle = OO2_AtanAngle (deltay,deltax);	/* OO-2: id's float atan2, in integers (src/port/atan2.c) */
 	if (ob->obclass == deathobj)
 	{
 		T_Shoot (ob);
@@ -2299,15 +2295,11 @@ void SpawnFat (int tilex, int tiley)
 void T_SchabbThrow (objtype *ob)
 {
 	long	deltax,deltay;
-	float	angle;
-	int		iangle;
+	int		iangle;	/* OO-2: no float angle */
 
 	deltax = player->x - ob->x;
 	deltay = ob->y - player->y;
-	angle = atan2 (deltay,deltax);
-	if (angle<0)
-		angle = M_PI*2+angle;
-	iangle = angle/(M_PI*2)*ANGLES;
+	iangle = OO2_AtanAngle (deltay,deltax);	/* OO-2: id's float atan2, in integers (src/port/atan2.c) */
 
 	GetNewActor ();
 	new->state = &s_needle1;
@@ -2339,15 +2331,11 @@ void T_SchabbThrow (objtype *ob)
 void T_GiftThrow (objtype *ob)
 {
 	long	deltax,deltay;
-	float	angle;
-	int		iangle;
+	int		iangle;	/* OO-2: no float angle */
 
 	deltax = player->x - ob->x;
 	deltay = ob->y - player->y;
-	angle = atan2 (deltay,deltax);
-	if (angle<0)
-		angle = M_PI*2+angle;
-	iangle = angle/(M_PI*2)*ANGLES;
+	iangle = OO2_AtanAngle (deltay,deltax);	/* OO-2: id's float atan2, in integers (src/port/atan2.c) */
 
 	GetNewActor ();
 	new->state = &s_rocket;
@@ -2933,15 +2921,11 @@ void A_Slurpie (objtype *ob)
 void T_FakeFire (objtype *ob)
 {
 	long	deltax,deltay;
-	float	angle;
-	int		iangle;
+	int		iangle;	/* OO-2: no float angle */
 
 	deltax = player->x - ob->x;
 	deltay = ob->y - player->y;
-	angle = atan2 (deltay,deltax);
-	if (angle<0)
-		angle = M_PI*2+angle;
-	iangle = angle/(M_PI*2)*ANGLES;
+	iangle = OO2_AtanAngle (deltay,deltax);	/* OO-2: id's float atan2, in integers (src/port/atan2.c) */
 
 	GetNewActor ();
 	new->state = &s_fire1;
@@ -3764,8 +3748,7 @@ boolean	CheckPosition (objtype *ob)
 
 void	A_StartDeathCam (objtype *ob)
 {
-	long	dx,dy;
-	float	fangle;
+	long	dx,dy;	/* OO-2: no float fangle */
 	long    xmove,ymove;
 	long	dist;
 	int		temp,i;
@@ -3812,11 +3795,7 @@ void	A_StartDeathCam (objtype *ob)
 	dx = ob->x - player->x;
 	dy = player->y - ob->y;
 
-	fangle = atan2(dy,dx);			// returns -pi to pi
-	if (fangle<0)
-		fangle = M_PI*2+fangle;
-
-	player->angle = fangle/(M_PI*2)*ANGLES;
+	player->angle = OO2_AtanAngle (dy,dx);	/* OO-2: id's float atan2, in integers (src/port/atan2.c) */
 
 //
 // try to position as close as possible without being in a wall
