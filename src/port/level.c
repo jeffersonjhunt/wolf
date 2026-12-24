@@ -44,7 +44,7 @@
  *
  * On E1M1 (map 0) each actor, static and door has a line of its own as well, so that a mismatch names it:
  *
- *   wolf: level 0 PHASE actor I class C tile X,Y state S CRC
+ *   wolf: level 0 PHASE actor I class C tile X,Y state S tics T CRC
  *   wolf: level 0 PHASE static I shape S tile X,Y CRC
  *   wolf: level 0 PHASE door I tile X,Y action A CRC
  *
@@ -216,8 +216,8 @@ static void actors (void)
 		put32 (ob->transx); put32 (ob->transy); put16 (ob->angle); put16 (ob->hitpoints); put32 (ob->speed);
 		put16 (ob->temp1); put16 (ob->temp2); put16 (ob->temp3); put16 (objnum (ob->next));
 		put16 (objnum (ob->prev));
-		sprintf (clear, "class %u tile %u,%u state %u", (unsigned)ob->obclass, ob->tilex, ob->tiley,
-				 statenum (ob->state));
+		sprintf (clear, "class %u tile %u,%u state %u tics %d", (unsigned)ob->obclass, ob->tilex, ob->tiley,
+				 statenum (ob->state), (int)ob->ticcount);
 		record ("actor", objnum (ob), clear);
 		flush ();
 	}

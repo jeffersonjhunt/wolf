@@ -191,7 +191,8 @@ compares the two ready lines, and `tools/levelcheck.py` the level lines, entry b
 piece and record, with sumcheck's rules: an entry that differs, is missing, is extra or appears twice fails, and
 so does a `wolf: levels` count that doesn't match. It also fails if the host has no E1M1 line at load or at the
 tic for a piece or a kind of record, if E1M1's tic lines are its load lines in the actors, `gamestate`, the
-globals or `spotvis` (the tic changed nothing), if a kind of record's CRCs are all the same, or if a piece's
+globals or `spotvis` (the tic changed nothing), if no actor's state or `ticcount` differs between the two (no
+actor thought: the cast alone changes the clock, `spotvis` and the view), if a kind of record's CRCs are all the same, or if a piece's
 CRCs are the same on every map (except `grcached`: no level load caches a graphics chunk, so it is the same on
 each).
 

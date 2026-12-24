@@ -20,7 +20,9 @@ entry, on:
   and phase with pieces and no "unknown" line;
 - a host with no E1M1 entries at load and at the tic, no per-record lines for E1M1, or a piece missing from a
   phase it prints;
-- E1M1's tic lines the same as its load lines in actors, gamestate, globals or spotvis: the tic changed nothing;
+- E1M1's tic lines the same as its load lines in actors, gamestate, globals or spotvis, or no actor whose state or
+  ticcount (its record line's "state S tics T") differs between the two: the tic changed nothing, or no actor
+  thought (the clock, spotvis and the view's fields change by the cast alone);
 - a kind of record (actor, static, door) whose CRCs, in the host's list, are all the same, and, where the host has
   more than one map, a piece whose CRCs across the maps are all the same, because a compare like that would
   compare nothing there. grcached is left out of the second: no level load caches a graphics chunk (id's start-up
@@ -120,6 +122,17 @@ def guards(host, problems):
             host.get((0, "tic", p, -1))]
     if same:
         problems.append("the tic changed nothing: E1M1's tic lines are its load lines in %s" % ", ".join(same))
+    thought = 0
+    for k, v in host.items():
+        if k[:3] == (0, "load", "actor") and (0, "tic", "actor", k[3]) in host:
+            w = host[(0, "tic", "actor", k[3])]
+            if "tics" not in v or "tics" not in w:
+                problems.append("the host's E1M1 actor %d has no 'state S tics T'" % k[3])
+                break
+            if v[v.index("state"):-1] != w[w.index("state"):-1]:
+                thought += 1
+    if not thought:
+        problems.append("no actor thought in the tic: no E1M1 actor's state or ticcount differs between load and tic")
     for r in RECORDS:
         crcs = {v[-1] for k, v in host.items() if k[2] == r}
         if len([k for k in host if k[2] == r]) > 1 and len(crcs) < 2:
