@@ -145,7 +145,7 @@ IDH        := $(wildcard wolf3d/WOLFSRC/*.H)
 host: $(HB)/wolf3d
 
 # id's files rewritten, each checked; their lower-case names (WL_MENU.C includes "wl_def.h") and Borland's empty
-# headers (borland.h includes the real ones).
+# headers in both cases (borland.h includes the real ones; -idirafter, so a real header of the same name wins).
 $(HB)/src/.done: $(addprefix wolf3d/WOLFSRC/,$(addsuffix .C,$(HOSTID))) $(IDH) tools/host16.py | $(B)
 	rm -rf $(HB)/src $(HB)/shim
 	mkdir -p $(HB)/src $(HB)/shim/SYS
@@ -154,7 +154,7 @@ $(HB)/src/.done: $(addprefix wolf3d/WOLFSRC/,$(addsuffix .C,$(HOSTID))) $(IDH) t
 	for f in $(HB)/src/*.H; do b=$$(basename $$f); l=$$(echo $$b | tr A-Z a-z); \
 		[ -e $(HB)/src/$$l ] || ln -s $$b $(HB)/src/$$l; done   # on a file system that minds case
 	for h in ALLOC CTYPE DOS ERRNO FCNTL IO MEM PROCESS STDIO STDLIB STRING VALUES DIR BIOS MATH TIME CONIO; do \
-		: > $(HB)/shim/$$h.H; done
+		: > $(HB)/shim/$$h.H; : > $(HB)/shim/$$(echo $$h | tr A-Z a-z).h; done   # id includes both <CONIO.H> and <conio.h>
 	: > '$(HB)/shim/SYS\STAT.H'
 	touch $@
 

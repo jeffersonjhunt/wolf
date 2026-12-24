@@ -286,3 +286,18 @@ recommended"**:
    (section 1).
 3. **`postsource`'s high word holds the page number** (WL_DRAW.C's Hit routines), not a segment, which the port
    has none of; ScalePost takes the page by `PM_GetPage`. **For W5 and W6**, whose ScalePost draws.
+
+### What steps 4 to 6 found, and the review round (2026-12-23)
+
+The owner, 2026-12-23, on wolf issue 6: **"as recommended"**:
+
+1. **The demos hold the sound rule only to a window.** The host's sound end can move from 1 tic earlier to 2 tics
+   later than rule 1a puts it without changing any of the four demos. The window is held only by demo 1's chaingun
+   sound, the one place the logic reads a sound. Rule 1a stays as decided: `tools/ref/timing.py` checks it against
+   the reference's own log. **The sound model's planted fault is the rate:** `T + 1 + len` in place of
+   `T + 1 + ceil(len/2)`, which `make hosttest` catches at demo 1 step 1149.
+2. **The digitised sounds' end, `ceil(len/100)` tics, is the port's own choice.** id's digitised sounds play at
+   7 kHz, and the port ends each one after that many tics. No logic reads it: GETGATLINGSND's digitised
+   replacement leaves the AdLib sound's SoundNumber, which UpdateFace reads.
+3. **`make clean` stays a full clean:** it takes the goldens with it, and `make hostunit` and `make hosttest` then
+   ask for `make goldens` and `make golddump` to be run, under the gate.

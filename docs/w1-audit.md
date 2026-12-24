@@ -34,6 +34,16 @@ It then reports two kinds of finding:
 
 Constant expressions are left out. A macro is reported where it is used.
 
+What the pass doesn't see (the W1 review, 2026-12-23). None of these differs in id's 14 files today, but a change to
+them isn't caught:
+- **hex constants from 0x8000 to 0xFFFF** are typed as C gives them on a 32-bit `int` (signed `int`), where oocc gives
+  them `unsigned int`; an expression they make unsigned on the card isn't reported;
+- **compound `/=`, `%=` and `>>=`** get no sign check, only their plain forms do;
+- **unary `-` and `~` on an `unsigned int`** aren't reported, though the card keeps the result to 16 bits unsigned and
+  the host widens it to a signed 32-bit value;
+- **constant expressions** are skipped, though oocc folds them at 16 bits: a constant that overflows 16 bits folds
+  differently on the two machines.
+
 `tools/audit16.py` compares the findings with `tools/audit16/reviewed.txt`. Each line of that list holds a finding: the
 file, the line's text and what was found. Each finding is followed by why the two machines give the same answer there.
 
@@ -75,7 +85,10 @@ cast costs nothing, and on the host it makes the value the card's:
 ## The sanitizer runs
 
 - **AddressSanitizer and UndefinedBehaviorSanitizer** (gcc, `-fsanitize=address,undefined`, `-fwrapv` as built), over
-  the four demos to their end. They found no memory error.
+  the four demos to their end. They found no memory error in id's code.
+  - Twelve reports on `gamepal`, which id's ID_VH.H declares as one byte (`extern byte far gamepal`, used as
+    `&gamepal`) and the port defines as the 768-byte palette (src/host/linked.c): the reads past its first byte are
+    within the real object, as on the card. Harmless.
   - Four misaligned loads, all reads of id's byte-packed data, harmless on arm64 and absent on the card (the 65816
     has no alignment):
     - `GRFILEPOS` (ID_CA.C), a 32-bit read of VGAHEAD's 3-byte offsets;
@@ -95,3 +108,15 @@ cast costs nothing, and on the host it makes the value the card's:
 ## oocc's own warnings
 
 Those come with the card's build of the logic, W2 onwards (as DOOM's `make oocheck`).
+
+## What the goldens don't cover
+
+The per-step checksum (reference/oo2ref_golden.c) is the state the demos compare. It leaves out:
+- the static objects (`statobjlist`);
+- the tile map and `actorat`;
+- `areaconnect` and `areabyplayer`;
+- the actors' `speed`, `temp1` to `temp3` and `areanumber`;
+- the player's weapon and face state (`gamestate.weapon`, `chosenweapon`, `weaponframe`, `faceframe`).
+
+A difference there shows only when it reaches a field the checksum covers, a step or more later. Widening the
+checksum would mean new goldens, which comes back to the owner.
