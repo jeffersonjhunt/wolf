@@ -123,12 +123,14 @@ int main (int argc, char **argv)
 				return 2;
 			}
 		}
+#ifdef OO2_GOLDBUF	/* the binary search is the buffered checksums' (wolf3d-plain has none) */
 		else if (!strcmp (argv[i], "-oostates"))	/* make hostunit's check of the golden's state lookup */
 		{
 			unsigned oo2ref_golden_statecheck (void);
 
 			return oo2ref_golden_statecheck () ? 1 : 0;
 		}
+#endif
 		else if (!strcmp (argv[i], "-ooready"))
 			ready = 1;
 		else if (!strcmp (argv[i], "-oosums"))
