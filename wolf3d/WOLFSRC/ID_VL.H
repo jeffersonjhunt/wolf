@@ -98,20 +98,13 @@ extern	unsigned	bordercolor;
 // VGA hardware routines
 //
 
-#define VGAWRITEMODE(x) asm{\
-cli;\
-mov dx,GC_INDEX;\
-mov al,GC_MODE;\
-out dx,al;\
-inc dx;\
-in al,dx;\
-and al,252;\
-or al,x;\
-out dx,al;\
-sti;}
-
-#define VGAMAPMASK(x) asm{cli;mov dx,SC_INDEX;mov al,SC_MAPMASK;mov ah,x;out dx,ax;sti;}
-#define VGAREADMAP(x) asm{cli;mov dx,GC_INDEX;mov al,GC_READMAP;mov ah,x;out dx,ax;sti;}
+/* OO-2: the VGA's registers are the platform's video layer's, not inline asm */
+void VL_VGAWriteMode (int x);
+void VL_VGAMapMask (int x);
+void VL_VGAReadMap (int x);
+#define VGAWRITEMODE(x) VL_VGAWriteMode(x)
+#define VGAMAPMASK(x) VL_VGAMapMask(x)
+#define VGAREADMAP(x) VL_VGAReadMap(x)
 
 
 void VL_Startup (void);

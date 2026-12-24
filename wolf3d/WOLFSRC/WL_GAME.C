@@ -671,13 +671,13 @@ void SetupGameLevel (void)
 			{
 			// solid wall
 				tilemap[x][y] = tile;
-				(unsigned)actorat[x][y] = tile;
+				actorat[x][y] = (objtype *)(uintptr_t)(tile);	/* OO-2: a pointer is wider than unsigned on the port */
 			}
 			else
 			{
 			// area floor
 				tilemap[x][y] = 0;
-				(unsigned)actorat[x][y] = 0;
+				actorat[x][y] = (objtype *)(uintptr_t)(0);	/* OO-2: a pointer is wider than unsigned on the port */
 			}
 		}
 
@@ -734,7 +734,7 @@ void SetupGameLevel (void)
 			if (tile == AMBUSHTILE)
 			{
 				tilemap[x][y] = 0;
-				if ( (unsigned)actorat[x][y] == AMBUSHTILE)
+				if ( (uintptr_t)actorat[x][y] == AMBUSHTILE)	/* OO-2: a pointer is wider than unsigned on the port */
 					actorat[x][y] = NULL;
 
 				if (*map >= AREATILE)
@@ -1066,7 +1066,8 @@ void PlayDemo (int demonumber)
 	NewGame (1,0);
 	gamestate.mapon = *demoptr++;
 	gamestate.difficulty = gd_hard;
-	length = *((unsigned far *)demoptr)++;
+	length = *(unsigned far *)demoptr;	/* OO-2: a cast is not an lvalue: read the word, then step past it */
+	demoptr += sizeof(unsigned);
 	demoptr++;
 	lastdemoptr = demoptr-4+length;
 
@@ -1084,7 +1085,13 @@ void PlayDemo (int demonumber)
 	PM_CheckMainMem ();
 	fizzlein = true;
 
+#ifdef OO2_GOLDEN	/* OO-2: the golden checksums (reference/oo2ref_golden.c), step 0 before the first refresh */
+	OO2_GoldenBegin (demonumber);
+#endif
 	PlayLoop ();
+#ifdef OO2_GOLDEN	/* OO-2: the golden checksums, the demo's end */
+	OO2_GoldenEnd ();
+#endif
 
 #ifdef DEMOSEXTERN
 	UNCACHEGRCHUNK(dems[demonumber]);
@@ -1113,8 +1120,7 @@ void PlayDemo (int demonumber)
 
 void Died (void)
 {
-	float	fangle;
-	long	dx,dy;
+	long	dx,dy;	/* OO-2: no float fangle */
 	int		iangle,curangle,clockwise,counter,change;
 
 	gamestate.weapon = -1;			// take away weapon
@@ -1125,11 +1131,7 @@ void Died (void)
 	dx = killerobj->x - player->x;
 	dy = player->y - killerobj->y;
 
-	fangle = atan2(dy,dx);			// returns -pi to pi
-	if (fangle<0)
-		fangle = M_PI*2+fangle;
-
-	iangle = fangle/(M_PI*2)*ANGLES;
+	iangle = OO2_AtanAngle (dy,dx);	/* OO-2: id's float atan2, in integers (src/port/atan2.c) */
 
 	if (player->angle > iangle)
 	{
@@ -1295,7 +1297,7 @@ startplayloop:
 
 				while(TimeCount < lasttimecount+150)
 				//while(DigiPlaying!=false)
-					SD_Poll();
+					SD_Poll(), pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 			}
 			else
 				SD_WaitSoundDone();

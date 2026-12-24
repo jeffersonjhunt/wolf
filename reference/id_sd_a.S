@@ -149,6 +149,13 @@ SDL_SetDS:
 	dec	WORD PTR [alLengthLeft]
 	jnz	\p\()_noal
 
+#ifdef OO2REF_TIMING	/* OO-2 reference: the timing log (oo2ref_timing.c): when an AdLib sound runs out, by interrupt count */
+	mov	ax, WORD PTR [SoundNumber]
+	mov	WORD PTR [oo2ref_alendsound], ax
+	mov	ax, WORD PTR [HackCount]
+	mov	WORD PTR [oo2ref_alendhack], ax
+	inc	WORD PTR [oo2ref_alends]
+#endif
 	mov	ax, 0
 	mov	WORD PTR [alSound], ax		/* Zero the pointer */
 	mov	WORD PTR [alSound+2], ax

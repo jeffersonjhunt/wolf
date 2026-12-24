@@ -42,6 +42,7 @@ game data missing fails the build.
 | [omf2c.py](omf2c.py) | id's two OMF data objects (GAMEPAL, SIGNON) as assembly |
 | [oo2ref_golden.c](oo2ref_golden.c), [mkstates.py](mkstates.py) | the checksums (S4's README, "(c) The checksums") |
 | [oo2ref_tables.c](oo2ref_tables.c) | TABLES.BIN |
+| [oo2ref_timing.c](oo2ref_timing.c) | the timing log, built only by `make timing` (below) |
 | [Dockerfile](Dockerfile), [dosbox.conf](dosbox.conf) | the image, and the DOSBox-X machine: a 386 at a fixed 25,000 cycles, SB16 with OPL2, XMS, no EMS |
 | [goldens.sha256](goldens.sha256) | the SHA-256s of GOLDEN.TXT and TABLES.BIN |
 
@@ -63,3 +64,16 @@ id's 450 and the one past the end that BuildTables writes; oo2ref.patch makes ro
 `python3 -I tools/ref/tables.py dump build/goldens/TABLES.BIN` prints every entry.
 
 Writing it changes nothing the checksums cover: GOLDEN.TXT is the same with it as without (S4's SHA-256).
+
+## The timing log
+
+`make timing` builds the reference again with `-DOO2REF_TIMING` and plays the four demos into `build/timing/`
+(the goldens' own build has no such define, so they stay as they are). [oo2ref_timing.c](oo2ref_timing.c) logs, by
+ID_SD's count of timer interrupts (`HackCount`, 700 a second with AdLib music), each step's start and how late its
+wait found `TimeCount`, the end of its drawing, each `SD_PlaySound` with what was playing and the priorities, each
+AdLib sound's start and length and when the timer interrupt found it run out (a hook in `id_sd_a.S`'s DOFX), and
+what UpdateFace found playing. The records stay in memory until each demo's end, so the log takes no disk time while
+a demo plays. `make timing` checks that this run's GOLDEN.TXT and TABLES.BIN are the goldens', then
+[../tools/ref/timing.py](../tools/ref/timing.py) replays the log's sounds in the host's model, where a step's logic
+and drawing take no time (docs/w1-host-plan.md, section 3), and fails where the model and the reference disagree on
+what the logic reads.

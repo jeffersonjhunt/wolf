@@ -146,7 +146,7 @@ void SpawnStatic (int tilex, int tiley, int type)
 	switch (statinfo[type].type)
 	{
 	case block:
-		(unsigned)actorat[tilex][tiley] = 1;		// consider it a blocking tile
+		actorat[tilex][tiley] = (objtype *)(uintptr_t)(1);		// consider it a blocking tile	/* OO-2: a pointer is wider than unsigned on the port */
 	case dressing:
 		laststatobj->flags = 0;
 		break;
@@ -362,7 +362,7 @@ void SpawnDoor (int tilex, int tiley, boolean vertical, int lock)
 	lastdoorobj->lock = lock;
 	lastdoorobj->action = dr_closed;
 
-	(unsigned)actorat[tilex][tiley] = doornum | 0x80;	// consider it a solid wall
+	actorat[tilex][tiley] = (objtype *)(uintptr_t)(doornum | 0x80);	// consider it a solid wall	/* OO-2: a pointer is wider than unsigned on the port */
 
 //
 // make the door tile a special tile, and mark the adjacent tiles
@@ -479,8 +479,8 @@ void CloseDoor (int door)
 //
 // make the door space solid
 //
-	(unsigned)actorat[tilex][tiley]
-		= door | 0x80;
+	actorat[tilex][tiley]
+		= (objtype *)(uintptr_t)(door | 0x80);	/* OO-2: a pointer is wider than unsigned on the port */
 }
 
 
@@ -624,7 +624,7 @@ void DoorClosing (int door)
 	tilex = doorobjlist[door].tilex;
 	tiley = doorobjlist[door].tiley;
 
-	if ( ((unsigned)actorat[tilex][tiley] != (door | 0x80))
+	if ( ((uintptr_t)actorat[tilex][tiley] != (door | 0x80)) /* OO-2: a pointer is wider than unsigned on the port */
 	|| (player->tilex == tilex && player->tiley == tiley) )
 	{			// something got inside the door
 		OpenDoor (door);
@@ -749,8 +749,8 @@ void PushWall (int checkx, int checky, int dir)
 			SD_PlaySound (NOWAYSND);
 			return;
 		}
-		(unsigned)actorat[checkx][checky-1] =
-		tilemap[checkx][checky-1] = oldtile;
+		actorat[checkx][checky-1] = (objtype *)(uintptr_t)(
+		tilemap[checkx][checky-1] = oldtile);	/* OO-2: a pointer is wider than unsigned on the port */
 		break;
 
 	case di_east:
@@ -759,8 +759,8 @@ void PushWall (int checkx, int checky, int dir)
 			SD_PlaySound (NOWAYSND);
 			return;
 		}
-		(unsigned)actorat[checkx+1][checky] =
-		tilemap[checkx+1][checky] = oldtile;
+		actorat[checkx+1][checky] = (objtype *)(uintptr_t)(
+		tilemap[checkx+1][checky] = oldtile);	/* OO-2: a pointer is wider than unsigned on the port */
 		break;
 
 	case di_south:
@@ -769,8 +769,8 @@ void PushWall (int checkx, int checky, int dir)
 			SD_PlaySound (NOWAYSND);
 			return;
 		}
-		(unsigned)actorat[checkx][checky+1] =
-		tilemap[checkx][checky+1] = oldtile;
+		actorat[checkx][checky+1] = (objtype *)(uintptr_t)(
+		tilemap[checkx][checky+1] = oldtile);	/* OO-2: a pointer is wider than unsigned on the port */
 		break;
 
 	case di_west:
@@ -779,8 +779,8 @@ void PushWall (int checkx, int checky, int dir)
 			SD_PlaySound (NOWAYSND);
 			return;
 		}
-		(unsigned)actorat[checkx-1][checky] =
-		tilemap[checkx-1][checky] = oldtile;
+		actorat[checkx-1][checky] = (objtype *)(uintptr_t)(
+		tilemap[checkx-1][checky] = oldtile);	/* OO-2: a pointer is wider than unsigned on the port */
 		break;
 	}
 
@@ -826,7 +826,7 @@ void MovePWalls (void)
 		// the tile can now be walked into
 		//
 		tilemap[pwallx][pwally] = 0;
-		(unsigned)actorat[pwallx][pwally] = 0;
+		actorat[pwallx][pwally] = (objtype *)(uintptr_t)(0);	/* OO-2: a pointer is wider than unsigned on the port */
 		*(mapsegs[0]+farmapylookup[pwally]+pwallx) = player->areanumber+AREATILE;
 
 		//
@@ -851,8 +851,8 @@ void MovePWalls (void)
 					pwallstate = 0;
 					return;
 				}
-				(unsigned)actorat[pwallx][pwally-1] =
-				tilemap[pwallx][pwally-1] = oldtile;
+				actorat[pwallx][pwally-1] = (objtype *)(uintptr_t)(
+				tilemap[pwallx][pwally-1] = oldtile);	/* OO-2: a pointer is wider than unsigned on the port */
 				break;
 
 			case di_east:
@@ -862,8 +862,8 @@ void MovePWalls (void)
 					pwallstate = 0;
 					return;
 				}
-				(unsigned)actorat[pwallx+1][pwally] =
-				tilemap[pwallx+1][pwally] = oldtile;
+				actorat[pwallx+1][pwally] = (objtype *)(uintptr_t)(
+				tilemap[pwallx+1][pwally] = oldtile);	/* OO-2: a pointer is wider than unsigned on the port */
 				break;
 
 			case di_south:
@@ -873,8 +873,8 @@ void MovePWalls (void)
 					pwallstate = 0;
 					return;
 				}
-				(unsigned)actorat[pwallx][pwally+1] =
-				tilemap[pwallx][pwally+1] = oldtile;
+				actorat[pwallx][pwally+1] = (objtype *)(uintptr_t)(
+				tilemap[pwallx][pwally+1] = oldtile);	/* OO-2: a pointer is wider than unsigned on the port */
 				break;
 
 			case di_west:
@@ -884,8 +884,8 @@ void MovePWalls (void)
 					pwallstate = 0;
 					return;
 				}
-				(unsigned)actorat[pwallx-1][pwally] =
-				tilemap[pwallx-1][pwally] = oldtile;
+				actorat[pwallx-1][pwally] = (objtype *)(uintptr_t)(
+				tilemap[pwallx-1][pwally] = oldtile);	/* OO-2: a pointer is wider than unsigned on the port */
 				break;
 			}
 

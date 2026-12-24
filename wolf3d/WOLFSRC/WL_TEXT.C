@@ -166,7 +166,7 @@ void	TimedPicCommand (void)
 //
 	TimeCount = 0;
 	while (TimeCount < picdelay)
-	;
+		pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 
 //
 // draw pic

@@ -2,6 +2,7 @@
 
     python3 -I tools/ref/tables.py check TABLES.BIN    is it whole, at the demos' view size, and not all one value?
     python3 -I tools/ref/tables.py dump TABLES.BIN     every record, one line an entry: "name index value"
+    python3 -I tools/ref/tables.py compare REF NEW     both pass check, and NEW's every entry is REF's
 
 The port's host build checks its own tables against the dump entry by entry (docs/w1-host-plan.md). Values are
 printed as the C types hold them: the 16-bit ones signed, the 32-bit ones signed (sintable's sign bit is id's: a
@@ -67,7 +68,27 @@ def check(path):
     return t
 
 
+def compare(ref, new):
+    """The entries where new differs from ref, as lines; both must pass check."""
+    a, b = check(ref), check(new)
+    out = []
+    for name in a:
+        for i, (x, y) in enumerate(zip(a[name], b[name])):
+            if x != y:
+                out.append("%s[%d]: the reference's %d, this %d" % (name, i, x, y))
+    return out, sum(len(v) for v in a.values())
+
+
 def main(argv):
+    if len(argv) == 4 and argv[1] == "compare":
+        try:
+            diffs, n = compare(argv[2], argv[3])
+        except (OSError, ValueError) as e:
+            sys.exit("tables: %s" % e)
+        for d in diffs[:20]:
+            print("tables: " + d)
+        print("tables: %d entries compared, %d differ" % (n, len(diffs)))
+        sys.exit(1 if diffs else 0)
     if len(argv) != 3 or argv[1] not in ("check", "dump"):
         sys.exit(__doc__)
     try:

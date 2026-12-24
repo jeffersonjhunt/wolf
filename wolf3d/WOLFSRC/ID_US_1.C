@@ -121,7 +121,7 @@ static	WindowRec	wr;
 	VW_UpdateScreen();
 	IN_ClearKeysDown();
 
-asm	sti	// Let the keyboard interrupts come through
+	OO2_RestoreInts (1);	// Let the keyboard interrupts come through	/* OO-2: the platform's, not inline asm */
 
 	while (true)
 	{
@@ -289,6 +289,11 @@ US_Print(char far *s)
 {
 	char	c,far *se;
 	word	w,h;
+	char	oo2s[1024];	/* OO-2: id writes into the string, and a literal can't be written on the host */
+
+	if (strlen(s) >= sizeof(oo2s))
+		Quit("US_Print: string too long");
+	s = strcpy(oo2s,s);
 
 	while (*s)
 	{
@@ -411,6 +416,11 @@ void
 US_CPrint(char far *s)
 {
 	char	c,far *se;
+	char	oo2s[1024];	/* OO-2: id writes into the string, and a literal can't be written on the host */
+
+	if (strlen(s) >= sizeof(oo2s))
+		Quit("US_CPrint: string too long");
+	s = strcpy(oo2s,s);
 
 	while (*s)
 	{
@@ -585,6 +595,7 @@ US_LineInput(int x,int y,char *buf,char *def,boolean escok,
 				w,h,
 				len,temp;
 	longword	lasttime;
+	unsigned	flags;	/* OO-2: the interrupt mask, which the inline asm kept on the stack */
 
 	if (def)
 		strcpy(s,def);
@@ -604,15 +615,14 @@ US_LineInput(int x,int y,char *buf,char *def,boolean escok,
 		if (cursorvis)
 			USL_XORICursor(x,y,s,cursor);
 
-	asm	pushf
-	asm	cli
+		flags = OO2_DisableInts ();	/* OO-2: the platform's, not inline asm */
 
 		sc = LastScan;
 		LastScan = sc_None;
 		c = LastASCII;
 		LastASCII = key_None;
 
-	asm	popf
+		OO2_RestoreInts (flags);	/* OO-2: the platform's, not inline asm */
 
 		switch (sc)
 		{

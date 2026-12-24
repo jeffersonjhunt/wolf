@@ -9,7 +9,7 @@ CC  := ia16-elf-gcc
 # id's code was built by Borland C++ 3.0 for the 286 in the medium model: far code, near data.
 CFLAGS := -x c -mcmodel=medium -march=i286 -Os -fno-short-enums -fno-strict-aliasing -fwrapv -fno-aggressive-loop-optimizations -fno-delete-null-pointer-checks \
           -DOO2REF -DOO2REF_TABLES -include $(REF)oo2ref.h -I$(REF) -I$(SRC) -idirafter $(OUT)/shim -w $(EXTRA)
-ASFLAGS := -mcmodel=medium -march=i286
+ASFLAGS := -mcmodel=medium -march=i286 $(EXTRA)
 
 # The files of id's WOLF3D.PRJ, less Borland's startup (C0.ASM, H_LDIV.ASM: gcc-ia16 brings its own) and
 # WOLFHACK.C/WHACK_A.ASM (the floor and ceiling experiment, which nothing calls).
@@ -17,6 +17,8 @@ CSRC := WL_MAIN WL_TEXT WL_MENU WL_INTER WL_GAME WL_PLAY WL_DEBUG WL_DRAW WL_SCA
         WL_ACT1 WL_ACT2 ID_CA ID_IN ID_MM ID_PM ID_SD ID_US_1 ID_VH ID_VL
 ASRC := wl_asm wl_dr_a wl_draw_a id_sd_a id_us_a id_vh_a id_vl_a
 OBJS := $(addprefix $(OUT)/,$(addsuffix .o,$(CSRC) $(ASRC) oo2ref_lib oo2ref_golden oo2ref_tables oo2ref_states gamepal signon))
+# EXTRA=-DOO2REF_TIMING (make timing) adds the timing log (oo2ref_timing.c); the goldens' build has no EXTRA.
+OBJS += $(if $(findstring OO2REF_TIMING,$(EXTRA)),$(OUT)/oo2ref_timing.o)
 
 SHIMS := ALLOC CTYPE DOS ERRNO FCNTL IO MEM PROCESS STDIO STDLIB STRING VALUES DIR BIOS MATH TIME
 

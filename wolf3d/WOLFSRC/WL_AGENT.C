@@ -62,7 +62,7 @@ long	playerxmove,playerymove;
 
 struct atkinf
 {
-	char	tics,attack,frame;		// attack is 1 for gun, 2 for knife
+	signed char	tics,attack,frame;		// attack is 1 for gun, 2 for knife	/* OO-2: signed, as Borland's char: attack -1 ends a sequence */
 } attackinfo[4][14] =
 
 {
@@ -1142,7 +1142,7 @@ void	KnifeAttack (objtype *ob)
 	for (check=ob->next ; check ; check=check->next)
 		if ( (check->flags & FL_SHOOTABLE)
 		&& (check->flags & FL_VISABLE)
-		&& abs (check->viewx-centerx) < shootdelta
+		&& abs ((int)(check->viewx-centerx)) < shootdelta	/* OO-2: viewx wraps: the difference is 16 bits, as on the 286 */
 		)
 		{
 			if (check->transx < dist)
@@ -1200,7 +1200,7 @@ void	GunAttack (objtype *ob)
 		for (check=ob->next ; check ; check=check->next)
 			if ( (check->flags & FL_SHOOTABLE)
 			&& (check->flags & FL_VISABLE)
-			&& abs (check->viewx-centerx) < shootdelta
+			&& abs ((int)(check->viewx-centerx)) < shootdelta	/* OO-2: viewx wraps: the difference is 16 bits, as on the 286 */
 			)
 			{
 				if (check->transx < viewdist)

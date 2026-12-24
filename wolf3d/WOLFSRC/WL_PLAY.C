@@ -381,8 +381,8 @@ void PollMouseMove (void)
 	mousexmove = _CX;
 	mouseymove = _DX;
 
-	controlx += mousexmove*10/(13-mouseadjustment);
-	controly += mouseymove*20/(13-mouseadjustment);
+	controlx += (int)(mousexmove*10)/(13-mouseadjustment);	/* OO-2: the product is 16 bits, as on the 286 */
+	controly += (int)(mouseymove*20)/(13-mouseadjustment);	/* OO-2: the product is 16 bits, as on the 286 */
 }
 
 
@@ -463,7 +463,7 @@ void PollControls (void)
 	if (demoplayback)
 	{
 		while (TimeCount<lasttimecount+DEMOTICS)
-		;
+			pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 		TimeCount = lasttimecount + DEMOTICS;
 		lasttimecount += DEMOTICS;
 		tics = DEMOTICS;
@@ -474,7 +474,7 @@ void PollControls (void)
 // take DEMOTICS or more tics, and modify Timecount to reflect time taken
 //
 		while (TimeCount<lasttimecount+DEMOTICS)
-		;
+			pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 		TimeCount = lasttimecount + DEMOTICS;
 		lasttimecount += DEMOTICS;
 		tics = DEMOTICS;
@@ -499,8 +499,8 @@ void PollControls (void)
 			buttonbits >>= 1;
 		}
 
-		controlx = *demoptr++;
-		controly = *demoptr++;
+		controlx = (signed char)*demoptr++;	/* OO-2: signed, as Borland's char: a move left or back is negative */
+		controly = (signed char)*demoptr++;
 
 		if (demoptr == lastdemoptr)
 			playstate = ex_completed;		// demo is done
@@ -1004,8 +1004,8 @@ void StopMusic(void)
 	for (i = 0;i < LASTMUSIC;i++)
 		if (audiosegs[STARTMUSIC + i])
 		{
-			MM_SetPurge(&((memptr)audiosegs[STARTMUSIC + i]),3);
-			MM_SetLock(&((memptr)audiosegs[STARTMUSIC + i]),false);
+			MM_SetPurge((memptr *)&audiosegs[STARTMUSIC + i],3);	/* OO-2: the address of a cast is not C */
+			MM_SetLock((memptr *)&audiosegs[STARTMUSIC + i],false);	/* OO-2: the address of a cast is not C */
 		}
 }
 
@@ -1037,7 +1037,7 @@ void StartMusic(void)
 		mmerror = false;
 	else
 	{
-		MM_SetLock(&((memptr)audiosegs[STARTMUSIC + chunk]),true);
+		MM_SetLock((memptr *)&audiosegs[STARTMUSIC + chunk],true);	/* OO-2: the address of a cast is not C */
 		SD_StartMusic((MusicGroup far *)audiosegs[STARTMUSIC + chunk]);
 	}
 }
@@ -1427,6 +1427,10 @@ void PlayLoop (void)
 		#endif
 
 		gamestate.TimeCount+=tics;
+#ifdef OO2_GOLDEN	/* OO-2: the golden checksums, one a step of id's demo playback */
+		if (demoplayback)
+			OO2_GoldenStep ();
+#endif
 
 		SD_Poll ();
 		UpdateSoundLoc();	// JAB

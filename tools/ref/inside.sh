@@ -8,10 +8,12 @@ w=/tmp/wolfref
 rm -rf "$w" && mkdir -p "$w/wolf3d"
 tar -x -C "$w/wolf3d" -f "$out/wolf3d.tar"
 git -C "$w/wolf3d" apply --whitespace=nowarn /w/reference/oo2ref.patch
-make -f reference/Makefile SRC="$w/wolf3d/WOLFSRC" OUT="$w/obj" > "$w/make.log" 2>&1 || { tail -40 "$w/make.log"; exit 1; }
+make -f reference/Makefile SRC="$w/wolf3d/WOLFSRC" OUT="$w/obj" EXTRA="${OO2REF_EXTRA-}" > "$w/make.log" 2>&1 || { tail -40 "$w/make.log"; exit 1; }
 cp "$w/obj/WOLFREF.EXE" "$w/obj/WOLFREF.MAP" "$out/"
 echo "goldens: WOLFREF.EXE $(sha256sum "$out/WOLFREF.EXE" | cut -c1-16)"
 
+# OO2REF_EXTRA (goldens.sh's EXTRA) is added to the compiler flags; with -DOO2REF_TIMING the run also leaves
+# TIMING.BIN, and with -DOO2REF_GOLDEN_DUMP GOLDEN.BIN.
 # The four demos, headless: the headless DemoLoop plays demos 0 to 3 and quits (reference/README.md). The time
 # limit only stops a program gone wild; a run cut short has no end line for every demo and fails below.
 r=$out/run
@@ -23,6 +25,14 @@ for f in GOLDEN.TXT TABLES.BIN OUT.TXT; do
   [ -s "$r/$f" ] || { echo "goldens: the run wrote no $f" >&2; tail -5 "$r/dosbox.log" >&2; exit 1; }
   cp "$r/$f" "$out/"
 done
+case "${OO2REF_EXTRA-}" in *OO2REF_GOLDEN_DUMP*)
+  [ -s "$r/GOLDEN.BIN" ] || { echo "goldens: the run wrote no GOLDEN.BIN" >&2; exit 1; }
+  cp "$r/GOLDEN.BIN" "$out/";;
+esac
+case "${OO2REF_EXTRA-}" in *OO2REF_TIMING*)
+  [ -s "$r/TIMING.BIN" ] || { echo "goldens: the run wrote no TIMING.BIN" >&2; exit 1; }
+  cp "$r/TIMING.BIN" "$out/";;
+esac
 for d in 0 1 2 3; do
   grep -q "^$d end " "$out/GOLDEN.TXT" || { echo "goldens: demo $d did not end" >&2; tail -3 "$out/GOLDEN.TXT" >&2; exit 1; }
 done

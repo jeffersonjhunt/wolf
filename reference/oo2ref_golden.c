@@ -143,6 +143,17 @@ static void writestep (void)
 	int i;
 
 	crc = 0xfffffffful;
+#ifdef OO2REF_GOLDEN_DUMP	/* not in the checksum: the record's actors and doors, for tools/ref/golddiff.py */
+	{
+		unsigned n = 0;
+
+		for (ob = player; ob; ob = ob->next)
+			n++;
+		dumpbuf[0] = n & 0xff, dumpbuf[1] = n >> 8;
+		dumpbuf[2] = doornum & 0xff, dumpbuf[3] = doornum >> 8;
+		dumpn = 4;
+	}
+#endif
 	put16 (rndindex);
 
 	put32 (gamestate.score);
@@ -211,12 +222,18 @@ void oo2ref_golden_begin (int demonumber)
 		Quit ("oo2ref: can't write GOLDEN.TXT");
 	goldendemo = demonumber;
 	goldenstep = 0;
+#ifdef OO2REF_TIMING	/* the timing log (oo2ref_timing.c) */
+	{ void oo2ref_timing_begin (int); oo2ref_timing_begin (demonumber); }
+#endif
 	writestep ();
 }
 
 /* PlayLoop, after each step's actors have thought and the view has been drawn. */
 void oo2ref_golden_step (void)
 {
+#ifdef OO2REF_TIMING	/* the timing log (oo2ref_timing.c): the step's drawing has ended */
+	{ void oo2ref_timing_draw (void); oo2ref_timing_draw (); }
+#endif
 	writestep ();
 }
 
@@ -224,6 +241,9 @@ void oo2ref_golden_step (void)
 void oo2ref_golden_end (void)
 {
 	writeline (goldendemo, 1, goldenstep, (unsigned long)playstate);
+#ifdef OO2REF_TIMING	/* the timing log (oo2ref_timing.c), written between demos */
+	{ void oo2ref_timing_end (void); oo2ref_timing_end (); }
+#endif
 }
 
 /* The headless DemoLoop, after the last demo. */
@@ -234,5 +254,8 @@ void oo2ref_golden_close (void)
 	if (golden >= 0)
 		close (golden);
 	golden = -1;
+#ifdef OO2REF_TIMING	/* the timing log (oo2ref_timing.c) */
+	{ void oo2ref_timing_close (void); oo2ref_timing_close (); }
+#endif
 	printf ("oo2ref: during the demos the stack went %u bytes deep, of %u\n", oo2ref_stack_depth (), oo2ref_stack_room ());
 }

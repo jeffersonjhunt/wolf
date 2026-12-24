@@ -184,8 +184,8 @@ void PicturePause (void)
 	}
 #endif
 
-	asm	mov	ax,0x13
-	asm	int	0x10
+	_AX = 0x13;	/* OO-2: the BIOS's mode 13h through the platform, not inline asm */
+	geninterrupt (0x10);
 
 	dest = MK_FP(0xa000,0);
 	_fmemcpy (dest,buffer,64000);
@@ -268,7 +268,7 @@ static	char	buf[10];
 
 		US_Print("\n Address: ");
 		addr = PM_GetPageAddress(i);
-		sprintf(buf,"0x%04x",(word)addr);
+		sprintf(buf,"0x%04x",(word)(uintptr_t)addr);	/* OO-2: a pointer is wider than word on the port */
 		US_Print(buf);
 
 		if (addr)
@@ -281,7 +281,7 @@ static	char	buf[10];
 				bufferofs += 32*SCREENWIDTH;
 				postx = 128;
 				postwidth = 1;
-				postsource = ((long)((unsigned)addr))<<16;
+				postsource = ((long)i)<<16;	/* OO-2: postsource's high word names the page (WL_DRAW.C) */
 				for (x=0;x<64;x++,postx++,postsource+=64)
 				{
 					wallheight[postx] = 256;
@@ -639,7 +639,7 @@ void OverheadRefresh (void)
 				break;
 #endif
 			case actoratview:
-				tile = (unsigned)actorat[x][y];
+				tile = (unsigned)(uintptr_t)actorat[x][y];	/* OO-2: a pointer is wider than unsigned on the port */
 				break;
 			}
 

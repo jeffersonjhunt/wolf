@@ -3370,7 +3370,8 @@ void DrawHalfStep(int x,int y)
 	VW_UpdateScreen();
 	SD_PlaySound(MOVEGUN1SND);
 	TimeCount=0;
-	while(TimeCount<8);
+	while(TimeCount<8)
+		pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 }
 
 
@@ -3411,6 +3412,7 @@ void TicDelay(int count)
 	do
 	{
 		ReadAnyControl(&ci);
+		pl_idle ();	/* OO-2: the wait lets time pass (src/host/id_sd.c) */
 	} while(TimeCount<count && ci.dir!=dir_None);
 }
 
@@ -3781,7 +3783,7 @@ void StartCPMusic(int song)
 		mmerror = false;
 	else
 	{
-		MM_SetLock(&((memptr)audiosegs[STARTMUSIC + chunk]),true);
+		MM_SetLock((memptr *)&audiosegs[STARTMUSIC + chunk],true);	/* OO-2: the address of a cast is not C */
 		SD_StartMusic((MusicGroup far *)audiosegs[STARTMUSIC + chunk]);
 	}
 }

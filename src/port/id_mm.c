@@ -1,0 +1,140 @@
+/*
+ * id_mm.c: ID_MM's memory manager over a plain heap (docs/w1-host-plan.md, section 2). id's MM_GetPtr hands out
+ * blocks, each with its owner (the pointer it was given through), a purge level and a lock; when memory runs out
+ * it purges purgeable blocks, setting their owners to NULL, and compacts the rest. The game's logic never reads the
+ * allocator, so here nothing is ever purged or moved (MM_SortMem does nothing); the purge levels and locks are
+ * kept only to be checked. As id's, MM_FreePtr sets the owner to NULL, and Quits on a block it doesn't know.
+ * Blocks are zeroed, so no run depends on what memory held before.
+ */
+#include "WL_DEF.H"
+#pragma pack()			/* the manager's own list is not one of id's structs: no packing */
+
+mminfotype	mminfo;
+memptr		bufferseg;
+boolean		mmerror;
+void		(* beforesort) (void);
+void		(* aftersort) (void);
+
+typedef struct mmblock
+{
+	memptr			*owner;
+	int16_t			purge;
+	boolean			locked;
+	struct mmblock	*next;
+} mmblock;
+
+static mmblock	*blocks;
+static boolean	bombonerror = true;
+
+static mmblock *find (memptr *owner)
+{
+	mmblock *b;
+
+	for (b = blocks; b; b = b->next)
+		if (b->owner == owner)
+			return b;
+	return NULL;
+}
+
+void MM_Startup (void)
+{
+	/* What id's MM_Startup measured, as a machine with id's 640 KB would give it: InitGame wants 235,000 bytes */
+	mminfo.nearheap = 0x4000;
+	mminfo.farheap = 0x60000;
+	mminfo.EMSmem = 0;
+	mminfo.XMSmem = 0;
+	mminfo.mainmem = mminfo.nearheap + mminfo.farheap;
+	MM_GetPtr (&bufferseg,BUFFERSIZE);
+}
+
+void MM_Shutdown (void)
+{
+}
+
+void MM_MapEMS (void)
+{
+}
+
+void MM_GetPtr (memptr *baseptr,uint32_t size)
+{
+	mmblock *b = calloc (1,sizeof *b);
+
+	*baseptr = calloc (1,size ? size : 1);
+	if (!b || !*baseptr)
+	{
+		if (bombonerror)
+			Quit ("MM_GetPtr: Out of memory!");
+		mmerror = true;
+		free (b);
+		return;
+	}
+	b->owner = baseptr;
+	b->next = blocks;
+	blocks = b;
+}
+
+void MM_FreePtr (memptr *baseptr)
+{
+	mmblock **p, *b;
+
+	for (p = &blocks; (b = *p) != NULL; p = &b->next)
+		if (b->owner == baseptr)
+			break;
+	if (!b)
+		Quit ("MM_FreePtr: Block not found!");
+	*p = b->next;
+	free (*baseptr);
+	*baseptr = NULL;
+	free (b);
+}
+
+void MM_SetPurge (memptr *baseptr, int16_t purge)
+{
+	mmblock *b = find (baseptr);
+
+	if (!b)
+		Quit ("MM_SetPurge: Block not found!");
+	b->purge = purge;
+}
+
+void MM_SetLock (memptr *baseptr, boolean locked)
+{
+	mmblock *b = find (baseptr);
+
+	if (!b)
+		Quit ("MM_SetLock: Block not found!");
+	b->locked = locked;
+}
+
+void MM_SortMem (void)
+{
+	if (beforesort)
+		beforesort ();
+	if (aftersort)
+		aftersort ();
+}
+
+void MM_ShowMemory (void)
+{
+}
+
+int32_t MM_UnusedMemory (void)
+{
+	return mminfo.mainmem / 2;
+}
+
+int32_t MM_TotalFree (void)
+{
+	return mminfo.mainmem / 2;
+}
+
+void MM_BombOnError (boolean bomb)
+{
+	bombonerror = bomb;
+}
+
+/* id gives the manager the signon screen's memory back: there is nothing to give here */
+void MML_UseSpace (uint16_t segstart, uint16_t seglength)
+{
+	(void)segstart, (void)seglength;
+}

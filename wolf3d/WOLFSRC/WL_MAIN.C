@@ -93,6 +93,7 @@ void ReadConfig(void)
 	SDMode          sd;
 	SMMode          sm;
 	SDSMode         sds;
+	int				w[7];	/* OO-2: the file has Borland's 16-bit enums and booleans; oocc's are a byte */
 
 
 	if ( (file = open(configname,O_BINARY | O_RDONLY)) != -1)
@@ -102,14 +103,14 @@ void ReadConfig(void)
 	//
 		read(file,Scores,sizeof(HighScore) * MaxScores);
 
-		read(file,&sd,sizeof(sd));
-		read(file,&sm,sizeof(sm));
-		read(file,&sds,sizeof(sds));
-
-		read(file,&mouseenabled,sizeof(mouseenabled));
-		read(file,&joystickenabled,sizeof(joystickenabled));
-		read(file,&joypadenabled,sizeof(joypadenabled));
-		read(file,&joystickprogressive,sizeof(joystickprogressive));
+		read(file,w,sizeof(w));	/* OO-2: sd, sm, sds and the four booleans, each 16 bits */
+		sd = w[0];
+		sm = w[1];
+		sds = w[2];
+		mouseenabled = w[3];
+		joystickenabled = w[4];
+		joypadenabled = w[5];
+		joystickprogressive = w[6];
 		read(file,&joystickport,sizeof(joystickport));
 
 		read(file,&dirscan,sizeof(dirscan));
@@ -193,6 +194,7 @@ void ReadConfig(void)
 void WriteConfig(void)
 {
 	int                     file;
+	int				w[7];	/* OO-2: Borland's 16-bit enums and booleans, as ReadConfig reads them */
 
 	file = open(configname,O_CREAT | O_BINARY | O_WRONLY,
 				S_IREAD | S_IWRITE | S_IFREG);
@@ -201,14 +203,14 @@ void WriteConfig(void)
 	{
 		write(file,Scores,sizeof(HighScore) * MaxScores);
 
-		write(file,&SoundMode,sizeof(SoundMode));
-		write(file,&MusicMode,sizeof(MusicMode));
-		write(file,&DigiMode,sizeof(DigiMode));
-
-		write(file,&mouseenabled,sizeof(mouseenabled));
-		write(file,&joystickenabled,sizeof(joystickenabled));
-		write(file,&joypadenabled,sizeof(joypadenabled));
-		write(file,&joystickprogressive,sizeof(joystickprogressive));
+		w[0] = SoundMode;	/* OO-2: the file has Borland's 16-bit enums and booleans; oocc's are a byte */
+		w[1] = MusicMode;
+		w[2] = DigiMode;
+		w[3] = mouseenabled;
+		w[4] = joystickenabled;
+		w[5] = joypadenabled;
+		w[6] = joystickprogressive;
+		write(file,w,sizeof(w));
 		write(file,&joystickport,sizeof(joystickport));
 
 		write(file,&dirscan,sizeof(dirscan));
@@ -581,48 +583,13 @@ void ShutdownId (void)
 ==================
 */
 
-const   float   radtoint = (float)FINEANGLES/2/PI;
-
+/* OO-2: id's float and double tables are made on the host by tools/mktables.c, as BuildTables made them
+   (the card has no floating point); here they are copied in. sintable has the one entry BuildTables
+   wrote past its end (WL_DRAW.C). */
 void BuildTables (void)
 {
-  int           i;
-  float         angle,anglestep;
-  double        tang;
-  fixed         value;
-
-
-//
-// calculate fine tangents
-//
-
-	for (i=0;i<FINEANGLES/8;i++)
-	{
-		tang = tan( (i+0.5)/radtoint);
-		finetangent[i] = tang*TILEGLOBAL;
-		finetangent[FINEANGLES/4-1-i] = 1/tang*TILEGLOBAL;
-	}
-
-//
-// costable overlays sintable with a quarter phase shift
-// ANGLES is assumed to be divisable by four
-//
-// The low word of the value is the fraction, the high bit is the sign bit,
-// bits 16-30 should be 0
-//
-
-  angle = 0;
-  anglestep = PI/2/ANGLEQUAD;
-  for (i=0;i<=ANGLEQUAD;i++)
-  {
-	value=GLOBAL1*sin(angle);
-	sintable[i]=
-	  sintable[i+ANGLES]=
-	  sintable[ANGLES/2-i] = value;
-	sintable[ANGLES-i]=
-	  sintable[ANGLES/2+i] = value | 0x80000000l;
-	angle += anglestep;
-  }
-
+	memcpy (finetangent,oo2_finetangent,sizeof(oo2_finetangent));
+	memcpy (sintable,oo2_sintable,sizeof(oo2_sintable));
 }
 
 //===========================================================================
@@ -640,46 +607,18 @@ void BuildTables (void)
 
 void CalcProjection (long focal)
 {
-	int             i;
-	long            intang;
-	float   angle;
-	double  tang;
-	double  planedist;
-	double  globinhalf;
-	int             halfview;
-	double  halfangle,facedist;
-
+	const struct oo2_projection *p;	/* OO-2: CalcProjection's float and double results, made on the host by
+									   tools/mktables.c for every view width SetViewSize can be given */
 
 	focallength = focal;
-	facedist = focal+MINDIST;
-	halfview = viewwidth/2;                                 // half view in pixels
+	p = (viewwidth >= 16 && viewwidth <= 320 && !(viewwidth & 15)) ? &oo2_projections[viewwidth/16-1] : NULL;
+	if (focal != FOCALLENGTH || !p || p->viewwidth != viewwidth)
+		Quit ("CalcProjection: no table for this view");
 
-//
-// calculate scale value for vertical height calculations
-// and sprite x calculations
-//
-	scale = halfview*facedist/(VIEWGLOBAL/2);
-
-//
-// divide heightnumerator by a posts distance to get the posts height for
-// the heightbuffer.  The pixel height is height>>2
-//
-	heightnumerator = (TILEGLOBAL*scale)>>6;
-	minheightdiv = heightnumerator/0x7fff +1;
-
-//
-// calculate the angle offset from view angle of each pixel's ray
-//
-
-	for (i=0;i<halfview;i++)
-	{
-	// start 1/2 pixel over, so viewangle bisects two middle pixels
-		tang = (long)i*VIEWGLOBAL/viewwidth/facedist;
-		angle = atan(tang);
-		intang = angle*radtoint;
-		pixelangle[halfview-1-i] = intang;
-		pixelangle[halfview+i] = -intang;
-	}
+	scale = p->scale;
+	heightnumerator = p->heightnumerator;
+	minheightdiv = p->minheightdiv;
+	memcpy (pixelangle,p->pixelangle,viewwidth*sizeof(pixelangle[0]));
 
 //
 // if a point's abs(y/x) is greater than maxslope, the point is outside
@@ -743,13 +682,8 @@ void SignonScreen (void)                        // VGA version
 //
 // reclaim the memory from the linked in signon screen
 //
-	segstart = FP_SEG(&introscn);
-	seglength = 64000/16;
-	if (FP_OFF(&introscn))
-	{
-		segstart++;
-		seglength--;
-	}
+	segstart = 0;	/* OO-2: no segments, and the memory manager (src/port/id_mm.c) takes nothing back */
+	seglength = 0;
 	MML_UseSpace (segstart,seglength);
 }
 
@@ -1176,7 +1110,7 @@ void InitGame (void)
 		CA_CacheGrChunk (ERRORSCREEN);
 		screen = grsegs[ERRORSCREEN];
 		ShutdownId();
-		movedata ((unsigned)screen,7+7*160,0xb800,0,17*160);
+		OO2_TextScreen ((byte far *)screen+7+7*160,17*160);	/* OO-2: the text screen is the platform's: no segments */
 		gotoxy (1,23);
 		exit(1);
 	}
@@ -1246,6 +1180,9 @@ close(profilehandle);
 #endif
 
 	NewViewSize (viewsize);
+#ifdef OO2_TABLES	/* OO-2: the tables, to TABLES.BIN, to be checked against the reference's (reference/oo2ref_tables.c) */
+	{ void oo2ref_tables_dump (void); oo2ref_tables_dump (); }
+#endif
 
 
 //
@@ -1292,7 +1229,7 @@ boolean SetViewSize (unsigned width, unsigned height)
 // build all needed compiled scalers
 //
 //	MM_BombOnError (false);
-	SetupScaling (viewwidth*1.5);
+	SetupScaling (viewwidth*3/2);	/* OO-2: viewwidth*1.5 in integers: the same for every view width */
 #if 0
 	MM_BombOnError (true);
 	if (mmerror)
@@ -1370,7 +1307,7 @@ void Quit (char *error)
 
 	if (error && *error)
 	{
-	  movedata ((unsigned)screen,7,0xb800,0,7*160);
+	  OO2_TextScreen ((byte far *)screen+7,7*160);	/* OO-2: the text screen is the platform's: no segments */
 	  gotoxy (10,4);
 	  puts(error);
 	  gotoxy (1,8);
@@ -1381,7 +1318,7 @@ void Quit (char *error)
 	{
 		clrscr();
 		#ifndef JAPAN
-		movedata ((unsigned)screen,7,0xb800,0,4000);
+		OO2_TextScreen ((byte far *)screen+7,4000);	/* OO-2: the text screen is the platform's: no segments */
 		gotoxy(1,24);
 		#endif
 //asm	mov	bh,0
@@ -1442,6 +1379,18 @@ void    DemoLoop (void)
 		GameLoop();
 		Quit (NULL);
 	}
+
+#ifdef OO2_GOLDEN	/* OO-2: the golden checksums: id's four demos in the attract loop's order, then quit, as the
+					   reference does (reference/oo2ref.patch) */
+	for (i = 0;i < 4;i++)
+	{
+		PlayDemo (LastDemo++%4);
+		if (playstate == ex_abort)
+			break;
+	}
+	OO2_GoldenClose ();
+	Quit ("");
+#endif
 
 
 //
@@ -1583,7 +1532,7 @@ void    DemoLoop (void)
 
 char    *nosprtxt[] = {"nospr",nil};
 
-void main (void)
+void OO2_Main (void)	/* OO-2: the platform's main calls it, with the command line in _argc and _argv */
 {
 	int     i;
 
