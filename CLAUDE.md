@@ -1,5 +1,7 @@
 # One Off Wolfenstein: working here
 
+## What this is
+
 This is One Off Wolfenstein, a port of id Software's Wolfenstein 3D source release to the OO-2 under OODOS 2.x, in C
 and 65816 assembly, built with the OO-2 SDK. Like the DOOM port, it is also one of the OO-2's **requirements
 engines**: the port runs in software first, then moves onto each new capability of the machine as it lands
@@ -10,6 +12,14 @@ The spec is [spec.md](spec.md), and the units are in [PLAN.md](PLAN.md). Start w
 OOGS design (the oocs wiki's "OOGS design" page, or oogs's `docs/design.md` until it moves there). The DOOM port
 (`DOOM` on the Gitea server) is the model this repo follows: read its findings and its build before solving a
 problem it has already solved.
+
+- **Done** is One Off Wolfenstein 1.0: the game on the OO-2, on the machine's own capabilities (PLAN.md).
+- **Out of scope:** publishing the game data or anything made from it; changing an OOCS repository or the DOOM
+  port from here.
+- **Stage:** open for extension, closed for change, as in oocs. Nothing of One Off Wolfenstein has been published,
+  so anything here may still change.
+- **Source of truth:** [spec.md](spec.md) for what the port must do, id's reference build and its goldens for what
+  the game does (the demos must sync), and the board for what is planned and decided.
 
 ## Where things are
 
@@ -65,13 +75,14 @@ problem it has already solved.
   pinned.
 - **A pixel test that compares nothing fails.** Check that the sampled points differ in colour.
 - **No wall-clock time in a test** (oocs `AGENTS.md`). Compare content, never dates.
-- **Build from clean** (`make clean test`) before claiming a unit.
+- **The gate:** build from clean and test (`make clean test`), once at a branch's end, before claiming a unit. Its
+  time has not been measured: write it here at the next run.
 - **Missing game data fails the test.** It never skips. A worktree has no `private/`, so link it with one directory
   symlink.
 - **On any test failure: stop,** write down what failed and the fix you propose, and ask before changing code or
   tests.
 
-## SDLC
+## How work is run, and how it reaches the owner
 
 The lifecycle is the **`sdlc` skill**. Each unit is tier `undeployed`: it builds files that are verified in the
 emulator, and ships nothing to a runtime. A unit's state is `.sdlc-state.json` at its worktree's root
@@ -83,4 +94,29 @@ roles.coordinator: claude-coord
 roles.builder: claude-builder
 release.merge_by: host
 verify.require_negative: true
+skill.min_version: 1.6.1
+setup.roles: coordinated
+setup.model: DOOM
+milestone.current: Software baseline
+setup.accepted: 2026-12-25
 <!-- sdlc:end -->
+
+- **The coordinator only coordinates; builders build,** as in DOOM and oocs: `claude-coord` plans, briefs and
+  checks the builders and talks to the owner; a unit's code, tests and docs are built by a builder
+  (`claude-builder`); reviews are done by read-only reviewers. Heavy runs go through oocs's `tools/gate.sh`.
+- **Where it stands** (`milestone.current`): the milestones are **Software baseline** (W5 to W11 to go), then
+  Requirements (P1, P2) and One Off Wolfenstein 1.0 (X1 to X6). Move the setting, and harvest (the skill's
+  `references/harvest.md`), when a milestone closes.
+- **How a build reaches the owner:** a card image in the workspace's `images/` folder for each pull request and
+  milestone (above); for a milestone, an acceptance card with a build number and a list of what to try, on the
+  unit's issue. The owner merges; that is the acceptance of a pull request.
+
+### What is copied from the model, DOOM
+
+- **Copied:** the shape of the repository and of PLAN.md's units (spikes, then W0 to W11, then the profile and the
+  capabilities); tracking in Gitea with an issue for each unit and the owner's decisions quoted; the two agents'
+  accounts and the coordinator and builder roles; the owner merging pull requests; the private game data and how
+  tests use it; a card in `images/` for each pull request; a C reference for every assembly routine.
+- **Different here:** the issues are on the OOCS board, not a board of its own; video and input go through OOGS;
+  the test command is `make test`, not DOOM's `make check` and `make gate` by category; there is no
+  `.sdlc/campaign.json`.
