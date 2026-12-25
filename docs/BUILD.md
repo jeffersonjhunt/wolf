@@ -167,7 +167,7 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
 - **The CRC** of the sums, the level and the demos is zlib's, by a table in 16-bit halves, so the 65816 does no
   32-bit arithmetic for each byte (`src/port/crc.c`). On the card `OO2_CrcOf`, the demos' one CRC a step and the
   sums' and the level's of a whole piece, is 65816 assembly (`src/oo2/crc816.s`; W4, the owner's decision 3 on
-  issue 13), with the same table made by the assembler and kept in its code bank, about 55 cycles a byte; crc.c's
+  issue 13), with the same table made by the assembler and kept in its code bank; crc.c's
   is its C reference, named `OO2_CrcOfC` on the card, and the host build runs the C. `WOLF3D -oocrctest`
   (`src/oo2/crctest.c`) compares the two on the card: zlib's check value, every length to 300 bytes at four
   offsets, each byte value alone and first of two, random lengths past the largest record at random places, and
