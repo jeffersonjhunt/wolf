@@ -39,8 +39,8 @@ this repo's issues 1 ("Open questions for the owner") and 8 (the plan).
   320×240 doubled to 640×480, with id's 320×200 centred inside it, each page a linear surface of 320×240 shown as
   OOGS's 256-wide bitmap layer scrolled by 220 rows (the owner's decisions 2 and 3 on the W5 plan, issue 14). id's
   three pages and its latches are four surfaces of the port's, and a page is shown at vertical blank.
-- **The palette:** id's 256-colour VGA palette (6 bits a channel), rounded to the card's 12 bits at build time until
-  the card has a 24-bit palette. The fades (to black, to red when hit, the flash when a bonus is picked up) are
+- **The palette:** id's 256-colour VGA palette (6 bits a channel), kept as id sets it and rounded to the card's 12
+  bits at run time, each channel by one table of `(v·15 + 31) / 63`, until the card has a 24-bit palette. The fades (to black, to red when hit, the flash when a bonus is picked up) are
   palette writes.
 - **The 2D screens** (the title, menus, the status bar, intermission and the end screens) are drawn into the same
   buffer by the port's version of id's `VW_`/`VL_` routines. Card commands (FILL, COPY) may replace copies where
