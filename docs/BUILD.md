@@ -155,7 +155,7 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   page shown (its 64,000 palette indexes) and one of id's palette as set (768 bytes). The card also prints each
   screen's time, a record never compared: `wolf: screen I time: drawn D ms, faded F ms` (from the fade out before it
   to its fade in, and the fade in itself). At a screen named by `-ooshot`, the host writes `SHOTi.BIN` (the page,
-  then the palette), and the card prints `wolf: shot I` and holds the screen for half a second of the machine's time,
+  then the palette), and the card prints `wolf: shot I` and holds the screen for 2 seconds of the machine's time,
   for `oo2-test`'s `screen` step. `-ooscreens` goes alone: not with `-oosums`, `-oolevel` or `-oodemos`.
 - **With `-oosums` the card stops once id's start-up is done** (W2). id's main runs `CheckForEpisodes`, then `InitGame` in full:
   the memory and page managers, the sound model, the cache manager's start (the headers, the picture table and the

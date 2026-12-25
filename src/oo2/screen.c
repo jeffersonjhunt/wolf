@@ -25,7 +25,7 @@
 #include "WL_DEF.H"
 
 #define OO2_FILLMIN	1200		/* pixels: the CPU below, the card's FILL from here (the plan's measurements) */
-#define SHOTMS		500
+#define SHOTMS		2000
 
 static gss_surface	*surface[4];
 static boolean		locked[4], started;
