@@ -1,5 +1,5 @@
 /*
- * oo2ref_timing.c: the reference's timing log, for the host's pacing model (docs/w1-host-plan.md, section 3).
+ * oo2ref_timing.c: the reference's timing log, for the host's pacing model (docs/host.md, section 3).
  * Built only with -DOO2REF_TIMING (make timing), never into the goldens' WOLFREF.EXE.
  *
  * UpdateFace returns before its two US_RndT calls while the chaingun's pickup sound (GETGATLINGSND) plays, so

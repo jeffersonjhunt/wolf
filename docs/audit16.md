@@ -1,7 +1,7 @@
-# W1's 16-bit audit
+# The 16-bit audit
 
-The host build gives id's `int` and `unsigned` the card's widths by rewriting them at build time ([the plan,
-section 1](w1-host-plan.md#1-keeping-16-bit-int-on-the-host)). What the rewrite can't change is C's promotion. On the
+The host build gives id's `int` and `unsigned` the card's widths by rewriting them at build time ([the host
+build, section 1](host.md#1-keeping-16-bit-int-on-the-host)). What the rewrite can't change is C's promotion. On the
 host, a 16-bit value is widened to a 32-bit `int` before any arithmetic. On the card (oocc, `int` 16 bits) it isn't.
 
 The two machines agree wherever a result is cut back to 16 bits before it is used. They can differ wherever it isn't.
@@ -107,7 +107,7 @@ cast costs nothing, and on the host it makes the value the card's:
 
 ## oocc's own warnings
 
-Those come with the card's build of the logic, W2 onwards (as DOOM's `make oocheck`).
+Those are `make oocheck`'s, on the card's build of the logic ([BUILD.md](BUILD.md)).
 
 ## What the goldens don't cover
 

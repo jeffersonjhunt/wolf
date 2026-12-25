@@ -1,5 +1,5 @@
 /*
- * id_pm.c: ID_PM's page manager, on the host and the card, over the VSWAP file (docs/w1-host-plan.md, section 2;
+ * id_pm.c: ID_PM's page manager, on the host and the card, over the VSWAP file (docs/host.md, section 2;
  * plan section 2 on #11): each page is read on demand and kept, never purged; there is no EMS or XMS.
  *
  * A page is a 4 KB slot, and the slots are cut from blocks of 15 the platform gives (OO2_AllocBank: on the card
