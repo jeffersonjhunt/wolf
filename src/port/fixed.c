@@ -1,5 +1,5 @@
 /*
- * fixed.c: the arithmetic in WL_DRAW.C's inline asm, in C (docs/w1-host-plan.md, section 2). S1's FixedByFrac
+ * fixed.c: the arithmetic in WL_DRAW.C's inline asm, in C (docs/host.md, section 2). S1's FixedByFrac
  * (spikes/raycast/ray.c) and the 8086's IDIV, as the reference patch writes them (reference/oo2ref.patch);
  * test/host/fixedtest.c compares them with the reference's C.
  *

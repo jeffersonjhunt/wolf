@@ -1,5 +1,5 @@
 /*
- * borland.h: what Borland C++ 3.0 gave id's code, for the port's builds (docs/w1-host-plan.md, section 2).
+ * borland.h: what Borland C++ 3.0 gave id's code, for the port's builds (docs/host.md, section 2).
  *
  * Every one of id's files is compiled with this header first: on the host by "-include borland.h", after the host
  * build's rewrite has given id's int, unsigned and long oocc's widths (tools/host16.py); under oocc, whose widths

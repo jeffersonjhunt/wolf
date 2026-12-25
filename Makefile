@@ -20,10 +20,10 @@
 #                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
 #                   against reference/goldens.sha256. GATE as for make test
 #   make host       build/host/wolf3d: id's code with the port's changes, built on this machine with oocc's widths,
-#                   headless (docs/w1-host-plan.md)
+#                   headless (docs/host.md)
 #   make timing     the reference again, built with its timing log (reference/oo2ref_timing.c), into build/timing/:
 #                   its checksums must be the goldens', and tools/ref/timing.py says whether the chaingun's sound
-#                   ends where a model in game tics puts it (docs/w1-host-plan.md, section 3). GATE as for make test
+#                   ends where a model in game tics puts it (docs/host.md, section 3). GATE as for make test
 #   make golddump   the reference again with OO2REF_GOLDEN_DUMP, into build/golddump/: GOLDEN.BIN, the bytes of each
 #                   step's state, for make hosttest's report of what differs. GATE as for make test
 #   make atanref    the reference's own atan2 at the directions nearest id's aiming thresholds, against the port's
@@ -33,7 +33,7 @@
 #   make hosttest   hostunit, then the four demos on the host compared with the reference step by step. Needs make
 #                   goldens and make golddump first: the host's tests never run the reference themselves
 #   make audit16    the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker;
-#                   docs/w1-audit.md)
+#                   docs/audit16.md)
 #   make oocheck    id's files and the port's compiled with oocc, as the card compiles them: no error, and no warning
 #                   of lost bits that tools/oocheck/reviewed.txt doesn't account for (tools/oocheck.py)
 #   make enumcheck  oocc and the host compiler agree on the size and signedness of each of id's enum types
@@ -266,7 +266,7 @@ $(GOLDENS)/GOLDEN.TXT: $(filter-out reference/README.md reference/goldens.sha256
 	python3 -I tools/wl6data.py check $(DATA)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDENS)
 
-# The host build (docs/w1-host-plan.md): id's files, rewritten at build time to oocc's widths (tools/host16.py,
+# The host build (docs/host.md): id's files, rewritten at build time to oocc's widths (tools/host16.py,
 # checked by its own test as it runs), with oocc's plain char and enums, and the port's replacements for id's
 # assembly and Borland's library, and the headless devices, shared with the card (src/port/), and the host's start
 # and folder (src/host/). Built from wolf3d/ as it is in the worktree, with the port's changes: id's files HOSTID
@@ -386,7 +386,7 @@ run-dir = mkdir -p $(1) && for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CUR
 	cp --remove-destination $(CONFIG) $(1)/CONFIG.WL6
 hostrun-dir = $(call run-dir,$(HOSTRUN))
 
-# The host build's unit tests (plan step 3), each against its reference, and the host's demo 0 step 0 against the
+# The host build's unit tests (plan step 3, #6), each against its reference, and the host's demo 0 step 0 against the
 # golden. Then the four demos' lines and records by the host build (the golden checksums built with OO2_GOLDBUF, as
 # the card's are: gathered into a buffer, one CRC, the states found by a binary search) against the same build without
 # it (wolf3d-plain: as the reference makes them), so the card's way gives the reference's numbers (W4, #13). The game data is needed: a missing file fails. The run folder's files are written over each time.
@@ -426,16 +426,16 @@ hostunit: $(HB)/wolf3d $(HB)/wolf3d-plain $(B)/WOLFTAB.BIN $(HB)/atantest $(HB)/
 	cmp $(HB)/plain/GOLDEN.TXT $(HB)/buf/GOLDEN.TXT && cmp $(HB)/plain/GOLDEN.BIN $(HB)/buf/GOLDEN.BIN && \
 		echo "host: the buffered checksums (OO2_GOLDBUF) are the reference's, bit by bit with a linear search: $$(wc -l < $(HB)/buf/GOLDEN.TXT) lines, the four demos, and their records"
 
-# W1's test (plan step 6): the unit tests, then the four demos on the host, compared with the reference step by step;
-# the first step that differs fails it, with the fields of the state that differ (tools/ref/golddiff.py).
+# W1's test (plan step 6, #6): the unit tests, then the four demos on the host, compared with the reference step by
+# step; the first step that differs fails it, with the fields of the state that differ (tools/ref/golddiff.py).
 hosttest: hostunit $(B)/WOLFTAB.BIN
 	@$(call current,$(GOLDDUMP)/GOLDEN.BIN,golddump) && cd $(GOLDDUMP) && sha256sum --quiet -c $(CURDIR)/reference/goldens.sha256
 	$(hostrun-dir)
 	cd $(HOSTRUN) && ../wolf3d
 	python3 -I tools/ref/golddiff.py $(GOLDDUMP) $(HOSTRUN)
 
-# The 16-bit audit (plan step 5, docs/w1-audit.md): clang's syntax tree of id's files as the host compiles them, each
-# place the card's 16-bit arithmetic and the host's could differ, against tools/audit16/reviewed.txt.
+# The 16-bit audit (plan step 5, #6; docs/audit16.md): clang's syntax tree of id's files as the host compiles them,
+# each place the card's 16-bit arithmetic and the host's could differ, against tools/audit16/reviewed.txt.
 AUDITIMG := wolf-audit16:$(shell sha256sum tools/audit16/Dockerfile | cut -c1-12)
 audit16: $(HB)/src/.done
 	docker image inspect $(AUDITIMG) >/dev/null 2>&1 || docker build -q -t $(AUDITIMG) tools/audit16

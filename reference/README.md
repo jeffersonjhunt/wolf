@@ -72,7 +72,7 @@ A change to the Dockerfile gives a new hash, a new image and a new saved copy.
 Built with `-DOO2REF_TABLES` (as `make goldens` builds it), InitGame writes the tables right after
 `NewViewSize (viewsize)`, so they are the ones BuildTables, SetViewSize and CalcProjection made at the demos' view
 size, 15 (240 columns), with gcc-ia16's soft float. The port's host-made tables are checked against them entry by
-entry (the owner's decision on #6; [../docs/w1-host-plan.md](../docs/w1-host-plan.md)).
+entry (the owner's decision on #6; [../docs/host.md](../docs/host.md)).
 
 The file is little-endian: `WOLFTABS`, a 16-bit version (1) and the number of records; then each record's name
 (16 bytes, NUL-padded), the size of an entry (2 or 4), the number of entries, and the entries. The records:
@@ -93,5 +93,5 @@ AdLib sound's start and length and when the timer interrupt found it run out (a 
 what UpdateFace found playing. The records stay in memory until each demo's end, so the log takes no disk time while
 a demo plays. `make timing` checks that this run's GOLDEN.TXT and TABLES.BIN are the goldens', then
 [../tools/ref/timing.py](../tools/ref/timing.py) replays the log's sounds in the host's model, where a step's logic
-and drawing take no time (docs/w1-host-plan.md, section 3), and fails where the model and the reference disagree on
+and drawing take no time (docs/host.md, section 3), and fails where the model and the reference disagree on
 what the logic reads.
