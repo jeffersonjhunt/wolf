@@ -12,7 +12,7 @@ make clean test                                      # build, make the card, and
 | `make data` | fetches the game data into `private/` and checks it (below); fetches nothing if `private/` already matches |
 | `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
-| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
+| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then `test/screens.test` (transcript in `build/screens.log`), and compares the card's screens with the host build's, by their CRCs and two pictures in every pixel (`tools/screencheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
 | `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
 | `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([w1-host-plan.md](w1-host-plan.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos") |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
@@ -63,21 +63,22 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
 
 `build/WOLF3D.816` is id's code, the port's shared layer and the card's own (W2, issue 11):
 
-- **id's 14 files** (the host build's list), as they are in `wolf3d/`, each compiled by oocc after `src/port/borland.h`
+- **id's 15 files** (the host build's list; `ID_VH.C` from W5), as they are in `wolf3d/`, each compiled by oocc after `src/port/borland.h`
   (by a two-line wrapper: oocc has no `-include`), without `--warnings-as-errors`; `make oocheck` decides which
   warnings fail. They are compiled through links in `build/oo/src/`: oocc looks for a quoted include beside its
   file first, and on a file system that ignores case a lower-case name (`WL_MENU.C`'s `"wl_def.h"`) can stay bound
   to a file an editor's save has replaced.
 - **`src/port/`, shared with the host build:** the replacements for id's assembly and Borland's library; the
-  headless video, input and sound model with the virtual clock (the owner's decision 8 on issue 11, until W5, W7
-  and W8 put OOGS in their place); id's memory manager over the heap (oocc's `malloc`, which takes its memory from
+  headless 3D view, input and sound model with the virtual clock (the owner's decision 8 on issue 11, until W6, W7
+  and W8 put OOGS in their place; the screen is W5's, below); id's memory manager over the heap (oocc's `malloc`, which takes its memory from
   OODOS and keeps a block within one bank: at most 65,529 bytes, and the host keeps the same limit); the page
   manager, whose 4 KB pages are slots cut from blocks of 15 at a bank's start (`mem_alloc` on the card); the tables'
-  reader (`WOLFTAB.BIN`, below); `findfirst`; the ready line; and the data sums (`sums.c`, below).
+  reader (`WOLFTAB.BIN`, below); `findfirst`; the ready line; the data sums (`sums.c`, below); and the screen's seam
+  (`id_vl.c`, below).
 - **`src/oo2/`, the card's own:** the start (`main.c`: OODOS 2.14 or later, the bundle, the settings folder, OOGS,
   the stack's report), the POSIX file calls over OODOS's (`posix.c`, DOOM's) and id's big transfers over
   `fs_read` and `fs_write` (below), the folder's names for `findfirst`,
-  `printf` and `puts` copied to COM1 (`oosay.c`, DOOM's), and id's linked palette. Built with
+  `printf` and `puts` copied to COM1 (`oosay.c`, DOOM's), and the screen on OOGS (`screen.c`, below). Built with
   `--warnings-as-errors`.
 - **The code banks:** `tools/oo2link.py` (DOOM's, with the libraries as an argument) packs the files' code into
   `CODE` to `CODE14`, largest first, keeping room in the first bank for crt0 and `os.lib`'s code; OOGS and oodos.lib
@@ -110,11 +111,44 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   64,000-byte title picture is one `fs_read`. On the host the same calls are `read` and `write`.
 - **The pictures are expanded at build time** (S3's decision on issue 11). `tools/mkvgaexp.py` writes
   `build/VGAXHEAD.WL6` and `build/VGAXGRPH.WL6`, which are id's `VGAHEAD` and `VGAGRAPH` with the Huffman taken
-  out: each chunk is laid out as `CAL_ExpandGrChunk` leaves it. The card's `CA_CacheGrChunk` (under
-  `OO2_RAWGRAPHICS`) reads a chunk straight into its block. The tile8 chunk holds 35 of id's 72 tiles, so it is
-  expanded only as far as its own bytes go, and the rest of its block stays zero, on both builds. The host build
-  keeps id's Huffman over `VGAGRAPH`, and the data sums check the tool against it.
-- **In W2 the card stops once id's start-up is done.** id's main runs `CheckForEpisodes`, then `InitGame` in full:
+  out: each chunk is laid out as `CAL_ExpandGrChunk` leaves it, except that the pictures and the tile8s are in rows,
+  not in id's four planes (W5, the owner's decision 5 on its plan, issue 14): a picture's `w × h` bytes are its rows
+  of pixels, as the card's linear pages hold them. The card's `CA_CacheGrChunk` (under `OO2_RAWGRAPHICS`) reads a
+  chunk straight into its block. The tile8 chunk holds 35 of id's 72 tiles, so it is expanded only as far as its own
+  bytes go, and the rest of its block stays zero, on both builds. The host build keeps id's Huffman over `VGAGRAPH`,
+  then deplanes the chunk in the same way by one marked hook in `CAL_ExpandGrChunk` (`OO2_DeplaneChunk`,
+  `src/host/screen.c`), and the data sums check the tool against it. The tool fails on a picture whose width isn't
+  a multiple of 4 or whose size isn't its width times its height, and on a part of a tile8.
+- **The screen** (W5, issue 14, the owner's decisions 2 to 8 on its plan). Each of id's three pages and its latches
+  is a surface of the port's own: the pages 320×240 of 8 bits at a pitch of 320, id's 320×200 in their first 200
+  rows, and the latches 320×200. The page shown is OOGS's 256-wide bitmap layer, doubled to 640×480 and scrolled by
+  220 rows (`vscroll`), so id's 200 rows are centred with 40 black screen rows above and below. `src/port/id_vl.c`
+  replaces id's `ID_VL.C`, `ID_VL_A.ASM` and `ID_VH_A.ASM`: it keeps id's offsets (`bufferofs`, `displayofs`,
+  `ylookup`, 80 bytes a row) and maps them to a surface and a pixel, 4 to a byte of id's (a page is
+  `SCREENSIZE`); it keeps id's palette as id set it, 6 bits a channel, and gives the card each entry rounded to 12
+  bits by `(v·15 + 31) / 63`; its fades are OOGS's `gsd_fade` at id's step counts; it packs the latches' pictures
+  into their surface and finds each by its offset; and `VH_UpdateScreen` copies the marked update blocks as runs
+  along each row of blocks. `ID_VH.C` stays id's, with its inline assembly (the text and the fizzle) in C, each change
+  marked. Under `id_vl.c` is a small platform interface (`src/port/oo2port.h`, "The screen"): on the card OOGS
+  (`src/oo2/screen.c`: `gst_upload`, `gsl_fill` for a bar of 1,200 pixels or more and the CPU below it,
+  `gsl_copy`, `gsd_layer`, `gsd_vsync`, `gsd_palette` and `gsd_fade`), and on the host four surfaces in memory
+  (`src/host/screen.c`). id's palette is `GAMEPAL.OBJ`'s 768 bytes, and the sign-on picture `SIGNON.OBJ`'s
+  64,000, written by `tools/omfdata.py` into `build/` (`build/host/gen/gamepal.c` for both builds, and
+  `build/SIGNON.BIN`, which W5's second pull request draws; until then `SignonScreen` leaves it out, marked).
+  `CA_CacheScreen` draws through `VL_MemToScreen`, so `OO2_VGAMemory` is never given a screen and still stops the
+  program (S1's note on issue 14).
+- **With no option, `WOLF3D` runs id's attract loop** (W5, the owner's decision 8): the sign-on, the PG-13 screen,
+  the title, the credits, the high scores and demo 0, on the virtual clock (below), forever. Run by hand, the screens
+  pass as fast as they are drawn and faded.
+- **The screens** (`-ooscreens N`, with `-ooshot I...`, on both builds; W5, the owner's decision 9). The program
+  runs the attract loop and counts each screen it shows by id's `VL_FadeIn`, to N (1 to 32), then ends. For each it
+  prints `wolf: screen I CHUNK PAGE PALETTE`: the last picture chunk drawn (`GFXV_WL6.H`'s number), a CRC-32 of the
+  page shown (its 64,000 palette indexes) and one of id's palette as set (768 bytes). The card also prints each
+  screen's time, a record never compared: `wolf: screen I time: drawn D ms, faded F ms` (from the fade out before it
+  to its fade in, and the fade in itself). At a screen named by `-ooshot`, the host writes `SHOTi.BIN` (the page,
+  then the palette), and the card prints `wolf: shot I` and holds the screen for half a second of the machine's time,
+  for `oo2-test`'s `screen` step. `-ooscreens` goes alone: not with `-oosums`, `-oolevel` or `-oodemos`.
+- **With `-oosums` the card stops once id's start-up is done** (W2). id's main runs `CheckForEpisodes`, then `InitGame` in full:
   the memory and page managers, the sound model, the cache manager's start (the headers, the picture table and the
   start font), `ReadConfig`, the tables and the view, the red shifts. Then the platform's `OO2_Started` prints the
   ready line (`src/port/ready.c`) and ends, before the title screen. The host build does the same with
@@ -146,8 +180,8 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   also prints the machine time of each part, a record never compared.
 - **The demos** (`-oodemos N`, on both builds; W4, the owner's decisions on issue 13). id's `DemoLoop` plays the
   first N of id's four demos (1 to 4), in id's order, in one run, as the reference does: demos 1 to 3 start from what
-  the demos before them left. Nothing is drawn; `ThreeDRefresh` runs headless, the ray cast and `DrawScaleds`'
-  visibility, at the view size from `CONFIG.WL6` (15, 240 columns). Both builds are built with `OO2_GOLDEN`, so id's
+  the demos before them left. The 3D view isn't drawn (W6's); `ThreeDRefresh` runs the ray cast and
+  `DrawScaleds`' visibility headless, and the play screen around it is drawn (W5), at the view size from `CONFIG.WL6` (15, 240 columns). Both builds are built with `OO2_GOLDEN`, so id's
   golden blocks are compiled, but on the card `DemoLoop`'s runs only with the option (`oo2_demos`), and without it
   the card is as it was. The checksums are the reference's own code, `reference/oo2ref_golden.c`, built with
   `OO2_GOLDBUF`, which the reference never sets: the same fields in the same order, stored into a buffer as they are
@@ -216,6 +250,18 @@ from the card, is extra, or appears twice. It also fails if a kind has no entrie
 match the entries, or if every one of the host's CRCs is the same. The host reads the pictures from `VGAGRAPH` by
 id's Huffman, and the card reads them from the expanded files, so the compare is also the check of
 `tools/mkvgaexp.py`.
+
+`test/screens.test` boots the card again and types `WOLF3D -ooscreens 5 -ooshot 2 5`: the PG-13 screen, the title,
+the credits, the high scores and the play screen with the status bar, and pictures of the title and the status bar.
+Its `# screens:` line names each screen's picture. `make test` runs the host build with what the test types, in
+`build/host/screens/`. `tools/screencheck.py list` compares the two lists of screens, entry by entry: an entry that
+differs, is missing, is extra or appears twice fails, and so does a screen whose chunk isn't the one the test names,
+on either side, a `wolf: FAIL` line, and a list whose pages' CRCs are all the same (a compare of nothing).
+`tools/screencheck.py shot` compares each picture with the host's `SHOTi.BIN` in every pixel: each of the 64,000
+pixels, through the card's rounding, at all four of its screen pixels (the layer doubles it) in rows 40 to 439, and
+the rows above and below must be entry 0's colour. It names the first differences, then prints the pixels compared,
+how many differ and the colours seen, and it fails on a host picture of fewer than 8 colours or a card picture that
+isn't 640×480. The pictures are made from the game data and stay in `build/`.
 
 `test/level.test` boots the card again and types `WOLF3D -oolevel 0 0`, then waits for the stack's report as
 `test/wolf.test` does. `make test` runs the host build the same way, in `build/host/level/`, with what the test
