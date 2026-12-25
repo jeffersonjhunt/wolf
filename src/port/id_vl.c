@@ -87,7 +87,10 @@ byte *OO2_ScreenPixel (uint16_t ofs, uint16_t x, uint16_t y)
 	uint32_t	pixel;
 	unsigned	p = page (ofs, &pixel);
 
-	return OO2_Pixels (p) + (uint16_t)(pixel + (uint32_t)y * OO2_PITCH + x);
+	pixel += (uint32_t)y * OO2_PITCH + x;
+	if (pixel > 0xffffu)	/* past the card's bank, row 204 and 256 pixels of it, where it would wrap (review V4) */
+		Quit ("id_vl: a pixel past the CPU's bank");
+	return OO2_Pixels (p) + (uint16_t)pixel;
 }
 
 /* The same as a surface's x and y */
@@ -499,6 +502,8 @@ void OO2_ScreenShown (void)
 	screen++;
 	if (!oo2_screens || screen > (unsigned)oo2_screens)
 		return;
+	if (shownrow)	/* a page shown from a later row would reach past the card's bank (review V4) */
+		Quit ("id_vl: a screen shown from a row other than its page's first");
 	p = OO2_Pixels (shown) + shownrow * OO2_PITCH;
 	pagecrc = OO2_CrcOf (p, 64000u);
 	palcrc = OO2_CrcOf (palette, 768);

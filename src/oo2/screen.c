@@ -110,6 +110,9 @@ void OO2_Fill (unsigned s, unsigned x, unsigned y, unsigned w, unsigned h, unsig
 
 	if ((unsigned long)w * h < OO2_FILLMIN)
 	{
+		/* the CPU's pointer reaches one bank, row 204 and 256 pixels of it (review V4) */
+		if (h && (unsigned long)(y + h - 1) * OO2_PITCH + x + w > 0x10000ul)
+			Quit ("the screen: a fill past the CPU's bank");
 		for (p = OO2_Pixels (s) + y * OO2_PITCH + x; h; h--, p += OO2_PITCH)
 			memset (p, colour, w);
 		return;
