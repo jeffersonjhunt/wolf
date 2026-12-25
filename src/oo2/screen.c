@@ -39,6 +39,15 @@ static void die (const char *what, unsigned e)
 	Quit (why);
 }
 
+/* Starts a list of card commands on surface s (gsl_begin) */
+static void begin (unsigned s)
+{
+	unsigned	e;
+
+	if ((e = gsl_begin (surface[s])) != 0)
+		die ("gsl_begin", e);
+}
+
 static void unlock (unsigned s)
 {
 	if (locked[s])
@@ -59,6 +68,8 @@ void OO2_ScreenStart (void)
 		OO2_Show (0, 0);
 		return;
 	}
+	if (!(gs_caps ()->flags & GSC_WIDE256))
+		Quit ("the screen: the video card has no 320-wide bitmap layer (GSC_WIDE256)");
 	if ((e = gsd_mode (640, 480)) != 0)
 		die ("gsd_mode 640 x 480", e);
 	for (s = 0; s < 4; s++)
@@ -118,7 +129,7 @@ void OO2_Fill (unsigned s, unsigned x, unsigned y, unsigned w, unsigned h, unsig
 		return;
 	}
 	unlock (s);
-	gsl_begin (surface[s]);
+	begin (s);
 	gsl_fill (x, y, w, h, colour);
 	if ((e = gsl_submit (GSL_WAIT)) != 0)
 		die ("gsl_fill", e);
@@ -132,7 +143,7 @@ void OO2_Copy (unsigned from, unsigned sx, unsigned sy, unsigned to, unsigned dx
 	r.x = sx, r.y = sy, r.w = w, r.h = h;
 	unlock (from);
 	unlock (to);
-	gsl_begin (surface[to]);
+	begin (to);
 	gsl_copy (surface[from], &r, dx, dy);
 	if ((e = gsl_submit (GSL_WAIT)) != 0)
 		die ("gsl_copy", e);
@@ -153,12 +164,18 @@ void OO2_Show (unsigned s, unsigned row)
 
 void OO2_Palette (const uint16_t *rgb)
 {
-	gsd_palette (0, 256, rgb);
+	unsigned	e;
+
+	if ((e = gsd_palette (0, 256, rgb)) != 0)
+		die ("gsd_palette", e);
 }
 
 void OO2_Fade (const uint16_t *from, const uint16_t *to, unsigned level)
 {
-	gsd_fade (0, 256, from, to, level);
+	unsigned	e;
+
+	if ((e = gsd_fade (0, 256, from, to, level)) != 0)
+		die ("gsd_fade", e);
 }
 
 void OO2_Border (unsigned entry)
