@@ -10,15 +10,16 @@
  * which tools/democheck.py compares with the host build's GOLDEN.TXT. Then, a record for the report, never
  * compared, the time the demo's steps took, by the machine's clock (tm_ms), from step 1 on:
  *
- *     wolf: demo D steps S: logic L ms, poll P ms, cast C ms, checksum K ms, line N ms, total T ms; X tics a second
- *           for the logic, Y with the cast
+ *     wolf: demo D steps S: logic L ms, poll P ms, cast C ms, gather G ms, crc K ms, line N ms, total T ms; X tics a
+ *           second for the logic, Y with the cast
  *
  * - poll is from the step's start (the last line's end) to the end of PollControls' wait on the virtual clock
  *   (oo2_polled, src/port/id_sd.c's pl_idle);
  * - logic is from there to OO2_Phase, just before ThreeDRefresh: PollControls' demo command, the doors, the push
  *   wall and each actor's DoActor;
  * - cast is from there to the golden hook: ThreeDRefresh, headless (the ray cast and DrawScaleds' visibility);
- * - checksum is writestep's gathering and CRC, and line its printing;
+ * - gather is writestep's gathering of the step's fields into its buffer, to OO2_GoldenGathered; crc is from there to
+ *   OO2_GoldenLine, the CRC over the buffer (src/oo2/crc816.s) and the line's making; and line its printing;
  * - total is from step 1's start to the demo's end; the tics a second are 4 a step (DEMOTICS).
  *
  * With -oodump D S as well, step S of demo D's record (the bytes its checksum covers, with the actors' and doors'
@@ -44,7 +45,7 @@ void oo2ref_golden_close (void);
 int oo2_demos;								/* -oodemos N, or 0 */
 int oo2_dumpdemo = -1, oo2_dumpstep = -1;	/* -oodump D S */
 
-enum {POLL, LOGIC, CAST, SUM, LINE, PHASES};
+enum {POLL, LOGIC, CAST, GATHER, CRC, LINE, PHASES};
 
 static int				demo, ending, timing, dumped;
 static unsigned			step;
@@ -85,9 +86,9 @@ static void report (const char *what, unsigned long steps, const unsigned long *
 {
 	unsigned long	a = rate (steps, t[LOGIC]), b = rate (steps, t[LOGIC] + t[CAST]);
 
-	printf ("wolf: %s steps %lu: logic %lu ms, poll %lu ms, cast %lu ms, checksum %lu ms, line %lu ms, total %lu ms; "
-			"%lu.%lu tics a second for the logic, %lu.%lu with the cast\n", what, steps, t[LOGIC], t[POLL], t[CAST],
-			t[SUM], t[LINE], total, a / 10, a % 10, b / 10, b % 10);
+	printf ("wolf: %s steps %lu: logic %lu ms, poll %lu ms, cast %lu ms, gather %lu ms, crc %lu ms, line %lu ms, "
+			"total %lu ms; %lu.%lu tics a second for the logic, %lu.%lu with the cast\n", what, steps, t[LOGIC],
+			t[POLL], t[CAST], t[GATHER], t[CRC], t[LINE], total, a / 10, a % 10, b / 10, b % 10);
 }
 
 static void dump (void)
@@ -111,7 +112,7 @@ void OO2_GoldenLine (const char *line)
 	if (!oo2_demos)
 		return;
 	if (timing)
-		lap (SUM);
+		lap (CRC);
 	printf ("wolf: golden %s\n", line);
 	if (timing)
 		lap (LINE);
@@ -121,6 +122,13 @@ void OO2_GoldenLine (const char *line)
 		mark = tm_ms ();
 	}
 	oo2_polled = timing ? polled : NULL;
+}
+
+/* writestep's, between the gathering and the CRC */
+void OO2_GoldenGathered (void)
+{
+	if (oo2_demos && timing)
+		lap (GATHER);
 }
 
 void OO2_GoldenBegin (int demonumber)

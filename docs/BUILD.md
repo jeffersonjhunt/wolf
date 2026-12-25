@@ -12,7 +12,7 @@ make clean test                                      # build, make the card, and
 | `make data` | fetches the game data into `private/` and checks it (below); fetches nothing if `private/` already matches |
 | `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
-| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
+| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
 | `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
 | `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([w1-host-plan.md](w1-host-plan.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos") |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
@@ -151,20 +151,30 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   golden blocks are compiled, but on the card `DemoLoop`'s runs only with the option (`oo2_demos`), and without it
   the card is as it was. The checksums are the reference's own code, `reference/oo2ref_golden.c`, built with
   `OO2_GOLDBUF`, which the reference never sets: the same fields in the same order, stored into a buffer as they are
-  gathered, one CRC over the buffer (`src/port/crc.c`), and each state's number by a binary search over the states
+  gathered, one CRC over the buffer (`OO2_CrcOf`: on the card `src/oo2/crc816.s`, below), and each state's number by a binary search over the states
   sorted by address. `make hostunit` checks that this gives the reference's numbers: the binary search for every
   state, for NULL and for an address that is none (`wolf3d -oostates`), then the four demos' lines and records by
   the host build against the same build without `OO2_GOLDBUF` (`build/host/wolf3d-plain`), which makes them as the
   reference does. The host writes `GOLDEN.TXT` (and `GOLDEN.BIN`, each step's record); the card prints each line on
   COM1 as `wolf: golden D S CRC`, and each demo's end as `wolf: golden D end S playstate P` (`src/oo2/demos.c`).
   The card also prints each demo's time, a record never compared: `wolf: demo D steps S: logic, poll, cast,
-  checksum, line, total`, in ms of the machine's clock, and the tics a second of the logic alone and with the cast
+  gather, crc, line, total`, in ms of the machine's clock (gather is the fields into the buffer, crc the CRC over it
+  and the line's making, up to `OO2_GoldenGathered` and `OO2_GoldenLine`), and the tics a second of the logic alone and with the cast
   (4 a step). One marked hook in id's `PlayLoop`, `OO2_Phase`, just before `ThreeDRefresh`, ends the logic's part;
   `pl_idle` says when `PollControls`' wait on the virtual clock is over. With `-oodump D S` too, the card prints
   step S of demo D's record in hex after its line (`wolf: dump ...`), which `tools/democheck.py` compares with the
   host's, field by field.
-- **The CRC** of the sums and the level is zlib's, by a table in 16-bit halves, so the 65816 does no 32-bit
-  arithmetic for each byte (`src/port/crc.c`).
+- **The CRC** of the sums, the level and the demos is zlib's, by a table in 16-bit halves, so the 65816 does no
+  32-bit arithmetic for each byte (`src/port/crc.c`). On the card `OO2_CrcOf`, the demos' one CRC a step and the
+  sums' and the level's of a whole piece, is 65816 assembly (`src/oo2/crc816.s`; W4, the owner's decision 3 on
+  issue 13), with the same table made by the assembler and kept in its code bank; crc.c's
+  is its C reference, named `OO2_CrcOfC` on the card, and the host build runs the C. `WOLF3D -oocrctest`
+  (`src/oo2/crctest.c`) compares the two on the card: zlib's check value, every length to 300 bytes at four
+  offsets, each byte value alone and first of two, random lengths past the largest record at random places, and
+  buffers at a bank's start and ending at its second-last byte (no C object crosses a bank, oocc's ABI 9.3), the
+  longest 65,535 bytes. It prints `wolf: crctest N cases, B bytes, 0 differ: pass`, or each difference and
+  `wolf: FAIL`; it fails too on a compare of nothing or on CRCs that never vary. Then, a record never compared,
+  each one's time a byte. `test/crc.test` runs it, in `make test`.
 
 ## The card
 

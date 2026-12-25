@@ -1,0 +1,16 @@
+# W4 (#13, the owner's decision 3): the card boots, WOLF3D starts from its bundle on WOLF: and starts OOGS, then
+# -oocrctest compares the CRC's 65816 assembly (src/oo2/crc816.s) with its C reference (src/port/crc.c) over the cases
+# src/oo2/crctest.c lists, in place of id's start-up; then its stack's deepest use. It passes on its pass line and
+# the stack's report. Any difference, a compare of nothing or CRCs that never vary print "wolf: FAIL", which fails
+# the test, as does a stack that overflowed.
+fail wolf: FAIL
+fail stack: overflow
+# COM1's prompt, then the screen's: the card's Startup makes WOLF: current, where WOLF3D.APP is
+wait SYSTEM:/>
+wait-screen WOLF:/>
+usb WOLF3D -oocrctest\r
+wait wolf: OOGS
+# the pass line, by its last words, so that oo2-test keeps it whole in the transcript
+wait 0 differ: pass
+# then the stack's report, by its last word
+wait above)

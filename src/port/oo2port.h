@@ -58,6 +58,8 @@ void OO2_Phase (void);
    printed on COM1 as "wolf: golden ...". The record its checksum covers is oo2ref_goldbuf's oo2ref_goldlen bytes:
    the actors' and doors' counts (16 bits each), then the fields, as GOLDEN.BIN's record. */
 void OO2_GoldenLine (const char *line);
+/* The card's, in writestep between gathering a step's fields and their CRC, so the two are timed apart */
+void OO2_GoldenGathered (void);
 extern unsigned char *oo2ref_goldbuf;
 extern unsigned oo2ref_goldlen;
 
@@ -79,7 +81,8 @@ void OO2_Finish (void);
    own calls, one line each, which make test compares between the two builds (tools/sumcheck.py) */
 void OO2_Sums (void);
 
-/* zlib's CRC-32, by a table in 16-bit halves (src/port/crc.c), for the sums and the level's state */
+/* zlib's CRC-32, by a table in 16-bit halves (src/port/crc.c), for the sums, the level's state and the demos'
+   checksums */
 struct oo2_crc
 {
 	uint16_t	lo, hi;			/* the CRC so far, inverted */
@@ -88,6 +91,12 @@ void OO2_CrcStart (struct oo2_crc *c);
 void OO2_CrcBytes (struct oo2_crc *c, const void *p, uint16_t n);
 uint32_t OO2_CrcEnd (const struct oo2_crc *c);
 uint32_t OO2_CrcOf (const void *p, uint16_t n);
+#ifdef __OOCC__
+/* On the card, OO2_CrcOf is src/oo2/crc816.s's assembly, and this is crc.c's C, its reference (src/oo2/crctest.c) */
+uint32_t OO2_CrcOfC (const void *p, uint16_t n);
+/* The card's -oocrctest: the two compared (src/oo2/crctest.c); 0 if they always agree */
+int OO2_CrcTest (void);
+#endif
 
 /* The level mode (W3, #12; src/port/level.c). The platform's main gives OO2_LevelOption what follows "-oolevel" on
    the command line: "E M" (the episode, 0 to 5, and the map in it, 0 to 9) or "all". It returns how many of those

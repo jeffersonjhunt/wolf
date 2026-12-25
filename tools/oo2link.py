@@ -3,12 +3,14 @@
     python3 -I tools/oo2link.py SDK OUT.816 STACK WORKDIR "LIB.lib ..." FILE.s...
 
 DOOM's tools/oo2link.py (the DOOM port's D2), reused as it is but for the libraries, which are an argument here
-(this port links oogs.lib and os.lib), and the first bank's room, kept for the CODE of every library named.
+(this port links oogs.lib and os.lib), the first bank's room, kept for the CODE of every library named, and the
+check for two files of one name (review C3 on #13).
 
 id's code is about 140 KB, and oodos.cfg gives a program CODE and CODE2 to CODE14, 64 KB each. cc65 puts every
 file's code in CODE, so this assembles each file once to measure its code, packs the files into the banks (largest
 first, into the first bank with room), renames each file's CODE segment to its bank's, assembles it again, and links
-with cl65. A file's code is never split: a file bigger than a bank fails, by name. The first bank keeps room for
+with cl65. Each file is worked on in WORKDIR by its base name, so two files of one name fail, by name. A file's
+code is never split: a file bigger than a bank fails, by name. The first bank keeps room for
 crt0's STARTUP and for all the CODE of the libraries named (os.lib's OODOS wrappers link into CODE, as many as are
 used; oodos.lib and OOGS are in LIBCODE). Prints each bank's fill and the data segment's size, from the map.
 
@@ -82,6 +84,13 @@ def main(argv):
     ca65 = os.path.join(sdk, "bin", "ca65")
     os.makedirs(work, exist_ok=True)
     first = BANK - STARTUP - sum(libcode(sdk, lib, work) for lib in libs)
+    seen = {}
+    for s in sources:  # each is copied into WORKDIR by its base name: two of one name would overwrite each other
+        b = os.path.basename(s)
+        if b in seen:
+            print("oo2link: %s and %s have the same name, %s: rename one" % (seen[b], s, b), file=sys.stderr)
+            return 1
+        seen[b] = s
     sizes = {}
     for s in sources:
         probe = os.path.join(work, os.path.basename(s)[:-2] + ".probe.o")
