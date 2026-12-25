@@ -88,7 +88,9 @@ problem it has already solved.
   `make goldens golddump host hostunit hosttest oocheck enumcheck audit16 test`, under the gate script (below, "How
   work is run"). It is what builders have run since W2 (issues 11 to 13). `make clean test` alone is not the gate:
   since W4 the demos' check fails without `make goldens`' output ([docs/BUILD.md](docs/BUILD.md#the-test)).
-  - Its whole time has not been measured: write it here at the next run. The owner has set no limit on it yet.
+  - **Its whole time:** 15 min 33 s on a gate host for W5's first pull request (issue 14, 2026-12-25). That is the
+    clock outside the run, so it includes the copy to the host. The lock wait can't be taken out of it, because the
+    gate tool doesn't log it. The owner has set no limit on it yet.
   - `make clean` removes `build/`, so the gate always makes the reference's two runs again.
 - **Before the gate, which targets a changed path needs** (the Makefile's prerequisites; issue 8 promised this map):
   - `reference/` (but `README.md`), `tools/ref/goldens.sh` and `inside.sh`, `tools/data.md5`: `goldens golddump`,
