@@ -28,6 +28,9 @@
  *     wolf: dump OFFSET HEX...                32 bytes a line
  *
  * Its time isn't counted.
+ *
+ * Without -oodemos every hook here returns at once (review D2 on #13): id's own attract loop, which W5 needs as it
+ * is, plays its demos with no checksum, no line, no timing and no oo2_polled.
  */
 #include <stdio.h>
 #include <os.h>
@@ -65,7 +68,7 @@ static void polled (void)
 
 void OO2_Phase (void)
 {
-	if (!timing)
+	if (!oo2_demos || !timing)
 		return;
 	if (oo2_polled)			/* no wait this step: what there was is the logic's */
 		oo2_polled = NULL;
@@ -105,6 +108,8 @@ static void dump (void)
 /* writestep's and the end's line (reference/oo2ref_golden.c) */
 void OO2_GoldenLine (const char *line)
 {
+	if (!oo2_demos)
+		return;
 	if (timing)
 		lap (SUM);
 	printf ("wolf: golden %s\n", line);
@@ -120,6 +125,8 @@ void OO2_GoldenLine (const char *line)
 
 void OO2_GoldenBegin (int demonumber)
 {
+	if (!oo2_demos)
+		return;
 	demo = demonumber;
 	step = 0;
 	ending = timing = 0;
@@ -132,6 +139,8 @@ void OO2_GoldenBegin (int demonumber)
 
 void OO2_GoldenStep (void)
 {
+	if (!oo2_demos)
+		return;
 	if (timing)
 		lap (CAST);
 	step++;
@@ -140,10 +149,13 @@ void OO2_GoldenStep (void)
 
 void OO2_GoldenEnd (void)
 {
-	unsigned long	total = tm_ms () - start;
+	unsigned long	total;
 	char			what[16];
 	int				p;
 
+	if (!oo2_demos)
+		return;
+	total = tm_ms () - start;
 	timing = 0;
 	oo2_polled = NULL;
 	ending = 1;
@@ -159,6 +171,8 @@ void OO2_GoldenEnd (void)
 /* After the last demo: the whole run's times, and the program's end */
 void OO2_GoldenClose (void)
 {
+	if (!oo2_demos)
+		return;
 	oo2ref_golden_close ();
 	report ("demos", allsteps, all, all[PHASES]);
 	if (oo2_dumpdemo >= 0 && !dumped)
