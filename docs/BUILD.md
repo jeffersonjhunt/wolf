@@ -229,7 +229,9 @@ compares it with the host's, line by line. At the first line that differs it fai
 both lines, and the `-oodump D S` that would print the card's record of it; a line the card is missing is named
 as missing. It fails too on more or fewer lines than the host's, on a demo with no step line or no end line on
 either side (a compare of nothing), on a `wolf: FAIL` line, on a stack that overflowed, and when there is no stack
-line at all. With all four demos it also checks the card's file against the goldens' hash
+line at all. The card's lines must also be the first lines of the reference's own `build/goldens/GOLDEN.TXT`, for
+any N, so `make goldens` must have been run (review D3 on issue 13): a missing file fails, and the first card line
+that isn't the goldens' is named. With all four demos it also checks the card's file against the goldens' hash
 (`reference/goldens.sha256`), so the card is tied straight to id's program. A record from `-oodump` is compared
 with the host's `GOLDEN.BIN` record of that step, and each field that differs is named with both values:
 

@@ -208,7 +208,8 @@ LEVEL     := $(shell sed -n 's/^usb WOLF3D -oolevel \(.*\)\\r$$/\1/p' test/level
 LEVELTIMEOUT := $(if $(filter all,$(LEVEL)),900,300)
 # W4 (#13): the card plays id's demos with the golden checksums (test/demos.test: -oodemos 1, demo 0 in full) and
 # the host build the same demos in a run folder of its own; tools/democheck.py compares the card's lines with the
-# host's GOLDEN.TXT, line by line, and with all four demos the card's lines with the goldens' hash too. Demo 0 (692
+# host's GOLDEN.TXT, line by line, and with the goldens' first lines (make goldens' build/goldens/GOLDEN.TXT, which
+# must be there: review D3 on #13), and with all four demos the card's lines with the goldens' hash too. Demo 0 (692
 # lines) took W4's run about 345 s of the card's time and 164 s of this computer's; 600 s is a bound with room for a
 # slower or busier machine, not a measure. At a milestone, by hand (the owner's decision 4 on #13), with "-oodemos 1"
 # changed to "-oodemos 4", make test plays all four (5,394 lines): about 2,260 s of the card's time and 1,050 s
@@ -241,7 +242,8 @@ test: $(B)/wolf.img test/wolf.test test/level.test test/demos.test $(HB)/wolf3d 
 	$(if $(GATE),$(GATE).demos) $(OO2SDK)/bin/oo2-test --timeout $(DEMOTIMEOUT) --transcript $(B)/demos.log $(B)/wolf.img \
 		test/demos.test
 	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/demos.log
-	python3 -I tools/democheck.py $(HOSTDEMOS) $(B)/demos.log $(B)/demos.txt reference/goldens.sha256
+	python3 -I tools/democheck.py $(HOSTDEMOS) $(B)/demos.log $(B)/demos.txt $(B)/goldens/GOLDEN.TXT \
+		reference/goldens.sha256
 
 # The golden reference: built from wolf3d/ as imported (the git tree reference/REF names), never from the working
 # tree, so later changes to id's code can't move the goldens. From the game data, checked first: build/ only.

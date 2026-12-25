@@ -1,6 +1,6 @@
 """democheck: the card's demo checksums against the host build's (W4, #13; the owner's decisions on its plan).
 
-    python3 -I tools/democheck.py HOSTDIR TRANSCRIPT OUT [SHA256]
+    python3 -I tools/democheck.py HOSTDIR TRANSCRIPT OUT GOLDENS [SHA256]
 
 HOSTDIR is where the host build played the same demos (wolf3d -oodemos N): its GOLDEN.TXT, one line a step
 ("D S CRC") and one at each demo's end ("D end S playstate P"), and its GOLDEN.BIN, the bytes each step's checksum
@@ -14,6 +14,10 @@ them with the host's, line by line. It fails (exit 1):
 - on a demo with no end line or no step line, on either side, or a host file with no demo at all: a compare like
   that compares nothing;
 - on a "wolf: FAIL" line, a stack that overflowed, or no stack line at all (the program never ended).
+The card's lines must also be the first lines of GOLDENS, the reference's GOLDEN.TXT (make goldens'
+build/goldens/GOLDEN.TXT), whatever N, with CR LF or LF alike (review D3 on #13): so the card is tied to id's
+program in every run, not only through the host build. It fails if GOLDENS is missing or empty, naming the first
+card line that isn't the goldens', or a card line past the goldens' end.
 With SHA256 (reference/goldens.sha256), and the host's lines all four demos, OUT's SHA-256 must be the one there for
 GOLDEN.TXT: the card's run is then tied straight to id's program.
 
@@ -91,9 +95,9 @@ def carddump(card, problems):
 
 
 def main():
-    if len(sys.argv) not in (4, 5):
+    if len(sys.argv) not in (5, 6):
         sys.exit(__doc__)
-    hostdir, transcript, out = sys.argv[1:4]
+    hostdir, transcript, out, goldens = sys.argv[1:5]
     problems = []
     host = [l.rstrip("\r\n") for l in open(os.path.join(hostdir, "GOLDEN.TXT"), encoding="ascii")]
     card_all = lines(transcript)
@@ -152,6 +156,25 @@ def main():
     if first:
         problems.append(first)
 
+    if not os.path.isfile(goldens):
+        problems.append("there is no %s: the card can't be compared with the goldens (make goldens)" % goldens)
+    else:
+        gold = [l.rstrip("\r\n") for l in open(goldens, encoding="ascii")]
+        if not gold:
+            problems.append("%s is empty: nothing to compare the card with" % goldens)
+        for i, c in enumerate(card):
+            if i >= len(gold):
+                problems.append("the card's line %d, %s, is past the goldens' end (%d lines)" % (i + 1, c, len(gold)))
+                break
+            if c != gold[i]:
+                problems.append("the card's line %d is not the goldens': the goldens' %s, the card's %s (%s)"
+                                % (i + 1, gold[i], c, goldens))
+                break
+        else:
+            if gold and card:
+                print("democheck: the card's %d lines are the first %d of the goldens' %d (%s)"
+                      % (len(card), len(card), len(gold), goldens))
+
     dump = carddump(card_all, problems)
     if dump:
         d, s, rec = dump
@@ -178,19 +201,19 @@ def main():
     if not problems:
         print("democheck: the card's %d lines are the host's: demos 0-%d, %d steps, each demo's end"
               % (len(card), n - 1, sum(st for st, _ in cseen.values())))
-    if len(sys.argv) == 5 and n == 4 and not problems:
+    if len(sys.argv) == 6 and n == 4 and not problems:
         want = None
-        for l in open(sys.argv[4], encoding="ascii"):
+        for l in open(sys.argv[5], encoding="ascii"):
             f = l.split()
             if len(f) == 2 and f[1] == "GOLDEN.TXT":
                 want = f[0]
         got = hashlib.sha256(open(out, "rb").read()).hexdigest()
         if not want:
-            problems.append("%s has no GOLDEN.TXT line" % sys.argv[4])
+            problems.append("%s has no GOLDEN.TXT line" % sys.argv[5])
         elif got != want:
-            problems.append("the card's GOLDEN.TXT is %s, not the goldens' %s (%s)" % (got, want, sys.argv[4]))
+            problems.append("the card's GOLDEN.TXT is %s, not the goldens' %s (%s)" % (got, want, sys.argv[5]))
         else:
-            print("democheck: the card's GOLDEN.TXT is the goldens' (%s)" % sys.argv[4])
+            print("democheck: the card's GOLDEN.TXT is the goldens' (%s)" % sys.argv[5])
     for p in problems:
         print("democheck: %s" % p)
     sys.exit(1 if problems else 0)
