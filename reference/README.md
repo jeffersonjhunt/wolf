@@ -9,7 +9,7 @@ reads, and the view size and sound mode the demos depend on. This folder is that
 
 ```sh
 make goldens                                               # or, under the machine's gate lock:
-make goldens GATE="<oocs>/tools/gate.sh build/goldens.log"
+make goldens GATE="~/.config/sdlc/tools/gate.sh build/goldens.log"
 ```
 
 `make goldens` ([../tools/ref/goldens.sh](../tools/ref/goldens.sh)):
