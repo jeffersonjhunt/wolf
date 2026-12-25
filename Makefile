@@ -10,11 +10,12 @@
 #                   folder; on it WOLF3D.APP, the bundle (COMMAND.816, INFO, WOLFTAB.BIN and the data files)
 #   make run        boot that card in the emulator: type WOLF3D at the prompt (Ctrl-] then q to quit)
 #   make test       the card's tests, headless: test/wolf.test, id's start-up on the card, its ready line and data
-#                   sums compared with the host build's (tools/cardcheck.py, tools/sumcheck.py); then
+#                   sums compared with the host build's (tools/cardcheck.py, tools/sumcheck.py); then test/crc.test,
+#                   the CRC's 65816 assembly against its C reference on the card (-oocrctest); then
 #                   test/level.test, the level mode's state on E1M1 at load and a tic later, compared with the
 #                   host build's (tools/levelcheck.py); at a milestone, -oolevel all in the test for every map too.
 #                   GATE="<oocs>/tools/gate.sh LOG" runs each card under the machine's gate lock, the first's output
-#                   in LOG and the second's in LOG.level
+#                   in LOG, the CRC's in LOG.crc, the level's in LOG.level and the demos' in LOG.demos
 #   make goldens    the golden reference (reference/README.md): id's code as imported, built for DOS in a container,
 #                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
 #                   against reference/goldens.sha256. GATE as for make test
@@ -125,7 +126,11 @@ OO2IDS   := $(addprefix $(OO2B)/,$(addsuffix .s,$(HOSTID)))
 OO2GEN   := $(OO2B)/rndtable.s $(OO2B)/oo2ref_states.s $(OO2B)/oo2ref_golden.s
 OO2PORTS := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/port/*.c)))) $(OO2GEN)
 OO2OWNS  := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/oo2/*.c))))
-OO2ASM   := $(OO2IDS) $(OO2PORTS) $(OO2OWNS)
+# The card's own 65816 assembly (W4, #13), linked as it is: OO2_CrcOf (src/oo2/crc816.s), whose C reference is
+# src/port/crc.c's, OO2_CrcOfC on the card; -oocrctest compares the two (src/oo2/crctest.c, test/crc.test). Each is
+# named apart from the C files, as oo2link.py works on each file by its name.
+OO2OWNASM := $(wildcard src/oo2/*.s)
+OO2ASM   := $(OO2IDS) $(OO2PORTS) $(OO2OWNS) $(OO2OWNASM)
 oo2wrap   = mkdir -p $(OO2B) && printf '\043include "borland.h"\n\043include "%s"\n' $(notdir $<) > $(OO2B)/oo_$*.c
 
 $(OO2IDS): $(OO2B)/%.s: wolf3d/WOLFSRC/%.C $(OO2HDRS) | sdk
@@ -196,6 +201,9 @@ run: $(B)/wolf.img
 # its own, from VGAGRAPH by id's Huffman where the card reads the pictures expanded. tools/cardcheck.py compares the
 # two ready lines, and tools/sumcheck.py the two lists of sums, entry by entry. oo2-test's --timeout bounds each
 # step in this computer's seconds: the card's read of everything is one step.
+# W4 (#13, the owner's decision 3): the card compares OO2_CrcOf's 65816 assembly with its C reference
+# (-oocrctest: src/oo2/crctest.c), in place of id's start-up, and test/crc.test waits for its pass line. About 13 s
+# of this computer's, with the boot; 300 s is a bound with room for a slower or busier machine, not a measure.
 # W3 (#12): the card runs the level mode (-oolevel 0 0: src/port/level.c), E1M1 at load and a tic later, a CRC
 # line for each piece of the level's state and each record; the host build does the same in a run folder of its
 # own, and tools/levelcheck.py compares the two entry by entry (with the ready lines, by cardcheck). The card's
@@ -220,11 +228,11 @@ DEMOTIMEOUT := $(if $(filter 4,$(DEMOS)),3600,600)
 HOSTREADY := $(HB)/ready
 HOSTLEVEL := $(HB)/level
 HOSTDEMOS := $(HB)/demos
-test: $(B)/wolf.img test/wolf.test test/level.test test/demos.test $(HB)/wolf3d $(B)/WOLFTAB.BIN tools/cardcheck.py \
+test: $(B)/wolf.img test/wolf.test test/crc.test test/level.test test/demos.test $(HB)/wolf3d $(B)/WOLFTAB.BIN tools/cardcheck.py \
 		tools/sumcheck.py tools/levelcheck.py tools/democheck.py tools/ref/golddiff.py
 	test -n "$(LEVEL)" || { echo "test: test/level.test types no 'WOLF3D -oolevel ...'"; exit 1; }
 	test -n "$(DEMOS)" || { echo "test: test/demos.test types no 'WOLF3D -oodemos N' (1 to 4)"; exit 1; }
-	rm -f $(B)/test.log $(B)/level.log $(B)/demos.log $(HOSTREADY)/ready.txt $(HOSTLEVEL)/level.txt \
+	rm -f $(B)/test.log $(B)/crc.log $(B)/level.log $(B)/demos.log $(HOSTREADY)/ready.txt $(HOSTLEVEL)/level.txt \
 		$(HOSTDEMOS)/GOLDEN.TXT $(HOSTDEMOS)/GOLDEN.BIN $(B)/demos.txt
 	for d in $(HOSTREADY) $(HOSTLEVEL) $(HOSTDEMOS); do mkdir -p $$d && \
 		for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $$d/ || exit 1; done && \
@@ -235,6 +243,7 @@ test: $(B)/wolf.img test/wolf.test test/level.test test/demos.test $(HB)/wolf3d 
 	$(GATE) $(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
 	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
 	python3 -I tools/sumcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
+	$(if $(GATE),$(GATE).crc) $(OO2SDK)/bin/oo2-test --timeout 300 --transcript $(B)/crc.log $(B)/wolf.img test/crc.test
 	$(if $(GATE),$(GATE).level) $(OO2SDK)/bin/oo2-test --timeout $(LEVELTIMEOUT) --transcript $(B)/level.log $(B)/wolf.img \
 		test/level.test
 	python3 -I tools/cardcheck.py $(HOSTLEVEL)/level.txt $(B)/level.log

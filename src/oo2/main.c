@@ -17,6 +17,8 @@
  *   id's GameLoop on that level, its state at load and a tic later, which ends by OO2_Finish.
  * - Given -oodemos N (1 to 4), and -oodump D S with it (W4, #13; taken out too), it then returns to id's main, whose
  *   DemoLoop plays the first N of id's demos with the golden checksums (src/oo2/demos.c), which end by OO2_Finish.
+ * - Given -oocrctest (W4, #13; alone), it compares the CRC's assembly with its C reference instead
+ *   (src/oo2/crctest.c), in place of id's start-up, and ends.
  * - What it prints reaches COM1 (src/oo2/oosay.c). A line "wolf: FAIL" fails the card's test, after the line that
  *   says why (oo2-test stops at the marker's first characters, so a reason after it would be lost); an end before
  *   the ready line fails it too.
@@ -33,7 +35,7 @@
 #define NEEDMINOR	14
 
 static struct gs_caps	caps;
-static boolean			ready, sums;
+static boolean			ready, sums, crctest;
 static char				path[512];	/* the program's file, then its folder: OODOS's paths are 511 characters at most */
 
 /* the reason, then the marker the card's test fails on */
@@ -219,8 +221,8 @@ int main (int argc, char **argv)
 			caps.version & 0xFF, caps.os_version >> 8, caps.os_version & 0xFF, caps.flags, caps.vid_fw >> 8,
 			caps.vid_fw & 0xFF);
 
-	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums, -oolevel, -oodemos and -oodump are the port's: id
-													   never sees them */
+	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums, -oolevel, -oodemos, -oodump and -oocrctest are the
+													   port's: id never sees them */
 		if (!strcmp (argv[e], "-oodemos"))
 		{
 			oo2_demos = e + 1 < (unsigned)argc ? atoi (argv[e + 1]) : 0;
@@ -243,6 +245,8 @@ int main (int argc, char **argv)
 		}
 		else if (!strcmp (argv[e], "-oosums"))
 			sums = true;
+		else if (!strcmp (argv[e], "-oocrctest"))
+			crctest = true;
 		else if (!strcmp (argv[e], "-oolevel"))
 		{
 			v = OO2_LevelOption (argc - (int)e - 1, argv + e + 1);
@@ -264,6 +268,17 @@ int main (int argc, char **argv)
 	{
 		fail ("-oodemos goes alone: not with -oosums or -oolevel");
 		return 1;
+	}
+	if (crctest)
+	{
+		if (len > 1 || sums || oo2_level >= 0 || oo2_demos)
+		{
+			fail ("-oocrctest goes alone");
+			return 1;
+		}
+		v = OO2_CrcTest ();
+		ready = true;		/* it says FAIL itself */
+		return v;
 	}
 	_argc = argc < 1 ? argc : (int)len;
 	_argv = argv;

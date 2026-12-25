@@ -2,8 +2,15 @@
  * crc.c: the CRC-32 both builds print their checks with (W2's data sums, src/port/sums.c; W3's level state,
  * src/port/level.c). The CRC is zlib's. Its table is in two halves of 16 bits, so that the 65816 does no 32-bit
  * arithmetic for each byte, and the halves are in a block, off the data bank, made at the first use and kept.
+ *
+ * On the card OO2_CrcOf is 65816 assembly (src/oo2/crc816.s: W4, #13, the owner's decision 3), and this one is its C
+ * reference, OO2_CrcOfC, which the card's -oocrctest compares it with (src/oo2/crctest.c). The host runs this one.
  */
 #include "WL_DEF.H"
+
+#ifdef __OOCC__
+#define OO2_CrcOf	OO2_CrcOfC
+#endif
 
 static uint16_t	*crclo, *crchi;		/* the table's low and high halves, 256 each */
 

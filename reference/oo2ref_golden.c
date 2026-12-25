@@ -26,7 +26,8 @@
  * states' addresses, sorted once. The bit-by-bit CRC and the linear search are the reference's, and make hostunit
  * checks that the two give the same lines. The buffer starts with the record's actors and doors (GOLDEN.BIN's
  * record, below), which the CRC doesn't cover. On the card (OO2_GOLDBUF without OO2_HOST) the lines go to the
- * platform's OO2_GoldenLine, which prints them on COM1, in place of GOLDEN.TXT.
+ * platform's OO2_GoldenLine, which prints them on COM1, in place of GOLDEN.TXT; and the card's OO2_CrcOf is 65816
+ * assembly (src/oo2/crc816.s), with crc.c's as its reference.
  */
 #include "WL_DEF.H"
 
@@ -340,6 +341,9 @@ static void writestep (void)
 		oo2ref_goldbuf[2] = doornum & 0xff, oo2ref_goldbuf[3] = doornum >> 8;
 		oo2ref_goldlen = bp - oo2ref_goldbuf;
 	}
+#ifndef OO2_HOST
+	OO2_GoldenGathered ();					/* the card times the gathering and the CRC apart */
+#endif
 	crc = OO2_CrcOf (oo2ref_goldbuf + 4, oo2ref_goldlen - 4);
 #ifdef OO2REF_GOLDEN_DUMP	/* the same record as the reference's GOLDEN.BIN */
 	if (dumpfd < 0)
