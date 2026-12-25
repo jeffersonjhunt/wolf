@@ -46,6 +46,21 @@ void OO2_GoldenStep (void);
 void OO2_GoldenEnd (void);
 void OO2_GoldenClose (void);
 
+/* The demos (W4, #13): how many of id's four demos WL_MAIN.C's golden block plays, in id's order, before the end.
+   On the host 4, or N with -oodemos N; on the card 0 (the block doesn't run, and id's attract loop is as it was),
+   or N with -oodemos N. On the card OO2_GoldenClose ends the program (OO2_Finish). */
+extern int oo2_demos;
+extern int oo2_dumpdemo, oo2_dumpstep;	/* the card's -oodump D S (src/oo2/demos.c), or -1 */
+/* PlayLoop's, just before ThreeDRefresh: the step's logic is done (the card times the step's parts with it;
+   nothing on the host, or without -oodemos) */
+void OO2_Phase (void);
+/* The card's golden line, "D S CRC" or "D end S playstate P" (reference/oo2ref_golden.c, built with OO2_GOLDBUF):
+   printed on COM1 as "wolf: golden ...". The record its checksum covers is oo2ref_goldbuf's oo2ref_goldlen bytes:
+   the actors' and doors' counts (16 bits each), then the fields, as GOLDEN.BIN's record. */
+void OO2_GoldenLine (const char *line);
+extern unsigned char *oo2ref_goldbuf;
+extern unsigned oo2ref_goldlen;
+
 /* id's main, which the platform's calls */
 void OO2_Main (void);
 
@@ -113,6 +128,9 @@ void *OO2_AllocBank (void);
    sd_tick (), 700 a second, so time moves only while id's code waits */
 void pl_idle (void);
 void sd_tick (void);
+/* Called once by pl_idle, then cleared, when the clock has reached a demo step's tics (lasttimecount + DEMOTICS):
+   the end of PollControls' wait, for the card's demo timing (src/oo2/demos.c). NULL on the host. */
+extern void (*oo2_polled) (void);
 
 /* The platform's seed for US_InitRndT (TRUE): DOS's clock was id's; the host's is 0, so no run takes the time */
 unsigned OO2_RandomSeed (void);

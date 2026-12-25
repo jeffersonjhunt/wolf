@@ -1414,6 +1414,7 @@ void PlayLoop (void)
 
 		UpdatePaletteShifts ();
 
+		OO2_Phase ();	/* OO-2: the step's logic is done: the card's demo timing (src/oo2/demos.c); nothing else */
 		ThreeDRefresh ();
 
 		//

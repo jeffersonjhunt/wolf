@@ -19,6 +19,14 @@
  *
  * Each field is written as 16 bits (ints, enums, pointers turned to numbers) or 32 bits (longs, fixed), whatever
  * the compiler's own sizes, so another build (the OO-2's) can make the same bytes.
+ *
+ * OO2_GOLDBUF, which the port's builds set and the reference never does (W4, #13, the owner's decision 1): the same
+ * fields in the same order, but stored into a buffer as they are gathered, by macros, with one CRC over the buffer
+ * at the end of the step (src/port/crc.c's OO2_CrcOf, the same CRC-32), and statenum by a binary search over the
+ * states' addresses, sorted once. The bit-by-bit CRC and the linear search are the reference's, and make hostunit
+ * checks that the two give the same lines. The buffer starts with the record's actors and doors (GOLDEN.BIN's
+ * record, below), which the CRC doesn't cover. On the card (OO2_GOLDBUF without OO2_HOST) the lines go to the
+ * platform's OO2_GoldenLine, which prints them on COM1, in place of GOLDEN.TXT.
  */
 #include "WL_DEF.H"
 
@@ -26,12 +34,115 @@ extern unsigned far rndindex;               /* id_us_a.S */
 extern statetype   *__far oo2ref_statetab[]; /* oo2ref_states.c: id's states sorted by name */
 extern int          oo2ref_nstates;
 
+#if !defined OO2_GOLDBUF || defined OO2_HOST	/* the card has no file: its lines go to COM1 */
 static int          golden = -1;        /* a DOS handle: id's memory manager takes the whole heap at start-up,
                                            so stdio, which mallocs its buffers, can't open a file later */
+#endif
 static int          goldendemo;
 static unsigned     goldenstep;
 static unsigned long crc;
 
+#ifdef OO2_GOLDBUF
+/* The buffer, by writestep's and putactor's put calls (review D1 on #13):
+   - the record's head, 4: the actors' and doors' counts, 16 bits each;
+   - the fixed fields, 30: rndindex 2, gamestate's score 4, its ten 16-bit fields (lives to treasurecount) 20,
+     TimeCount 4;
+   - each actor, 32 (putactor): obclass, active, state, ticcount, flags 2 each, x and y 4 each, tilex, tiley,
+     angle, dir, hitpoints 2 each, distance 4; at most MAXACTORS, objlist's size;
+   - each door, 6: action, position, ticcount; at most MAXDOORS;
+   - the push wall, 10: pwallstate, pwallpos, pwallx, pwally, pwalldir.
+   Before each actor and door, and the push wall, writestep checks there is room (room), and stops if not. */
+#define GOLDHEAD	4
+#define GOLDFIXED	30
+#define GOLDACTOR	32
+#define GOLDDOOR	6
+#define GOLDPWALL	10
+#define GOLDBUFSIZE	(GOLDHEAD + GOLDFIXED + MAXACTORS * GOLDACTOR + MAXDOORS * GOLDDOOR + GOLDPWALL)
+unsigned char	*oo2ref_goldbuf;	/* the last step's record, for the card's -oodump */
+unsigned		oo2ref_goldlen;
+static unsigned char *bp;
+static unsigned	tmp16;
+static unsigned long tmp32;
+
+#define put16(v)	(tmp16 = (unsigned)(v), *bp++ = (unsigned char)tmp16, *bp++ = (unsigned char)(tmp16 >> 8))
+#define put32(v)	(tmp32 = (unsigned long)(v), put16 (tmp32 & 0xffff), put16 (tmp32 >> 16))
+
+static void room (unsigned n)
+{
+	if ((unsigned)(bp - oo2ref_goldbuf) + n > GOLDBUFSIZE)
+		Quit ("oo2ref: a step's record is larger than the checksum's buffer (GOLDBUFSIZE)");
+}
+
+/* The states by address, sorted at the first step, each with its number */
+struct goldstate
+{
+	uintptr_t	addr;
+	unsigned	num;
+};
+static struct goldstate *bystate;
+
+static void sortstates (void)
+{
+	int i, k;
+	struct goldstate s;
+
+	bystate = malloc (oo2ref_nstates * sizeof *bystate);
+	if (!bystate)
+		Quit ("oo2ref: out of memory for the states");
+	for (i = 0; i < oo2ref_nstates; i++)	/* by insertion, once: 305 states */
+	{
+		s.addr = (uintptr_t)oo2ref_statetab[i];
+		s.num = i;
+		for (k = i; k > 0 && bystate[k - 1].addr > s.addr; k--)
+			bystate[k] = bystate[k - 1];
+		bystate[k] = s;
+	}
+}
+
+static unsigned statenum (statetype *s)
+{
+	uintptr_t a = (uintptr_t)s;
+	int lo = 0, hi = oo2ref_nstates - 1, mid;
+
+	if (!s)
+		return 0xffff;
+	while (lo <= hi)
+	{
+		mid = (lo + hi) >> 1;
+		if (bystate[mid].addr == a)
+			return bystate[mid].num;
+		if (bystate[mid].addr < a)
+			lo = mid + 1;
+		else
+			hi = mid - 1;
+	}
+	return 0xfffe;                          /* not one of id's named states: shows as a mismatch */
+}
+
+#ifdef OO2_HOST
+/* make hostunit's check of the binary search (wolf3d -oostates): every state's number is its place in the table,
+   NULL is 0xffff, and an address that is no state's is 0xfffe, as the linear search gives. Returns the numbers
+   that are wrong. */
+unsigned oo2ref_golden_statecheck (void)
+{
+	int i;
+	unsigned bad = 0;
+	statetype notone;
+
+	if (!bystate)
+		sortstates ();
+	for (i = 0; i < oo2ref_nstates; i++)
+		if (statenum (oo2ref_statetab[i]) != (unsigned)i)
+			bad++;
+	if (statenum (NULL) != 0xffff)
+		bad++;
+	if (statenum (&notone) != 0xfffe)
+		bad++;
+	printf ("oo2ref: the binary search over %d states, NULL and one that is none: %u wrong\n", oo2ref_nstates, bad);
+	return bad;
+}
+#endif
+#else
 /* Bit by bit, with no table: id's data segment has no room for one. */
 #ifdef OO2REF_GOLDEN_DUMP	/* a debugging aid: the bytes each checksum covers, to GOLDEN.BIN */
 static int dumpfd = -1;
@@ -75,6 +186,11 @@ static unsigned statenum (statetype *s)
 			return i;
 	return 0xfffe;                          /* not one of id's named states: shows as a mismatch */
 }
+#endif
+
+#if defined OO2_GOLDBUF && defined OO2REF_GOLDEN_DUMP
+static int dumpfd = -1;
+#endif
 
 static void putactor (objtype *ob)
 {
@@ -132,9 +248,14 @@ static void writeline (int demo, int end, unsigned step, unsigned long value)
 	}
 	else
 		putnum (&p, value, 16, 8);
+#if defined OO2_GOLDBUF && !defined OO2_HOST	/* the card: on COM1 */
+	*p = 0;
+	OO2_GoldenLine (line);
+#else
 	*p++ = '\r';
 	*p++ = '\n';
 	write (golden, line, p - line);
+#endif
 }
 
 static void writestep (void)
@@ -142,8 +263,19 @@ static void writestep (void)
 	objtype *ob;
 	int i;
 
+#ifdef OO2_GOLDBUF
+	if (!oo2ref_goldbuf)
+	{
+		oo2ref_goldbuf = malloc (GOLDBUFSIZE);
+		if (!oo2ref_goldbuf)
+			Quit ("oo2ref: out of memory for the checksum's buffer");
+		sortstates ();
+	}
+	bp = oo2ref_goldbuf + 4;
+#else
 	crc = 0xfffffffful;
-#ifdef OO2REF_GOLDEN_DUMP	/* not in the checksum: the record's actors and doors, for tools/ref/golddiff.py */
+#endif
+#if defined OO2REF_GOLDEN_DUMP && !defined OO2_GOLDBUF	/* not in the checksum: the record's actors and doors, for tools/ref/golddiff.py */
 	{
 		unsigned n = 0;
 
@@ -170,23 +302,60 @@ static void writestep (void)
 	put32 (gamestate.TimeCount);
 
 	for (ob = player; ob; ob = ob->next)
+#ifdef OO2_GOLDBUF
+	{
+		room (GOLDACTOR);
 		putactor (ob);
+	}
+#else
+		putactor (ob);
+#endif
 
 	for (i = 0; i < doornum; i++)
 	{
+#ifdef OO2_GOLDBUF
+		room (GOLDDOOR);
+#endif
 		put16 (doorobjlist[i].action);
 		put16 (doorposition[i]);
 		put16 (doorobjlist[i].ticcount);
 	}
 
+#ifdef OO2_GOLDBUF
+	room (GOLDPWALL);
+#endif
 	put16 (pwallstate);
 	put16 (pwallpos);
 	put16 (pwallx);
 	put16 (pwally);
 	put16 (pwalldir);
 
+#ifdef OO2_GOLDBUF
+	{
+		unsigned n = 0;
+
+		for (ob = player; ob; ob = ob->next)
+			n++;
+		oo2ref_goldbuf[0] = n & 0xff, oo2ref_goldbuf[1] = n >> 8;
+		oo2ref_goldbuf[2] = doornum & 0xff, oo2ref_goldbuf[3] = doornum >> 8;
+		oo2ref_goldlen = bp - oo2ref_goldbuf;
+	}
+	crc = OO2_CrcOf (oo2ref_goldbuf + 4, oo2ref_goldlen - 4);
+#ifdef OO2REF_GOLDEN_DUMP	/* the same record as the reference's GOLDEN.BIN */
+	if (dumpfd < 0)
+		dumpfd = open ("GOLDEN.BIN", O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0666);
+	{
+		unsigned char len[2];
+
+		len[0] = oo2ref_goldlen & 0xff, len[1] = oo2ref_goldlen >> 8;
+		write (dumpfd, len, 2);
+		write (dumpfd, oo2ref_goldbuf, oo2ref_goldlen);
+	}
+#endif
+#else
 	crc ^= 0xfffffffful;
-#ifdef OO2REF_GOLDEN_DUMP
+#endif
+#if defined OO2REF_GOLDEN_DUMP && !defined OO2_GOLDBUF
 	if (dumpfd < 0)
 		dumpfd = open ("GOLDEN.BIN", O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0666);
 	write (dumpfd, &dumpn, 2);
@@ -210,6 +379,7 @@ static void writestep (void)
 /* PlayDemo, before PlayLoop: the level is set up. Step 0 is the state before the first refresh. */
 void oo2ref_golden_begin (int demonumber)
 {
+#if !defined OO2_GOLDBUF || defined OO2_HOST	/* the card has no file, and measures its own stack */
 	if (golden < 0)
 	{
 		void oo2ref_stack_paint (void);
@@ -220,6 +390,7 @@ void oo2ref_golden_begin (int demonumber)
 		golden = open ("GOLDEN.TXT", O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0666);
 	if (golden < 0)
 		Quit ("oo2ref: can't write GOLDEN.TXT");
+#endif
 	goldendemo = demonumber;
 	goldenstep = 0;
 #ifdef OO2REF_TIMING	/* the timing log (oo2ref_timing.c) */
@@ -249,6 +420,7 @@ void oo2ref_golden_end (void)
 /* The headless DemoLoop, after the last demo. */
 void oo2ref_golden_close (void)
 {
+#if !defined OO2_GOLDBUF || defined OO2_HOST	/* the card has no file, and reports its own stack */
 	unsigned oo2ref_stack_depth (void), oo2ref_stack_room (void);
 
 	if (golden >= 0)
@@ -258,4 +430,5 @@ void oo2ref_golden_close (void)
 	{ void oo2ref_timing_close (void); oo2ref_timing_close (); }
 #endif
 	printf ("oo2ref: during the demos the stack went %u bytes deep, of %u\n", oo2ref_stack_depth (), oo2ref_stack_room ());
+#endif
 }

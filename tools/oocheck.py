@@ -32,8 +32,9 @@ It fails too on a bare sizeof of an array that has moved off the data bank (the 
 objlist, statobjlist, redshifts and whiteshifts are pointers to blocks now, and finetangent and sintable pointers into
 the tables' block, so sizeof(actorat) is a pointer's size, not the array's. sizeof(*actorat) and sizeof(objlist[0])
 are what they were. This reads each file's text, comments left out, so it sees code under any #ifdef, OO2_GOLDEN's
-too; a header or a file not checked here isn't read (oocheck doesn't compile reference/oo2ref_golden.c yet: W4's,
-#13).
+too; a header or a file not checked here isn't read. Since W4 (#13) the card is built with OO2_GOLDEN and
+OO2_GOLDBUF, and so is this check (the Makefile's OO2DEFS): id's golden blocks are compiled, and
+reference/oo2ref_golden.c is among the port's files (W2's review, finding P4).
 
 --strict is for the port's own files (decision 6 on #11): they are built with --warnings-as-errors, so any warning
 in them fails; the reviewed list doesn't apply to them.

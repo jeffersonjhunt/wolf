@@ -1,0 +1,19 @@
+# W4 (#13): the card boots, WOLF3D starts from its bundle on WOLF: and runs id's start-up as test/wolf.test's does,
+# then id's DemoLoop plays the first N of id's demos with the golden checksums (-oodemos N: src/oo2/demos.c), a
+# "wolf: golden" line each step and at each demo's end, and each demo's time; then its stack's deepest use. make test
+# compares the lines with the host build's, playing the same demos (tools/democheck.py). Any "wolf: FAIL" line fails
+# the test, as does a stack that overflowed.
+# make test plays demo 0 in full. At a milestone, and once for W4's Done, by hand (the owner's decision 4 on #13):
+# change "-oodemos 1" below to "-oodemos 4", and make test plays all four demos, in id's order (demos 1 to 3 depend on
+# what the demos before them left), and checks the card's lines against the goldens' hash too; the Makefile gives the
+# host what this line types (docs/BUILD.md).
+fail wolf: FAIL
+fail stack: overflow
+# COM1's prompt, then the screen's: the card's Startup makes WOLF: current, where WOLF3D.APP is
+wait SYSTEM:/>
+wait-screen WOLF:/>
+usb WOLF3D -oodemos 1\r
+wait wolf: OOGS
+# then the stack's report, by its last word, as test/level.test waits for it: the golden lines aren't waited for by
+# their own words; make test's democheck fails if they aren't there
+wait above)
