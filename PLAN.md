@@ -7,7 +7,7 @@ it is reported, never pinned in a test. Where it says *ask*, stop and ask.
 
 The spec is [spec.md](spec.md). Each unit has an issue on the OOCS board, which says where it stands, what it waits
 on, and the owner's decisions (CLAUDE.md, "Where work is tracked"); issue 8 is the plan and its decisions of
-2026-12-23. **Nothing is ported yet.**
+2026-12-23. Where the port stands is on the board, not here.
 
 ## The shape of it
 
@@ -31,7 +31,7 @@ Phase A   S1 S2 S3 ─> W0 ─┐
                                            ├─> W5 video (G1, G2) ─> W6 renderer (G5) ─> W7 input ─> playable
                                            └─> W8 effects ─> W9 music ─> W10 menus/saves ─> W11 baseline
 Phase B   P1 (profile the scenes) ─> P2 (requirements with numbers) ─> the owner picks
-Phase C   X1 DMA frame (O1) ─> X2 stride port (V6) ─> X3 scaled column (V4) ─> X4 OO-AP ray cast ─> X5 pacing (O3) ─> X6 release
+Phase C   X1 DMA frame (O1) ─> X3 scaled column (V4) ─> X4 OO-AP ray cast ─> X5 pacing (O3) ─> X6 release
 ```
 
 **The port is OOGS's test bed, and the two progress in tandem** (the owner, 2026-12-23). The port draws, plays
@@ -184,9 +184,12 @@ Each X-unit starts when its capability lands in the SDK (or in the emulator, for
 uses the feature behind its feature bit, keeping the software path; passes the same demo-sync and pixel tests with
 the feature on and off; and reports the profile before and after.
 
+There is no X2. It was the stride port (V6), and it was dropped from this plan by the owner's decision of 2026-12-25,
+as likely no gain: generated scalers already store at about 5 cycles a row (issue 8). The other units keep their
+numbers.
+
 - **X1 — The frame by DMA (OODOS O1, oodos#198, OODOS 2.14):** render into a RAM bank and send the frame with
   `VID_WRITE` (the video group's interface 6, in OODOS 2.14 and SDK 0.4.0), in place of aperture stores.
-- **X2 — The stride port (oo-2#41, V6):** the column loop's stores through the card's auto-stride pixel port.
 - **X3 — The scaled-column command (oo-2#42, V4):** one card command a wall or sprite column; the CPU stops drawing
   walls.
 - **X4 — The OO-AP's ray cast:** the `RAYCAST` job and the sprite projection on the OO-AP (ooap `docs/design.md`,

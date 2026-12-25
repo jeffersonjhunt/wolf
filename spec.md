@@ -1,8 +1,8 @@
 # One Off Wolfenstein: specification
 
 What the port is, and how we know it works. Where [PLAN.md](PLAN.md) and this file disagree, this file wins and the
-plan gets fixed. Nothing is ported yet. The owner's decisions of 2026-12-23 are on this repo's issues 1 ("Open
-questions for the owner") and 8 (the plan).
+plan gets fixed. Where the port stands is on the OOCS board, not here. The owner's decisions of 2026-12-23 are on
+this repo's issues 1 ("Open questions for the owner") and 8 (the plan).
 
 ## What it is
 

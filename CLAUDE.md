@@ -7,9 +7,10 @@ and 65816 assembly, built with the OO-2 SDK. Like the DOOM port, it is also one 
 engines**: the port runs in software first, then moves onto each new capability of the machine as it lands
 ([docs/requirements.md](docs/requirements.md)).
 
-The spec is [spec.md](spec.md), and the units are in [PLAN.md](PLAN.md). Start with the spec, then oocs's
-`docs/oo2-development.md`, the OODOS 2.x Programmer's Guide (chapters 7, 8 and 9: devices, video, sound), and the
-OOGS design (the oocs wiki's "OOGS design" page, or oogs's `docs/design.md` until it moves there). The DOOM port
+The spec is [spec.md](spec.md), and the units are in [PLAN.md](PLAN.md). Start with the spec, then the SDK's
+development guide (oocs's `docs/oo2-development.md`; the SDK's `README.txt` says where it is published), the OODOS
+2.x Programmer's Guide (chapters 7, 8 and 9: devices, video, sound), and the OOGS design (the oocs wiki's "OOGS
+design" page, or oogs's `docs/design.md` until it moves there). The DOOM port
 (`DOOM` on the Gitea server) is the model this repo follows: read its findings and its build before solving a
 problem it has already solved.
 
@@ -25,18 +26,26 @@ problem it has already solved.
 
 - **This repo:** `wolf` on the Gitea server, which is `origin`. It may be mirrored publicly, so nothing private goes
   in it: no host names, home paths, bucket names, personal details or credentials (oocs `AGENTS.md`, "Content").
-- **id's source** is imported into its own folder unchanged at the first unit that needs it (THIRD-PARTY.md). Every
-  change after that is a diff against id's code.
+- **id's source** is in `wolf3d/`, imported unchanged in W1's first commit (THIRD-PARTY.md). Every change after
+  that is a diff against id's code.
 - **The game data is never committed or published, and neither is anything made from it.** It comes from the owner's
   copy in the private assets bucket. Its location is in a private settings file outside the repo
   ([docs/BUILD.md](docs/BUILD.md#the-game-data)).
   - **Testing with it is fine,** as with DOOM's WAD: tests and local cards use it freely, but neither it nor a card
     that carries it goes on a website or into a release.
 - **The SDK:** `OO2SDK`, at the version pinned in the README ([docs/BUILD.md](docs/BUILD.md)).
-- **The OOCS repos** (`oocs`, `oodos`, `oo-2`, `oocc`, `ooap`, `ooe-6502`, `oogs`, `oogui`) are for reading only, at
-  `origin/main`. Never commit to them from here. When the port needs something from them, it goes on this repo's
-  issue for the need, with a link to [docs/requirements.md](docs/requirements.md). Then stop for the owner, who files
-  it in the other repo.
+- **The OOCS repos** (`oocs`, `oodos`, `oo-2`, `oocc`, `ooap`, `ooe-6502`, `oogs`, `oogui`) are the platform's own
+  projects, and the SDK is all of them this port depends on: it builds and tests with the SDK only, and no clone of
+  them is kept beside this repo (the owner, 2026-12-25). What the port needs to know about the platform comes from
+  the SDK: its development guide, its headers and its README. When a question needs more, a file of theirs can be
+  read on the forge. Never commit to them from here. When the port needs something from them, it goes on this
+  repo's issue for the need, with a link to [docs/requirements.md](docs/requirements.md). Then stop for the owner,
+  who files it in the other repo.
+  - **Write the need ready to file,** as a text the owner can file as it stands: which repository it is for (oocc,
+    oogs, oodos, ...), what is asked, what happens today with the evidence, why the port needs it and which unit
+    waits. Never name a need by a label alone. Twice the owner could not tell what they were asked to file:
+    2026-12-23, "ok what is G1 and G2? I thought that was your reference to milestones."; 2026-12-24, "what exactly
+    are you looking for from OOCC, give me a write-up of what you are looking for".
 - **Read the DOOM port, never change it.**
 
 ## Where work is tracked
@@ -75,8 +84,28 @@ problem it has already solved.
   pinned.
 - **A pixel test that compares nothing fails.** Check that the sampled points differ in colour.
 - **No wall-clock time in a test** (oocs `AGENTS.md`). Compare content, never dates.
-- **The gate:** build from clean and test (`make clean test`), once at a branch's end, before claiming a unit. Its
-  time has not been measured: write it here at the next run.
+- **The gate,** once at a branch's end, before claiming a unit: `make clean`, then
+  `make goldens golddump host hostunit hosttest oocheck enumcheck audit16 test`, under the gate script (below, "How
+  work is run"). It is what builders have run since W2 (issues 11 to 13). `make clean test` alone is not the gate:
+  since W4 the demos' check fails without `make goldens`' output ([docs/BUILD.md](docs/BUILD.md#the-test)).
+  - Its whole time has not been measured: write it here at the next run. The owner has set no limit on it yet.
+  - `make clean` removes `build/`, so the gate always makes the reference's two runs again.
+- **Before the gate, which targets a changed path needs** (the Makefile's prerequisites; issue 8 promised this map):
+  - `reference/` (but `README.md`), `tools/ref/goldens.sh` and `inside.sh`, `tools/data.md5`: `goldens golddump`,
+    then `hosttest oocheck test`: they compare with the runs, and both builds compile `reference/`'s checksums.
+    Nothing else makes the reference's runs again: they are built from the tree `reference/REF` names, never from
+    the working tree.
+  - `wolf3d/WOLFSRC/` (id's files): `hosttest oocheck enumcheck audit16 test`.
+  - `src/port/`: `hosttest oocheck test`; `enumcheck` too for `borland.h`.
+  - `src/host/`: `hosttest test`. `src/oo2/`: `oocheck test`.
+  - `test/host/`, `tools/mkatan.py`, `tools/mktables.c`, `tools/mkrndtable.py`: `hostunit`.
+  - `test/*.test`, the card's compare tools (`tools/cardcheck.py`, `sumcheck.py`, `levelcheck.py`, `democheck.py`),
+    `tools/oo2link.py`, `tools/mkvgaexp.py`, `tools/wl6data.py`: `test`.
+  - `tools/host16.py`: `hosttest enumcheck audit16 test`. `tools/audit16*`: `audit16`. `tools/oocheck*`: `oocheck`.
+    `tools/enumcheck.py`: `enumcheck`. `tools/ref/golddiff.py`, `tools/ref/tables.py`: `hosttest`.
+  - `Makefile`, or a new SDK: the gate. Documents only: nothing.
+  - `hosttest` runs `hostunit` first; `hostunit`, `hosttest` and `test` need `build/goldens/` and `hosttest`
+    `build/golddump/`, and fail if they are missing or older than their inputs.
 - **Missing game data fails the test.** It never skips. A worktree has no `private/`, so link it with one directory
   symlink.
 - **On any test failure: stop,** write down what failed and the fix you propose, and ask before changing code or
@@ -98,14 +127,27 @@ skill.min_version: 1.6.1
 setup.roles: coordinated
 setup.model: DOOM
 milestone.current: Software baseline
+harvest.last: setup to W4 (2026-12-25, issue 47)
 setup.accepted: 2026-12-25
 <!-- sdlc:end -->
 
 - **The coordinator only coordinates; builders build,** as in DOOM and oocs: `claude-coord` plans, briefs and
   checks the builders and talks to the owner; a unit's code, tests and docs are built by a builder
-  (`claude-builder`); reviews are done by read-only reviewers. Heavy runs go through oocs's `tools/gate.sh`.
+  (`claude-builder`); reviews are done by read-only reviewers.
+- **The gate and the long card runs go to a quiet host,** through the fleet's gate tool,
+  `~/.config/sdlc/tools/gate.sh --host` (its `README.md`, beside it: "Running a gate on a host"), not under the
+  shared machine's lock. The tool is installed on every machine (it was oocs's `tools/gate.sh`; the arguments and
+  the lock are the same), so no clone of oocs is needed to run a gate. On W2's third pull request "the two plant
+  runs and the gate each waited 30 to 90 minutes for it" (the builder, issue 11, 2026-12-24). The hosts are the
+  environment sheet's; none is named here.
+  - A host run copies the worktree and what `--sync` names, and runs in a container with the host's Docker. So it
+    needs the SDK for the host's CPU and the game data, both outside the worktree (`private` is a link), and
+    Docker for the reference's runs and the audit. The data is as private there as here.
+  - **Not yet done for this repo** (2026-12-25): no gate of it on record ran on a host, and whether the hosts have
+    the SDK and the data is not established. The next gate tries it, and reports the wait and what it had to
+    sync.
 - **Where it stands** (`milestone.current`): the milestones are **Software baseline** (W5 to W11 to go), then
-  Requirements (P1, P2) and One Off Wolfenstein 1.0 (X1 to X6). Move the setting, and harvest (the skill's
+  Requirements (P1, P2) and One Off Wolfenstein 1.0 (X1, X3 to X6). Move the setting, and harvest (the skill's
   `references/harvest.md`), when a milestone closes.
 - **How a build reaches the owner:** a card image in the workspace's `images/` folder for each pull request and
   milestone (above); for a milestone, an acceptance card with a build number and a list of what to try, on the
