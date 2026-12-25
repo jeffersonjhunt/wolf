@@ -1,6 +1,6 @@
 """timing.py TIMING.BIN: what the reference's timing log (reference/oo2ref_timing.c) says about pacing the host.
 
-The port times each sound in game tics (the owner's decision on #6, 2026-12-23, "1a"; docs/w1-host-plan.md,
+The port times each sound in game tics (the owner's decision on #6, 2026-12-23, "1a"; docs/host.md,
 section 3): a sound asked for in a demo step whose tic is T (lasttimecount) starts on tic T + 1 and plays 2 samples
 a tic, so a sound of len samples is over once TimeCount >= T + 1 + ceil(len/2), and playing while
 TimeCount < T + 1 + ceil(len/2). The logic sees TimeCount at a step's tic (4 tics a step). This replays the log's

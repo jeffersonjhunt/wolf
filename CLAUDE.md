@@ -106,6 +106,12 @@ problem it has already solved.
   - `Makefile`, or a new SDK: the gate. Documents only: nothing.
   - `hosttest` runs `hostunit` first; `hostunit`, `hosttest` and `test` need `build/goldens/` and `hosttest`
     `build/golddump/`, and fail if they are missing or older than their inputs.
+- **Long card runs are done by hand, at milestones,** and `make test` keeps the short case (E1M1 at load and a tic,
+  and demo 0): every map (`-oolevel all` in `test/level.test`) and all four demos (`-oodemos 4` in
+  `test/demos.test`), each a small change to the test file that is not committed, with its result reported on the milestone
+  ([docs/BUILD.md](docs/BUILD.md#the-test) says how). The owner, 2026-12-24, on issue 12, to the builder's
+  recommendation to keep E1M1 in `make test` and run every map by hand at milestones: "as recommended". And on
+  issue 13, to W4's plan, whose decision 4 is the same for the demos: "as recommended, start W4".
 - **Missing game data fails the test.** It never skips. A worktree has no `private/`, so link it with one directory
   symlink.
 - **On any test failure: stop,** write down what failed and the fix you propose, and ask before changing code or
@@ -143,9 +149,24 @@ setup.accepted: 2026-12-25
   - A host run copies the worktree and what `--sync` names, and runs in a container with the host's Docker. So it
     needs the SDK for the host's CPU and the game data, both outside the worktree (`private` is a link), and
     Docker for the reference's runs and the audit. The data is as private there as here.
-  - **Not yet done for this repo** (2026-12-25): no gate of it on record ran on a host, and whether the hosts have
-    the SDK and the data is not established. The next gate tries it, and reports the wait and what it had to
-    sync.
+  - **How it is sent,** from the worktree. A light run proved this form on such a host (2026-12-25, issue 48): the
+    data check and `make host enumcheck` there, `exit 0`.
+    ```
+    SDK=<the pinned SDK built for x86_64, installed as docs/BUILD.md says>
+    ~/.config/sdlc/tools/gate.sh --host NAME --sync $SDK --sync <the target of the worktree's private link> LOG \
+        sh -c "export OO2SDK=$SDK && make clean &&
+            make goldens golddump host hostunit hosttest oocheck enumcheck audit16 test"
+    ```
+    - **NAME** is one of the hosts, as the private hosts file names it. LOG comes back here and ends with `exit N`.
+    - **What is synced:** the tool copies the worktree and its repository's `.git` itself. The worktree's `private`
+      link is copied as a link, so `--sync` its target. The hosts are x86_64, so `--sync` the pinned SDK built for
+      that. `OO2SDK` is set in the command: nothing else of this environment goes to the host.
+    - **The host keeps its own `build/`:** it is never copied, so `make clean` is in the command, and the host's card
+      stays there. The card for `images/` is made here with `make card`, at the same commit.
+    - **The reference's image** is built on the host from `reference/Dockerfile` the first time, which fails when the
+      gcc-ia16 PPA no longer carries a pinned package (issue 14). Until issue 52 is done, the built image is copied to
+      the host (`docker save | ssh … docker load`), and the reference's scripts then use it instead of building
+      (W5's first pull request, issue 14).
 - **Where it stands** (`milestone.current`): the milestones are **Software baseline** (W5 to W11 to go), then
   Requirements (P1, P2) and One Off Wolfenstein 1.0 (X1, X3 to X6). Move the setting, and harvest (the skill's
   `references/harvest.md`), when a milestone closes.
@@ -160,5 +181,5 @@ setup.accepted: 2026-12-25
   accounts and the coordinator and builder roles; the owner merging pull requests; the private game data and how
   tests use it; a card in `images/` for each pull request; a C reference for every assembly routine.
 - **Different here:** the issues are on the OOCS board, not a board of its own; video and input go through OOGS;
-  the test command is `make test`, not DOOM's `make check` and `make gate` by category; there is no
-  `.sdlc/campaign.json`.
+  the gate is `make clean` and one chain of make's targets under `gate.sh` ("What verify means here"), not DOOM's
+  `make check` and `make gate` by category; there is no `.sdlc/campaign.json`.

@@ -1,4 +1,4 @@
-# The 16-bit audit's reviewed findings (tools/audit16.py, docs/w1-audit.md): FILE, the line's text, the finding,
+# The 16-bit audit's reviewed findings (tools/audit16.py, docs/audit16.md): FILE, the line's text, the finding,
 # tab-separated, then a tab, "#" and why the host and the card give the same answer there. Made by the W1 review,
 # 2026-12-23; a new finding is reviewed and added by hand.
 WOLFSRC/WL_MAIN.C	for (i=0;i<size-1;i++)	sign: '<' unsigned on the card, signed here	# same: size is a file's length under 64 KB in DoChecksum (the debug check); i counts from 0

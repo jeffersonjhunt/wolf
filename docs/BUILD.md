@@ -7,6 +7,9 @@ make goldens                                         # the reference's checksums
 make test                                            # build, make the card, and run its tests headless
 ```
 
+Before a pull request, the gate (`make clean`, then every check, under the fleet's gate tool) runs once, at the
+branch's end: its command, and where it runs, are in [../CLAUDE.md](../CLAUDE.md), "What verify means here".
+
 | Target | What it does |
 | --- | --- |
 | `make` | `build/WOLF3D.816`, its map and its labels: id's files, `src/port/` and `src/oo2/` compiled by oocc (below, "The program"), each file's code put in a code bank of its own by `tools/oo2link.py`, and linked with the SDK's `oogs.lib` |
@@ -15,11 +18,11 @@ make test                                            # build, make the card, and
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
 | `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
 | `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
-| `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([w1-host-plan.md](w1-host-plan.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos") |
+| `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([host.md](host.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos") |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
 | `make enumcheck` | oocc and the host compiler agree on the size and signedness of each of id's enum types (`tools/enumcheck.py`) |
 | `make golddump` | the reference again, with each step's bytes, into `build/golddump/`, which `make hosttest` needs to say what differs. Needs Docker and the game data |
-| `make audit16` | the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker; [w1-audit.md](w1-audit.md)) |
+| `make audit16` | the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker; [audit16.md](audit16.md)) |
 | `make timing`, `make atanref` | the reference built with its timing log, and its own atan2 against the port's (the Makefile's header; neither is in the gate) |
 | `make clean` | removes `build/` |
 

@@ -4,7 +4,7 @@
     python3 -I tools/ref/tables.py dump TABLES.BIN     every record, one line an entry: "name index value"
     python3 -I tools/ref/tables.py compare REF NEW     both pass check, and NEW's every entry is REF's
 
-The port's host build checks its own tables against the dump entry by entry (docs/w1-host-plan.md). Values are
+The port's host build checks its own tables against the dump entry by entry (docs/host.md). Values are
 printed as the C types hold them: the 16-bit ones signed, the 32-bit ones signed (sintable's sign bit is id's: a
 negative sine is its magnitude with bit 31 set, so it prints as a large negative number).
 """

@@ -2,7 +2,7 @@
 # wraps.sh RUN: inside the audit16 image, from the worktree's root, after make host: the host build again with clang's
 # -fsanitize=implicit-integer-truncation, run on the four demos in RUN (a folder under build/ with the game data
 # copied in), leaving RUN/wraps.txt: each place a store cut a value to fewer bits, once, as the sanitizer reports it.
-# A wrap is not a fault (the card wraps too); it shows where the audit must look hardest (docs/w1-audit.md).
+# A wrap is not a fault (the card wraps too); it shows where the audit must look hardest (docs/audit16.md).
 set -eu
 run=$1
 ids="WL_MAIN WL_TEXT WL_MENU WL_INTER WL_GAME WL_PLAY WL_DEBUG WL_DRAW WL_STATE WL_AGENT WL_ACT1 WL_ACT2 ID_CA ID_US_1"

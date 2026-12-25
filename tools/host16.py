@@ -1,4 +1,4 @@
-"""host16.py: id's C with oocc's widths, for the host build (docs/w1-host-plan.md, section 1, option 4).
+"""host16.py: id's C with oocc's widths, for the host build (docs/host.md, section 1).
 
     python3 -I tools/host16.py rewrite OUT FILE...   copy each of id's FILEs into the folder OUT, rewritten
     python3 -I tools/host16.py check ORIG NEW        exit 1 unless NEW is ORIG with only the type names changed

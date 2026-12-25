@@ -1,4 +1,4 @@
-"""audit16.py: the 16-bit audit (docs/w1-audit.md). Runs tools/audit16/audit16.sh in the audit16 image over id's
+"""audit16.py: the 16-bit audit (docs/audit16.md). Runs tools/audit16/audit16.sh in the audit16 image over id's
 files as the host build compiles them (build/host/src, from make host), and compares what it finds with the reviewed
 list, tools/audit16/reviewed.txt.
 

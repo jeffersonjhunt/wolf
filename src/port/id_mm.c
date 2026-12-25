@@ -1,5 +1,5 @@
 /*
- * id_mm.c: ID_MM's memory manager over a plain heap (docs/w1-host-plan.md, section 2). id's MM_GetPtr hands out
+ * id_mm.c: ID_MM's memory manager over a plain heap (docs/host.md, section 2). id's MM_GetPtr hands out
  * blocks, each with its owner (the pointer it was given through), a purge level and a lock; when memory runs out
  * it purges purgeable blocks, setting their owners to NULL, and compacts the rest. The game's logic never reads the
  * allocator, so here nothing is ever purged or moved (MM_SortMem does nothing); the purge levels and locks are

@@ -1,4 +1,4 @@
-"""ast16: where id's 16-bit arithmetic gives the host a different answer from the card's (docs/w1-audit.md).
+"""ast16: where id's 16-bit arithmetic gives the host a different answer from the card's (docs/audit16.md).
 
     clang ... -Xclang -ast-dump=json FILE | python3 ast16.py
 

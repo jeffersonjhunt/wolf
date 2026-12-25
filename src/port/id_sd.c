@@ -1,5 +1,5 @@
 /*
- * id_sd.c: ID_SD's sound model, on the host and the card (docs/w1-host-plan.md, sections 2 and 3; the owner's
+ * id_sd.c: ID_SD's sound model, on the host and the card (docs/host.md, sections 2 and 3; the owner's
  * decision 8 on #11, until W7 and W8 put OOGS in its place). ID_SD.C is the machine's:
  * the timer interrupt, the AdLib's and the SoundBlaster's ports and DMA. This keeps everything of it the game's logic
  * can see, as id's code does it (SD_PlaySound's priorities, SD_SoundPlaying's answer, TimeCount), and nothing that
@@ -9,11 +9,11 @@
  * one to TimeCount, 70 a second. It runs only when id's code waits: each of id's busy waits calls pl_idle(), which
  * calls sd_tick() once, on both builds.
  *
- * The sound is timed in game tics (the owner's rule "1a", 2026-12-23, plan section 5): a sound asked for in a step
- * whose tic is T (lasttimecount) starts on tic T + 1 and plays 2 samples a tic (the AdLib service's 140 Hz), so a
- * sound of len samples is over once the clock reaches T + 1 + ceil(len/2). The tics are counted on a clock of the
- * sound's own (sdclock), which TimeCount's resets (PlayLoop's, the menus') don't move, as the interrupt's count in
- * id's game didn't; inside a demo's step, where the logic runs, it is TimeCount's T exactly.
+ * The sound is timed in game tics (the owner's rule "1a" on #6, 2026-12-23; docs/host.md, section 3): a sound asked
+ * for in a step whose tic is T (lasttimecount) starts on tic T + 1 and plays 2 samples a tic (the AdLib service's
+ * 140 Hz), so a sound of len samples is over once the clock reaches T + 1 + ceil(len/2). The tics are counted on a
+ * clock of the sound's own (sdclock), which TimeCount's resets (PlayLoop's, the menus') don't move, as the
+ * interrupt's count in id's game didn't; inside a demo's step, where the logic runs, it is TimeCount's T exactly.
  *
  * Digitised sounds (the SoundBlaster's) don't reach SD_SoundPlaying, so the logic never sees them; their priority
  * decides only which is heard. They are over once the clock reaches T + 1 + ceil(len/100): 7,000 bytes a second
