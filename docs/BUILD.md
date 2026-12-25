@@ -27,10 +27,11 @@ Every build target first checks that `OO2SDK` is the version, the kit and the ca
 (its `share/oo2/sdk.conf`), and stops if it isn't. `make data` and `make clean` need no SDK. After switching SDKs,
 run `make clean`: the new SDK's files may be older than what the old one built.
 
-**On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="<oocs>/tools/gate.sh LOG"` runs
-each `oo2-test` under it (oocs `tools/gate.sh`; the output goes to `LOG`, the level test's to `LOG.level` and the
-demos' to `LOG.demos`, each ending with `exit N`). The gate before a pull request, the targets a changed path needs,
-and where the gate runs (`gate.sh --host`) are in [../CLAUDE.md](../CLAUDE.md), "What verify means here".
+**On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="~/.config/sdlc/tools/gate.sh LOG"`
+runs each `oo2-test` under it (the fleet's gate tool, installed on every machine, with its `README.md` beside it;
+the output goes to `LOG`, the level test's to `LOG.level` and the demos' to `LOG.demos`, each ending with `exit N`).
+The gate before a pull request, the targets a changed path needs, and where the gate runs (`gate.sh --host`) are in
+[../CLAUDE.md](../CLAUDE.md), "What verify means here".
 
 The golden reference (`make goldens`, [../reference/README.md](../reference/README.md), from spike S4) builds id's
 code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a container image `reference/Dockerfile` defines:
@@ -49,8 +50,8 @@ nothing is installed on the host. It takes the gate lock as `make test` does: `m
   sha256sum -c oo2-sdk-$V-$P.tar.gz.sha256 && tar -xzf oo2-sdk-$V-$P.tar.gz
   export OO2SDK=~/oo2-sdk/oo2-sdk-$V-$P
   ```
-- The Makefile takes `OO2SDK` and calls its tools by full path. Read oocs `docs/oo2-development.md` for the tools
-  themselves.
+- The Makefile takes `OO2SDK` and calls its tools by full path. Read the SDK's development guide for the tools
+  themselves (oocs's `docs/oo2-development.md`; the SDK's `README.txt` says where it is published).
 - Moving to a newer SDK is its own unit, as DOOM's move to 0.3.0 was.
 - The spikes (`spikes/`) stay as they were merged: they were built and measured on SDK 0.3.0, and their numbers are
   that SDK's.

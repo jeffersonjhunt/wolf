@@ -7,9 +7,10 @@ and 65816 assembly, built with the OO-2 SDK. Like the DOOM port, it is also one 
 engines**: the port runs in software first, then moves onto each new capability of the machine as it lands
 ([docs/requirements.md](docs/requirements.md)).
 
-The spec is [spec.md](spec.md), and the units are in [PLAN.md](PLAN.md). Start with the spec, then oocs's
-`docs/oo2-development.md`, the OODOS 2.x Programmer's Guide (chapters 7, 8 and 9: devices, video, sound), and the
-OOGS design (the oocs wiki's "OOGS design" page, or oogs's `docs/design.md` until it moves there). The DOOM port
+The spec is [spec.md](spec.md), and the units are in [PLAN.md](PLAN.md). Start with the spec, then the SDK's
+development guide (oocs's `docs/oo2-development.md`; the SDK's `README.txt` says where it is published), the OODOS
+2.x Programmer's Guide (chapters 7, 8 and 9: devices, video, sound), and the OOGS design (the oocs wiki's "OOGS
+design" page, or oogs's `docs/design.md` until it moves there). The DOOM port
 (`DOOM` on the Gitea server) is the model this repo follows: read its findings and its build before solving a
 problem it has already solved.
 
@@ -33,10 +34,13 @@ problem it has already solved.
   - **Testing with it is fine,** as with DOOM's WAD: tests and local cards use it freely, but neither it nor a card
     that carries it goes on a website or into a release.
 - **The SDK:** `OO2SDK`, at the version pinned in the README ([docs/BUILD.md](docs/BUILD.md)).
-- **The OOCS repos** (`oocs`, `oodos`, `oo-2`, `oocc`, `ooap`, `ooe-6502`, `oogs`, `oogui`) are for reading only, at
-  `origin/main`. Never commit to them from here. When the port needs something from them, it goes on this repo's
-  issue for the need, with a link to [docs/requirements.md](docs/requirements.md). Then stop for the owner, who files
-  it in the other repo.
+- **The OOCS repos** (`oocs`, `oodos`, `oo-2`, `oocc`, `ooap`, `ooe-6502`, `oogs`, `oogui`) are the platform's own
+  projects, and the SDK is all of them this port depends on: it builds and tests with the SDK only, and no clone of
+  them is kept beside this repo (the owner, 2026-12-25). What the port needs to know about the platform comes from
+  the SDK: its development guide, its headers and its README. When a question needs more, a file of theirs can be
+  read on the forge. Never commit to them from here. When the port needs something from them, it goes on this
+  repo's issue for the need, with a link to [docs/requirements.md](docs/requirements.md). Then stop for the owner,
+  who files it in the other repo.
   - **Write the need ready to file,** as a text the owner can file as it stands: which repository it is for (oocc,
     oogs, oodos, ...), what is asked, what happens today with the evidence, why the port needs it and which unit
     waits. Never name a need by a label alone. Twice the owner could not tell what they were asked to file:
@@ -123,16 +127,19 @@ skill.min_version: 1.6.1
 setup.roles: coordinated
 setup.model: DOOM
 milestone.current: Software baseline
+harvest.last: setup to W4 (2026-12-25, issue 47)
 setup.accepted: 2026-12-25
 <!-- sdlc:end -->
 
 - **The coordinator only coordinates; builders build,** as in DOOM and oocs: `claude-coord` plans, briefs and
   checks the builders and talks to the owner; a unit's code, tests and docs are built by a builder
   (`claude-builder`); reviews are done by read-only reviewers.
-- **The gate and the long card runs go to a quiet host,** through oocs's `tools/gate.sh --host` (oocs
-  `tools/README.md`, "Running a gate on a host"), not under the shared machine's lock. On W2's third pull request
-  "the two plant runs and the gate each waited 30 to 90 minutes for it" (the builder, issue 11, 2026-12-24). The
-  hosts are the environment sheet's; none is named here.
+- **The gate and the long card runs go to a quiet host,** through the fleet's gate tool,
+  `~/.config/sdlc/tools/gate.sh --host` (its `README.md`, beside it: "Running a gate on a host"), not under the
+  shared machine's lock. The tool is installed on every machine (it was oocs's `tools/gate.sh`; the arguments and
+  the lock are the same), so no clone of oocs is needed to run a gate. On W2's third pull request "the two plant
+  runs and the gate each waited 30 to 90 minutes for it" (the builder, issue 11, 2026-12-24). The hosts are the
+  environment sheet's; none is named here.
   - A host run copies the worktree and what `--sync` names, and runs in a container with the host's Docker. So it
     needs the SDK for the host's CPU and the game data, both outside the worktree (`private` is a link), and
     Docker for the reference's runs and the audit. The data is as private there as here.
