@@ -214,7 +214,7 @@ void VL_FadeOut (int16_t start, int16_t end, int16_t red, int16_t green, int16_t
 	for (i = 0; i < steps; i++)
 	{
 		VL_WaitVBL (1);
-		OO2_Fade (from12, to12, (unsigned)(i * 256 / steps));
+		OO2_Fade (from12, to12, (unsigned)((long)i * 256 / steps));
 	}
 	VL_FillPalette (red, green, blue);
 	screenfaded = true;
@@ -241,7 +241,7 @@ void VL_FadeIn (int16_t start, int16_t end, byte far *pal, int16_t steps)
 	for (i = 0; i < steps; i++)
 	{
 		VL_WaitVBL (1);
-		OO2_Fade (from12, to12, (unsigned)(i * 256 / steps));
+		OO2_Fade (from12, to12, (unsigned)((long)i * 256 / steps));
 	}
 	VL_SetPalette (pal);
 	screenfaded = false;
