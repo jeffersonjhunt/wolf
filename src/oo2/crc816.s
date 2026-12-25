@@ -10,9 +10,11 @@
 ; each byte is 16-bit work. For each byte b, with i = (lo ^ b) & 255:
 ;     lo = (lo >> 8 | hi << 8) ^ tlo[i]          hi = (hi >> 8) ^ thi[i]
 ; The CRC is kept in the direct page as 4 bytes, C0 the lowest, with a 0 above them: so lo >> 8 | hi << 8 is the word
-; at C0+1, and hi >> 8 the word at C0+3. The buffer is read through [P],y, two bytes at a time but for the last byte,
-; which is read alone, so nothing past the buffer's end is read. Y steps the buffer: [P],y carries into the bank, but
-; no C object crosses a bank (the ABI's 9.3), so a buffer never needs it.
+; at C0+1, and hi >> 8 the word at C0+3. The buffer is read through [P],y, one byte a step: each step reads the word
+; at y, uses its low byte and steps Y by one. The word read keeps the loop in 16 bits, with no change of width a byte;
+; the next byte, which it reads too, is still in the buffer. The last byte is read alone, in 8 bits, so nothing past
+; the buffer's end is read. [P],y carries into the bank, but no C object crosses a bank (the ABI's 9.3), so a buffer
+; never needs it.
 ;
 ; The table is made here, by the assembler, from the polynomial, as crc.c's crctable makes it, and is in this file's
 ; code bank, read with long addressing (f:): none of it is in the data bank.
@@ -64,11 +66,11 @@ _OO2_CrcOf:
         ldy     #0
         cpy     LAST
         beq     last            ; one byte: only the last
-pair:   lda     [P],y           ; bytes y and y + 1, both in the buffer: the low one is y's
+step:   lda     [P],y           ; the word at y: byte y, and y + 1, still in the buffer
         ONE
         iny
         cpy     LAST
-        bne     pair
+        bne     step
 last:   sep     #$20            ; the last byte alone
         .a8
         lda     [P],y
