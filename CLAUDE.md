@@ -163,9 +163,10 @@ setup.accepted: 2026-12-25
       that. `OO2SDK` is set in the command: nothing else of this environment goes to the host.
     - **The host keeps its own `build/`:** it is never copied, so `make clean` is in the command, and the host's card
       stays there. The card for `images/` is made here with `make card`, at the same commit.
-    - **The reference's image** is built on the host from `reference/Dockerfile` the first time. W5's gate found that
-      this fails when the gcc-ia16 PPA no longer carries a pinned package (issue 14); until issue 52 is done, the
-      built image is copied to the host.
+    - **The reference's image** is built on the host from `reference/Dockerfile` the first time, which fails when the
+      gcc-ia16 PPA no longer carries a pinned package (issue 14). Until issue 52 is done, the built image is copied to
+      the host (`docker save | ssh … docker load`), and the reference's scripts then use it instead of building
+      (W5's first pull request, issue 14).
 - **Where it stands** (`milestone.current`): the milestones are **Software baseline** (W5 to W11 to go), then
   Requirements (P1, P2) and One Off Wolfenstein 1.0 (X1, X3 to X6). Move the setting, and harvest (the skill's
   `references/harvest.md`), when a milestone closes.
