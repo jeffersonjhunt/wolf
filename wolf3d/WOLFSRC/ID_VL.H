@@ -143,6 +143,8 @@ void VL_MemToLatch (byte far *source, int width, int height, unsigned dest);
 void VL_ScreenToScreen (unsigned source, unsigned dest,int width, int height);
 void VL_MemToScreen (byte far *source, int width, int height, int x, int y);
 void VL_MaskedToScreen (byte far *source, int width, int height, int x, int y);
+void VL_LatchToScreen (unsigned source, int width, int height, int x, int y);	/* OO-2: declared, as the port's */
+void VH_UpdateScreen (void);	/* OO-2: compilers want every call declared */
 
 void VL_DrawTile8String (char *str, char far *tile8ptr, int printx, int printy);
 void VL_DrawLatch8String (char *str, unsigned tile8ptr, int printx, int printy);

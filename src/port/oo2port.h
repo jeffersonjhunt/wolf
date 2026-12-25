@@ -176,14 +176,53 @@ struct oo2_atanquad
 };
 extern struct oo2_atanquad oo2_atanquads[4];
 
-/* The VGA's memory at an offset in segment A000h, which id's code reads and writes directly (CA_CacheScreen, the
-   debug keys' PicturePause), in place of MK_FP (0xa000, offset): the platform's. The headless builds have none,
-   and stop if it is reached (src/port/borland.c); W5 puts OOGS in its place. */
+/* The VGA's memory at an offset in segment A000h, which id's code reads and writes directly (the debug keys'
+   PicturePause), in place of MK_FP (0xa000, offset): the platform's. Nothing has it: it stops if it is reached
+   (src/port/borland.c), as no screen may silently come out black (S1's note on #14). CA_CacheScreen draws through
+   VL_MemToScreen (W5). */
 void *OO2_VGAMemory (unsigned offset);
 
-/* The drawing, which is the platform's (src/port/video.c: nothing, until W5 and W6) */
+/* The screen (W5, #14; the owner's decisions 2 to 4 on its plan): id's three pages and its latches are four
+   surfaces of the platform's, a byte a pixel in rows OO2_PITCH bytes apart. Surfaces 0 to 2 are id's pages, each
+   OO2_PITCH by OO2_PAGEROWS with id's 200 rows at its top, shown centred; OO2_LATCH is the latches', OO2_PITCH by
+   OO2_LATCHROWS. src/port/id_vl.c turns id's planar offsets into them. On the card they are OOGS's surfaces
+   (src/oo2/screen.c), on the host memory (src/host/screen.c). Rectangles lie inside their surfaces. */
+#define OO2_PITCH		320
+#define OO2_PAGEROWS	240
+#define OO2_LATCH		3
+#define OO2_LATCHROWS	200
+void OO2_ScreenStart (void);				/* the mode, the four surfaces cleared to entry 0, page 0 shown */
+uint8_t *OO2_Pixels (unsigned s);			/* surface s's first pixel, for the CPU, until any call below */
+void OO2_Upload (unsigned s, unsigned x, unsigned y, unsigned w, unsigned h, const uint8_t *src);	/* packed rows */
+void OO2_Fill (unsigned s, unsigned x, unsigned y, unsigned w, unsigned h, unsigned colour);
+void OO2_Copy (unsigned from, unsigned sx, unsigned sy, unsigned to, unsigned dx, unsigned dy, unsigned w,
+		unsigned h);
+void OO2_Show (unsigned s, unsigned row);	/* page s from row, its 200 rows centred, from the next blank, waited for */
+void OO2_Palette (const uint16_t *rgb);		/* the 256 entries, as $0RGB words */
+void OO2_Fade (const uint16_t *from, const uint16_t *to, unsigned level);	/* 256 entries, level 0 (from) to 256 */
+void OO2_Border (unsigned entry);
+/* -ooshot's screen i, kept: the page shown (64,000 indexes) and id's palette as set (768 bytes, 6 bits each). The
+   host writes them to SHOTi.BIN in its folder; the card says "wolf: shot I" and holds the screen for oo2-test. */
+void OO2_Shot (unsigned i, const uint8_t *page, const uint8_t *palette);
+
+/* src/port/id_vl.c's, for ID_VH.C's text and fizzle, and the platforms' mains: pixel (x, y) from id's offset ofs,
+   for the CPU (valid until the next platform call but OO2_Pixels); -ooscreens N and -ooshot I... (argv[0] the
+   option: the arguments taken, or 0), and whether a shot asked for can't come; and VL_FadeIn's end */
+uint8_t *OO2_ScreenPixel (uint16_t ofs, uint16_t x, uint16_t y);
+extern int oo2_screens;
+int OO2_ScreenOption (int argc, char **argv);
+int OO2_ScreenOptionsBad (void);
+void OO2_ScreenShown (void);
+
+#ifdef OO2_HOST
+/* The host's: a picture or the tile8 chunk, Huffman-decoded from VGAGRAPH by id's planes, put in rows, as
+   tools/mkvgaexp.py stores them for the card (src/host/screen.c; the owner's decision 5) */
+void OO2_DeplaneChunk (int chunk);
+#endif
+
+/* The drawing of the 3D view, which is the platform's (src/port/video.c: nothing, until W6) */
 void OO2_ScalePost (void);                 /* WL_DRAW's ScalePost: postx, postwidth, postsource, wallheight */
 void OO2_ClearView (unsigned ceiling);     /* WL_DRAW's VGAClearScreen */
-void OO2_ShowPage (unsigned displayofs);   /* the CRTC's start address */
+void OO2_ShowPage (unsigned displayofs);   /* the CRTC's start: src/port/id_vl.c's VL_SetScreen */
 
 #endif
