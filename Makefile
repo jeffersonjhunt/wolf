@@ -14,8 +14,8 @@
 #                   the CRC's 65816 assembly against its C reference on the card (-oocrctest); then
 #                   test/level.test, the level mode's state on E1M1 at load and a tic later, compared with the
 #                   host build's (tools/levelcheck.py); at a milestone, -oolevel all in the test for every map too.
-#                   GATE="<oocs>/tools/gate.sh LOG" runs each card under the machine's gate lock, the first's output
-#                   in LOG, the CRC's in LOG.crc, the level's in LOG.level and the demos' in LOG.demos
+#                   GATE="~/.config/sdlc/tools/gate.sh LOG" runs each card under the machine's gate lock, the first's
+#                   output in LOG, the CRC's in LOG.crc, the level's in LOG.level and the demos' in LOG.demos
 #   make goldens    the golden reference (reference/README.md): id's code as imported, built for DOS in a container,
 #                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
 #                   against reference/goldens.sha256. GATE as for make test

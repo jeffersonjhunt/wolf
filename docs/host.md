@@ -46,7 +46,8 @@ Two more things are the machine's and are easy to miss:
 
 id's code is written for `int` 16 bits, `long` 32, signed `char`, byte-packed structs and `int`-sized enums
 (Borland C++ 3.0). oocc has `int` 16, `long` 32, unsigned `char` (signed with `-j`), byte-packed structs, and
-**byte-sized enums where the values fit**. The host (arm64, 64-bit) has `int` 32 and unsigned `char` by default.
+**byte-sized enums where the values fit**. The host (64-bit, arm64 or x86_64) has `int` 32, and on arm64 unsigned
+`char` by default.
 
 Where the host's widths change what id's code does:
 
@@ -81,8 +82,10 @@ can't fix (the owner's decision 1 on issue 6, of the four ways weighed there):
   index or passed as a wider argument. Each listed line is reviewed once (a reviewed list, as DOOM's oocheck has)
   and, where the two machines could differ, gets a cast to its 16-bit type in id's code, marked `/* OO-2: */`.
   The cast costs nothing on the card ([audit16.md](audit16.md)).
-- **The runtime check:** the demo runs are also built with `-fsanitize=implicit-conversion`, which reports every
-  store that wraps. A wrap is fine (the card wraps too); it shows where the audit must look hardest.
+- **The sanitizer runs:** the host build was also run on the four demos under AddressSanitizer and
+  UndefinedBehaviorSanitizer, and under clang's `-fsanitize=implicit-integer-truncation` (`tools/audit16/wraps.sh`),
+  which reports every store that wraps. A wrap is fine (the card wraps too); it shows where the audit must look
+  hardest. They are run by hand, not by `make audit16` ([audit16.md](audit16.md#the-sanitizer-runs)).
 - **oocc's own warnings** on the card build (`-W +port32` and the rest, as DOOM's `make oocheck`) cover what
   the card's compiler sees: a constant that doesn't fit, a narrowing it can see.
 
@@ -107,8 +110,8 @@ shared by the host and the card where the code is the same, and split only at th
   - **US_RndT and `rndtable`:** C, with the table taken from ID_US_A.ASM by a `tools/` script at build time and a
     test that its 256 bytes are the asm's.
   - **The tables:** a host tool (`tools/mktables.c`, S1's `mktables.c` made from id's BuildTables and CalcProjection
-    with id's `float` and `double`) writes `build/gen/tables.c` for every view size. The host and the card both use
-    it; `make hosttest` checks view size 15's against the reference's TABLES.BIN entry by entry (the owner's
+    with id's `float` and `double`) writes `build/host/gen/tables.c` for every view size. The host and the card both
+    use it; `make hostunit` checks view size 15's against the reference's TABLES.BIN entry by entry (the owner's
     decision on #6). SetupScaling's `viewwidth*1.5` is the integer `viewwidth*3/2`, exact for every view width.
   - **`atan2`:** one integer routine for both builds (a table of `atan` over an octant and a 32-bit divide), which
     must give the angle id's float code gives for every input. It is checked two ways: against the reference's own
@@ -134,8 +137,8 @@ shared by the host and the card where the code is the same, and split only at th
 
 id's files are changed in place, and only as far as the build needs: an `asm` block becomes a call to the C in
 `src/port/`, and a Borland call a call to the compat layer, each marked `/* OO-2: why */`. Files that are entirely
-the machine's (ID_MM.C, ID_PM.C, ID_VL.C, ID_IN.C, and the .ASM files) are left out of the build and replaced, as
-DOOM leaves out i_video.c.
+the machine's (ID_MM.C, ID_PM.C, ID_VL.C, ID_IN.C, ID_VH.C, ID_SD.C, WL_SCALE.C and the .ASM files: the Makefile's
+`HOSTID` lists the rest) are left out of the build and replaced, as DOOM leaves out i_video.c.
 
 ## 3. Pacing the headless run
 

@@ -166,7 +166,7 @@ void col_draw_c(uint8_t *dest, const uint8_t *tex, unsigned h, const struct cols
 cd spikes/column
 export OO2SDK=...                                    # SDK 0.3.0
 make host                                            # hostcheck
-make card GATE="<oocs>/tools/gate.sh build/gate.log" # build, the card image, oo2-test
+make card GATE="~/.config/sdlc/tools/gate.sh build/gate.log" # build, the card image, oo2-test
 ```
 
 `make card` builds `build/COLTEST.816` and `build/column.img`, writes `build/column.test` with `mktest.py`, runs

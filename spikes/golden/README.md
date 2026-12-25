@@ -52,7 +52,7 @@ From the worktree root, with the game data in `private/` (as in every worktree):
 
 ```sh
 docker build --platform linux/amd64 -t wolf-golden:dev spikes/golden
-G=~/workspace/oocs/tools/gate.sh            # the gate lock, for builds and emulator runs
+G=~/.config/sdlc/tools/gate.sh              # the gate lock (the fleet's gate tool), for builds and emulator runs
 
 # Two clean builds: each fetches id's source at the pinned commit, applies oo2ref.patch and builds WOLFREF.EXE.
 $G build/golden/b1.log spikes/golden/dk.sh spikes/golden/build.sh build/golden/b1

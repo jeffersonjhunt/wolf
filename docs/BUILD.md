@@ -7,6 +7,9 @@ make goldens                                         # the reference's checksums
 make test                                            # build, make the card, and run its tests headless
 ```
 
+Before a pull request, the gate (`make clean`, then every check, under the fleet's gate tool) runs once, at the
+branch's end: its command, and where it runs, are in [../CLAUDE.md](../CLAUDE.md), "What verify means here".
+
 | Target | What it does |
 | --- | --- |
 | `make` | `build/WOLF3D.816`, its map and its labels: id's files, `src/port/` and `src/oo2/` compiled by oocc (below, "The program"), each file's code put in a code bank of its own by `tools/oo2link.py`, and linked with the SDK's `oogs.lib` |
@@ -19,7 +22,7 @@ make test                                            # build, make the card, and
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
 | `make enumcheck` | oocc and the host compiler agree on the size and signedness of each of id's enum types (`tools/enumcheck.py`) |
 | `make golddump` | the reference again, with each step's bytes, into `build/golddump/`, which `make hosttest` needs to say what differs. Needs Docker and the game data |
-| `make audit16` | the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker; [w1-audit.md](w1-audit.md)) |
+| `make audit16` | the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker; [audit16.md](audit16.md)) |
 | `make timing`, `make atanref` | the reference built with its timing log, and its own atan2 against the port's (the Makefile's header; neither is in the gate) |
 | `make clean` | removes `build/` |
 
