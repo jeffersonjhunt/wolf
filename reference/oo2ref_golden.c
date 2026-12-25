@@ -43,9 +43,21 @@ static unsigned     goldenstep;
 static unsigned long crc;
 
 #ifdef OO2_GOLDBUF
-/* The buffer: the record's head (4 bytes), the fixed fields (26), every actor (30 each), every door (6 each) and the
-   push wall (10) */
-#define GOLDBUFSIZE	(4 + 26 + MAXACTORS * 30 + MAXDOORS * 6 + 10)
+/* The buffer, by writestep's and putactor's put calls (review D1 on #13):
+   - the record's head, 4: the actors' and doors' counts, 16 bits each;
+   - the fixed fields, 30: rndindex 2, gamestate's score 4, its ten 16-bit fields (lives to treasurecount) 20,
+     TimeCount 4;
+   - each actor, 32 (putactor): obclass, active, state, ticcount, flags 2 each, x and y 4 each, tilex, tiley,
+     angle, dir, hitpoints 2 each, distance 4; at most MAXACTORS, objlist's size;
+   - each door, 6: action, position, ticcount; at most MAXDOORS;
+   - the push wall, 10: pwallstate, pwallpos, pwallx, pwally, pwalldir.
+   Before each actor and door, and the push wall, writestep checks there is room (room), and stops if not. */
+#define GOLDHEAD	4
+#define GOLDFIXED	30
+#define GOLDACTOR	32
+#define GOLDDOOR	6
+#define GOLDPWALL	10
+#define GOLDBUFSIZE	(GOLDHEAD + GOLDFIXED + MAXACTORS * GOLDACTOR + MAXDOORS * GOLDDOOR + GOLDPWALL)
 unsigned char	*oo2ref_goldbuf;	/* the last step's record, for the card's -oodump */
 unsigned		oo2ref_goldlen;
 static unsigned char *bp;
@@ -54,6 +66,12 @@ static unsigned long tmp32;
 
 #define put16(v)	(tmp16 = (unsigned)(v), *bp++ = (unsigned char)tmp16, *bp++ = (unsigned char)(tmp16 >> 8))
 #define put32(v)	(tmp32 = (unsigned long)(v), put16 (tmp32 & 0xffff), put16 (tmp32 >> 16))
+
+static void room (unsigned n)
+{
+	if ((unsigned)(bp - oo2ref_goldbuf) + n > GOLDBUFSIZE)
+		Quit ("oo2ref: a step's record is larger than the checksum's buffer (GOLDBUFSIZE)");
+}
 
 /* The states by address, sorted at the first step, each with its number */
 struct goldstate
@@ -284,15 +302,28 @@ static void writestep (void)
 	put32 (gamestate.TimeCount);
 
 	for (ob = player; ob; ob = ob->next)
+#ifdef OO2_GOLDBUF
+	{
+		room (GOLDACTOR);
 		putactor (ob);
+	}
+#else
+		putactor (ob);
+#endif
 
 	for (i = 0; i < doornum; i++)
 	{
+#ifdef OO2_GOLDBUF
+		room (GOLDDOOR);
+#endif
 		put16 (doorobjlist[i].action);
 		put16 (doorposition[i]);
 		put16 (doorobjlist[i].ticcount);
 	}
 
+#ifdef OO2_GOLDBUF
+	room (GOLDPWALL);
+#endif
 	put16 (pwallstate);
 	put16 (pwallpos);
 	put16 (pwallx);
