@@ -3,7 +3,8 @@
 ```
 export OO2SDK=~/oo2-sdk/oo2-sdk-0.4.0-linux-arm64    # the SDK, below
 make data                                            # the game data into private/, checked (below)
-make clean test                                      # build, make the card, and run its test headless
+make goldens                                         # the reference's checksums, which the demos' test needs (Docker)
+make test                                            # build, make the card, and run its tests headless
 ```
 
 | Target | What it does |
@@ -17,15 +18,20 @@ make clean test                                      # build, make the card, and
 | `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([host.md](host.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos") |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
 | `make enumcheck` | oocc and the host compiler agree on the size and signedness of each of id's enum types (`tools/enumcheck.py`) |
+| `make golddump` | the reference again, with each step's bytes, into `build/golddump/`, which `make hosttest` needs to say what differs. Needs Docker and the game data |
+| `make audit16` | the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker; [w1-audit.md](w1-audit.md)) |
+| `make timing`, `make atanref` | the reference built with its timing log, and its own atan2 against the port's (the Makefile's header; neither is in the gate) |
 | `make clean` | removes `build/` |
 
 Every build target first checks that `OO2SDK` is the version, the kit and the card [../README.md](../README.md) pins
 (its `share/oo2/sdk.conf`), and stops if it isn't. `make data` and `make clean` need no SDK. After switching SDKs,
 run `make clean`: the new SDK's files may be older than what the old one built.
 
-**On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="<oocs>/tools/gate.sh LOG"` runs
-each `oo2-test` under it (oocs `tools/gate.sh`; the output goes to `LOG`, the level test's to `LOG.level` and the
-demos' to `LOG.demos`, each ending with `exit N`).
+**On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="~/.config/sdlc/tools/gate.sh LOG"`
+runs each `oo2-test` under it (the fleet's gate tool, installed on every machine, with its `README.md` beside it;
+the output goes to `LOG`, the level test's to `LOG.level` and the demos' to `LOG.demos`, each ending with `exit N`).
+The gate before a pull request, the targets a changed path needs, and where the gate runs (`gate.sh --host`) are in
+[../CLAUDE.md](../CLAUDE.md), "What verify means here".
 
 The golden reference (`make goldens`, [../reference/README.md](../reference/README.md), from spike S4) builds id's
 code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a container image `reference/Dockerfile` defines:
@@ -44,8 +50,8 @@ nothing is installed on the host. It takes the gate lock as `make test` does: `m
   sha256sum -c oo2-sdk-$V-$P.tar.gz.sha256 && tar -xzf oo2-sdk-$V-$P.tar.gz
   export OO2SDK=~/oo2-sdk/oo2-sdk-$V-$P
   ```
-- The Makefile takes `OO2SDK` and calls its tools by full path. Read oocs `docs/oo2-development.md` for the tools
-  themselves.
+- The Makefile takes `OO2SDK` and calls its tools by full path. Read the SDK's development guide for the tools
+  themselves (oocs's `docs/oo2-development.md`; the SDK's `README.txt` says where it is published).
 - Moving to a newer SDK is its own unit, as DOOM's move to 0.3.0 was.
 - The spikes (`spikes/`) stay as they were merged: they were built and measured on SDK 0.3.0, and their numbers are
   that SDK's.
