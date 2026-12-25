@@ -4,7 +4,8 @@ A port of id Software's Wolfenstein 3D to the OO-2, built from id's source relea
 OO-2 is a W65C816S at 10.23 MHz with 16 MB of RAM. The port is written in C, with 65816 assembly for the hot loops,
 and built with the OO-2 SDK.
 
-**Status:** planning. No code has been ported yet, and id's source is not imported yet.
+**Status:** where the port stands is on the OOCS board, where each unit of [PLAN.md](PLAN.md) has an issue, and in
+[CLAUDE.md](CLAUDE.md)'s `milestone.current`. It is not written here.
 
 It is **OOGS's test bed**: it draws, plays sound, reads input and paces its frames through OOGS (repo `oogs`), and
 the two progress in tandem. It is also a **real-world test of the OO-2**, as the DOOM port is. It runs in software

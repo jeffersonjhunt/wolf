@@ -25,8 +25,8 @@ problem it has already solved.
 
 - **This repo:** `wolf` on the Gitea server, which is `origin`. It may be mirrored publicly, so nothing private goes
   in it: no host names, home paths, bucket names, personal details or credentials (oocs `AGENTS.md`, "Content").
-- **id's source** is imported into its own folder unchanged at the first unit that needs it (THIRD-PARTY.md). Every
-  change after that is a diff against id's code.
+- **id's source** is in `wolf3d/`, imported unchanged in W1's first commit (THIRD-PARTY.md). Every change after
+  that is a diff against id's code.
 - **The game data is never committed or published, and neither is anything made from it.** It comes from the owner's
   copy in the private assets bucket. Its location is in a private settings file outside the repo
   ([docs/BUILD.md](docs/BUILD.md#the-game-data)).
@@ -37,6 +37,11 @@ problem it has already solved.
   `origin/main`. Never commit to them from here. When the port needs something from them, it goes on this repo's
   issue for the need, with a link to [docs/requirements.md](docs/requirements.md). Then stop for the owner, who files
   it in the other repo.
+  - **Write the need ready to file,** as a text the owner can file as it stands: which repository it is for (oocc,
+    oogs, oodos, ...), what is asked, what happens today with the evidence, why the port needs it and which unit
+    waits. Never name a need by a label alone. Twice the owner could not tell what they were asked to file:
+    2026-12-23, "ok what is G1 and G2? I thought that was your reference to milestones."; 2026-12-24, "what exactly
+    are you looking for from OOCC, give me a write-up of what you are looking for".
 - **Read the DOOM port, never change it.**
 
 ## Where work is tracked
@@ -75,8 +80,28 @@ problem it has already solved.
   pinned.
 - **A pixel test that compares nothing fails.** Check that the sampled points differ in colour.
 - **No wall-clock time in a test** (oocs `AGENTS.md`). Compare content, never dates.
-- **The gate:** build from clean and test (`make clean test`), once at a branch's end, before claiming a unit. Its
-  time has not been measured: write it here at the next run.
+- **The gate,** once at a branch's end, before claiming a unit: `make clean`, then
+  `make goldens golddump host hostunit hosttest oocheck enumcheck audit16 test`, under the gate script (below, "How
+  work is run"). It is what builders have run since W2 (issues 11 to 13). `make clean test` alone is not the gate:
+  since W4 the demos' check fails without `make goldens`' output ([docs/BUILD.md](docs/BUILD.md#the-test)).
+  - Its whole time has not been measured: write it here at the next run. The owner has set no limit on it yet.
+  - `make clean` removes `build/`, so the gate always makes the reference's two runs again.
+- **Before the gate, which targets a changed path needs** (the Makefile's prerequisites; issue 8 promised this map):
+  - `reference/` (but `README.md`), `tools/ref/goldens.sh` and `inside.sh`, `tools/data.md5`: `goldens golddump`,
+    then `hosttest oocheck test`: they compare with the runs, and both builds compile `reference/`'s checksums.
+    Nothing else makes the reference's runs again: they are built from the tree `reference/REF` names, never from
+    the working tree.
+  - `wolf3d/WOLFSRC/` (id's files): `hosttest oocheck enumcheck audit16 test`.
+  - `src/port/`: `hosttest oocheck test`; `enumcheck` too for `borland.h`.
+  - `src/host/`: `hosttest test`. `src/oo2/`: `oocheck test`.
+  - `test/host/`, `tools/mkatan.py`, `tools/mktables.c`, `tools/mkrndtable.py`: `hostunit`.
+  - `test/*.test`, the card's compare tools (`tools/cardcheck.py`, `sumcheck.py`, `levelcheck.py`, `democheck.py`),
+    `tools/oo2link.py`, `tools/mkvgaexp.py`, `tools/wl6data.py`: `test`.
+  - `tools/host16.py`: `hosttest enumcheck audit16 test`. `tools/audit16*`: `audit16`. `tools/oocheck*`: `oocheck`.
+    `tools/enumcheck.py`: `enumcheck`. `tools/ref/golddiff.py`, `tools/ref/tables.py`: `hosttest`.
+  - `Makefile`, or a new SDK: the gate. Documents only: nothing.
+  - `hosttest` runs `hostunit` first; `hostunit`, `hosttest` and `test` need `build/goldens/` and `hosttest`
+    `build/golddump/`, and fail if they are missing or older than their inputs.
 - **Missing game data fails the test.** It never skips. A worktree has no `private/`, so link it with one directory
   symlink.
 - **On any test failure: stop,** write down what failed and the fix you propose, and ask before changing code or
@@ -103,9 +128,19 @@ setup.accepted: 2026-12-25
 
 - **The coordinator only coordinates; builders build,** as in DOOM and oocs: `claude-coord` plans, briefs and
   checks the builders and talks to the owner; a unit's code, tests and docs are built by a builder
-  (`claude-builder`); reviews are done by read-only reviewers. Heavy runs go through oocs's `tools/gate.sh`.
+  (`claude-builder`); reviews are done by read-only reviewers.
+- **The gate and the long card runs go to a quiet host,** through oocs's `tools/gate.sh --host` (oocs
+  `tools/README.md`, "Running a gate on a host"), not under the shared machine's lock. On W2's third pull request
+  "the two plant runs and the gate each waited 30 to 90 minutes for it" (the builder, issue 11, 2026-12-24). The
+  hosts are the environment sheet's; none is named here.
+  - A host run copies the worktree and what `--sync` names, and runs in a container with the host's Docker. So it
+    needs the SDK for the host's CPU and the game data, both outside the worktree (`private` is a link), and
+    Docker for the reference's runs and the audit. The data is as private there as here.
+  - **Not yet done for this repo** (2026-12-25): no gate of it on record ran on a host, and whether the hosts have
+    the SDK and the data is not established. The next gate tries it, and reports the wait and what it had to
+    sync.
 - **Where it stands** (`milestone.current`): the milestones are **Software baseline** (W5 to W11 to go), then
-  Requirements (P1, P2) and One Off Wolfenstein 1.0 (X1 to X6). Move the setting, and harvest (the skill's
+  Requirements (P1, P2) and One Off Wolfenstein 1.0 (X1, X3 to X6). Move the setting, and harvest (the skill's
   `references/harvest.md`), when a milestone closes.
 - **How a build reaches the owner:** a card image in the workspace's `images/` folder for each pull request and
   milestone (above); for a milestone, an acceptance card with a build number and a list of what to try, on the

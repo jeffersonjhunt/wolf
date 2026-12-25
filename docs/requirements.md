@@ -21,7 +21,7 @@ measure again. Only a feature that proved itself goes on to the card's spec and 
 | Part of the frame | What it does | Who could take it |
 | --- | --- | --- |
 | **The ray cast** | one ray a view column (320 at full view) stepping through the 64×64 tile map, a divide a column for the height | the OO-AP's `RAYCAST` job: the whole frame in one job |
-| **Wall columns** | a 64-texel column scaled to the wall's height, a pixel at a time | the video card's scaled-column command (V4); faster software stores through the stride port (V6) |
+| **Wall columns** | a 64-texel column scaled to the wall's height, a pixel at a time | the video card's scaled-column command (V4) |
 | **Sprites** | rotate each actor into view, project it, clip it by the walls' heights, draw its scaled columns | projection on the OO-AP (`VFXMUL`, `VFXRECIP`); the columns by V4 |
 | **Floor and ceiling** | two solid colours | a card FILL, today |
 | **2D: status bar, menus, fades** | copies and palette writes, a few a frame | today's card commands and the palette |
@@ -35,7 +35,7 @@ measure again. Only a feature that proved itself goes on to the card's spec and 
 | --- | --- | --- | --- |
 | **V1** | oo-2 issue 39 | The card's memory to 32 MB | Every wall page, sprite and picture resident on the card for the whole game, loaded once, so V4 can draw from card memory with no per-frame upload. |
 | **V4** | oo-2 issue 42 | **The scaled-column command:** one command a wall or sprite column, a texture column scaled to a height | The wall and sprite drawing leaves the CPU: a few bytes of command a column instead of up to 200 pixel stores. Named for this game in ooap's plan. The largest single gain expected. |
-| **V6** | oo-2 issue 41 | **The auto-stride pixel port** (and the colormap port, which this game doesn't need) | A faster software column loop before V4: each store writes a pixel and steps down a column. Estimated at about half the cycles a column pixel (oo-2 issue 41's estimate, to be measured). |
+| **V6** | oo-2 issue 41 | **The auto-stride pixel port** (and the colormap port, which this game doesn't need) | A faster software column loop before V4: each store writes a pixel and steps down a column. Estimated at about half the cycles a column pixel (oo-2 issue 41's estimate). **Not in the port's plan:** its unit, X2, was dropped by the owner's decision of 2026-12-25, as likely no gain over generated scalers (issue 8). |
 
 ## OODOS
 
