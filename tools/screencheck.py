@@ -9,8 +9,8 @@ Both builds print a line for each screen they show under -ooscreens N (src/port/
 
     wolf: screen I CHUNK PAGE PALETTE
 
-I from 1, CHUNK the last picture chunk drawn before it, PAGE a CRC-32 of the page shown (64,000 palette indexes)
-and PALETTE one of id's palette as set (768 bytes).
+I from 0 (0 the sign-on, CHUNK 0, SIGNON to a test's list), CHUNK the last picture chunk drawn before it, PAGE a
+CRC-32 of the page shown (64,000 palette indexes) and PALETTE one of id's palette as set (768 bytes).
 
 list compares the host's lines (HOSTOUT, its output) with the card's (CARDLOG, oo2-test's transcript), entry by
 entry, keyed by I, as tools/sumcheck.py does. It fails on an entry that differs, is missing from the card, is
@@ -32,7 +32,7 @@ nothing when the host's picture has fewer than 8 colours, and when the card's pi
 ref compares the host's screens with the reference's, id's own VGA code in DOSBox-X (make refshots:
 reference/oo2ref_shots.c), which keeps every screen it shows as REFDIR/SHOTi.BIN, the page the CRTC shows read back
 from the VGA's planes, then the DAC's palette. The host's run (HOSTOUT, its output) must have kept every screen too
-(HOSTDIR/SHOTi.BIN, -ooshot 1 to N). For each screen: the host's page and palette CRCs must be its own SHOTi.BIN's,
+(HOSTDIR/SHOTi.BIN, -ooshot 0 to N). For each screen: the host's page and palette CRCs must be its own SHOTi.BIN's,
 and the reference's (by CRC, every screen); and the two files must be the same in every one of the 64,000 pixels
 and the 768 bytes of the palette, the first differences named by place and entry. It fails on a screen one side
 has and the other doesn't, on a reference picture of fewer than 8 colours or every page the same (a compare of
