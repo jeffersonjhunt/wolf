@@ -27,9 +27,9 @@
  *
  * I from 0 (0 the sign-on, below), CHUNK the last picture chunk VL_MemToScreen drew before it (TITLEPIC is 87:
  * GFXV_WL6.H), PAGE a CRC-32 of the page shown (its 200 rows, 64,000 palette indexes) and PALETTE one of the
- * palette as set (768 bytes), and the program ends after screen N. The sign-on, which is never faded in, is screen 0, label 0, shown at
- * FinishSignon's wait for a key (OO2_SignonShown), with its bar and "Press a key", so peekb's colour is in it.
- * With -ooshot I... (0 to 32) the platform keeps screen I too (OO2_Shot): the host as
+ * palette as set (768 bytes), and the program ends after screen N. The sign-on, which is never faded in, is
+ * screen 0, label 0, shown at FinishSignon's wait for a key (OO2_SignonShown), with its bar and "Press a key", so
+ * peekb's colour is in it. With -ooshot I... (0 to 32) the platform keeps screen I too (OO2_Shot): the host as
  * SHOTi.BIN in its folder, the card on its screen for oo2-test to capture. With -ookey I K, scan code K is pressed
  * once screen I is shown (src/port/input.c: the next IN_CheckAck finds it), as id's own way into the menu is a key
  * at the title; with -oohelp the program shows id's help screens after its start-up, in place of the attract loop,
