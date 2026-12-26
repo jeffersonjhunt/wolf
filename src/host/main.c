@@ -104,6 +104,18 @@ void OO2_Finish (void)
 	exit (0);
 }
 
+/* oo2port.h's: the reason and the test's marker first, then id's Quit; a second stop, inside Quit, exits at once */
+void OO2_Stop (const char *why)
+{
+	static boolean	stopping;
+
+	printf ("wolf: %s\nwolf: FAIL\n", why);
+	if (stopping)
+		exit (1);
+	stopping = true;
+	Quit ((char *)why);
+}
+
 /* The page manager's banks (src/port/id_pm.c): the host has no banks, so a block of the slots' size */
 void *OO2_AllocBank (void)
 {

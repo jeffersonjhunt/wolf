@@ -48,6 +48,18 @@ static void fail (const char *why)
 	printf ("wolf: %s\nwolf: FAIL\n", why);
 }
 
+/* oo2port.h's: the reason and the test's marker first, then id's Quit; a second stop, inside Quit, exits at once */
+void OO2_Stop (const char *why)
+{
+	static boolean	stopping;
+
+	printf ("wolf: %s\nwolf: FAIL\n", why);
+	if (stopping)
+		exit (1);
+	stopping = true;
+	Quit ((char *)why);
+}
+
 /* WL_ASM.ASM's CheckIs386: the 65816 is no 386, but id asks only to choose its 386 code, which the port hasn't */
 boolean CheckIs386 (void) { return true; }
 

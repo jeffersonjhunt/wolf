@@ -214,6 +214,11 @@ int OO2_ScreenOption (int argc, char **argv);
 int OO2_ScreenOptionsBad (void);
 void OO2_ScreenShown (void);
 
+/* A stop the platform's test sees at once: the reason and "wolf: FAIL" are printed first, then id's Quit (why).
+   A second stop, from inside Quit's shutdown, exits at once (review V4 and V5 on #14; Quit can hang when it is
+   called early on the card, #54). Each platform's main has it. */
+void OO2_Stop (const char *why);
+
 #ifdef OO2_HOST
 /* The host's: a picture or the tile8 chunk, Huffman-decoded from VGAGRAPH by id's planes, put in rows, as
    tools/mkvgaexp.py stores them for the card (src/host/screen.c; the owner's decision 5) */
