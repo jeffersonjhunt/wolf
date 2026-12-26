@@ -5,8 +5,9 @@
  * (W5, #14: the owner's decision 8 on its plan), on the virtual clock, forever; with one, as below.
  *
  * - OODOS 2.14 or later (the owner's decision 3 on #11): only 2.14 tells a program its own file's full path
- *   (PROC_PATH, interface 4; review finding R6), so an older OODOS is refused, with a line that says why. SDK
- *   0.4.0's argv[0] is "" (oocc's args.c), not the path, so the path is asked for (proc_path).
+ *   (PROC_PATH, interface 4; review finding R6), so an older OODOS is refused, with a line that says why. The path
+ *   is asked for (proc_path): SDK 0.4.0's argv[0] was "" (oocc's args.c); 0.7.0's is the path (#53), but OODOS's
+ *   own answer needs no change.
  * - The bundle is that path's folder, WOLF3D.APP, which holds COMMAND.816 and the data. The program makes it the
  *   current folder (FS_CHDIR is the program's own), so id's bare names (VSWAP.WL6, WOLFTAB.BIN) are found there
  *   and CheckForEpisodes' search sees the data.

@@ -1,11 +1,17 @@
 /* posix.c: the POSIX file calls id's code uses (open, creat, read, write, lseek, close, unlink), over OODOS's file group, on the
- * card. DOOM's src/oo2/posix.c (its D2), as it is: SDK 0.4.0's library still declares them in unistd.h and fcntl.h
- * but doesn't build them (unistd.h); its remove calls the library's own close, so remove is here too, and mkdir.
+ * card. DOOM's src/oo2/posix.c (its D2), as it was: SDK 0.4.0's library declared them in unistd.h and fcntl.h but
+ * didn't build them. From SDK 0.7.0 (oocc 1.13) oodos.lib builds read, write, lseek, unlink, mkdir, rmdir, open and
+ * close itself, on one set of descriptors with stdio (oocc#174), and creat is still only declared; the port keeps its
+ * own, which the link takes before the library's, with the library's types: read and write return ssize_t, a long
+ * (oocc#178). On 0.4.0 the library's remove called its own close, and its unlink was in a module (misc.o) with its
+ * own close, so remove, unlink and mkdir are here too. On 0.7.0 unlink is a module of its own and remove imports
+ * only unlink (and stdio's list of open files); the port still keeps its own three, as DOOM's, each one call of
+ * OODOS's (fs_delete, fs_mkdir), so that all of id's file calls are this file's.
  * A descriptor is OODOS's handle plus 2, as the library's stdio numbers its own; 0 to 2 are the console's.
  *
- * read and write return an int, so one of more than 32,767 bytes comes back negative. id's big transfers don't use
- * them: they call OO2_FileRead and OO2_FileWrite (oo2port.h), which are OODOS's fs_read and fs_write with their
- * unsigned count (the owner's "Big reads", 2026-12-24, on #11; review finding P1). */
+ * id's big transfers don't use read and write: they call OO2_FileRead and OO2_FileWrite (oo2port.h), which are
+ * OODOS's fs_read and fs_write with their unsigned count, one call of up to 65,535 bytes (the owner's "Big reads",
+ * 2026-12-24, on #11; review finding P1). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <fcntl.h>
@@ -51,22 +57,22 @@ int __fastcall__ close (int fd)
     return fs_close ((unsigned)fd - 2) ? -1 : 0;
 }
 
-int __fastcall__ read (int fd, void* buf, unsigned count)
+ssize_t __fastcall__ read (int fd, void* buf, unsigned count)
 {
     unsigned	done;
 
     if (fd < 3 || fs_read ((unsigned)fd - 2, buf, count, &done))
 	return -1;
-    return (int)done;
+    return (ssize_t)done;
 }
 
-int __fastcall__ write (int fd, const void* buf, unsigned count)
+ssize_t __fastcall__ write (int fd, const void* buf, unsigned count)
 {
     unsigned	done;
 
     if (fd < 3 || fs_write ((unsigned)fd - 2, buf, count, &done))
 	return -1;
-    return (int)done;
+    return (ssize_t)done;
 }
 
 off_t __fastcall__ lseek (int fd, off_t offset, int whence)
@@ -90,7 +96,7 @@ int remove (const char* name)
     return fs_delete (name) ? -1 : 0;
 }
 
-/* id's save menu and debug files: the library's is in a module (misc.o) with its own close */
+/* id's save menu and debug files: on 0.4.0 the library's was in a module (misc.o) with its own close (above) */
 int __fastcall__ unlink (const char* name)
 {
     return fs_delete (name) ? -1 : 0;

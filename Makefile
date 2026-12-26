@@ -121,8 +121,9 @@ $(DATA)/%.WL6:
 # it over the four demos' play, 5,390 steps: 1,040 bytes again, so start-up is still the deepest. The program paints
 # STACK less 576 bytes (512 kept for what is above main, 64 for its own frame) and flags an overflow only once the
 # lowest painted byte is gone. By the owner's decision 6 on #13 STACK is the deepest, plus those 576, plus at least
-# 1 KB of room, rounded up to 512: 1,040 + 576 + 1,024 = 2,640, so 3,072. That paints 2,496 bytes, about 1,450
-# more than the deepest use before an overflow is flagged.
+# 1 KB of room, rounded up to 512: 1,040 + 576 + 1,024 = 2,640, so 3,072. On SDK 0.7.0 (#53) the deepest is 1,176
+# bytes, in test/screens.test's run (1,144 in the menu's, the help's and the demos'): 1,176 + 576 + 1,024 = 2,776,
+# so 3,072 stands. That paints 2,496 bytes, about 1,320 more than the deepest use before an overflow is flagged.
 STACK    := 3072
 # W4 (#13): the card's build has the golden checksums (id's OO2_GOLDEN blocks, and reference/oo2ref_golden.c built
 # with OO2_GOLDBUF: the owner's decisions 1 and 7 on #13); they run only with -oodemos (src/oo2/demos.c).
@@ -172,9 +173,10 @@ $(B)/$(NAME).816: $(OO2ASM) tools/oo2link.py Makefile $(SDKDEP) | sdk $(B)
 # so as private as it. The data is checked first: a wrong file stops the build.
 # The bundle is an application's (the owner's decisions 4 and 5 on #11): the folder's type APPL and creator wolf (a
 # private code, all lower case, until the owner's registration of WOLF reaches an SDK), and its INFO manifest
-# (src/oo2/INFO: NAME, CREATOR and COMMAND). oofs bundle, which checks it, stays out of the build: SDK 0.4.0's
-# check wants COMMAND's name with .816 (WOLF3D.816), where OOFS's spec and OODOS run COMMAND.816; the owner files
-# that on oofs. WOLFTAB.BIN, the tables, is beside the data, and the pictures are there expanded (CARDDATA).
+# (src/oo2/INFO: NAME, CREATOR and COMMAND). oofs bundle, which checks it, stays out of the build: its check (SDK
+# 0.4.0's and 0.7.0's) wants COMMAND's name with .816 (WOLF3D.816), where OOFS's spec and OODOS run COMMAND.816;
+# the owner files that on oofs. WOLFTAB.BIN, the tables, is beside the data, and the pictures are there expanded
+# (CARDDATA).
 $(B)/WOLF.OOF: $(B)/$(NAME).816 $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN src/oo2/INFO $(CARDDATA) $(CONFIG) tools/data.md5 \
 		tools/wl6data.py Makefile $(SDKDEP) | sdk $(B)
 	python3 -I tools/wl6data.py check $(DATA)

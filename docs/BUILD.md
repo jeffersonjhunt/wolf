@@ -1,7 +1,7 @@
 # Building
 
 ```
-export OO2SDK=~/oo2-sdk/oo2-sdk-0.4.0-linux-arm64    # the SDK, below
+export OO2SDK=~/oo2-sdk/oo2-sdk-0.7.0-linux-arm64    # the SDK, below
 make data                                            # the game data into private/, checked (below)
 make goldens                                         # the reference's checksums, which the demos' test needs (Docker)
 make test                                            # build, make the card, and run its tests headless
@@ -43,12 +43,14 @@ nothing is installed on the host. It takes the gate lock as `make test` does: `m
 
 ## The OO-2 SDK
 
-- **Version 0.4.0** (OODOS 2.14's card, oocc 1.11.0, kit `oo2/0.15`), pinned in [../README.md](../README.md) (the
-  owner, 2026-12-23). Nothing is built from the OOCS repos' sources.
+- **Version 0.7.0** (OODOS 2.14's card, oocc 1.13.0, kit `oo2/0.15`), pinned in [../README.md](../README.md) (issue
+  53, the owner's "as recommended", 2026-12-26; 0.4.0 before it, the owner, 2026-12-23). Nothing is built from the
+  OOCS repos' sources. The gate's hosts are x86_64, so the gate runs with the `linux-x86_64` build of the same
+  version (CLAUDE.md, "How work is run").
 - Install it outside the repo, as DOOM and stax do:
   ```
   mkdir -p ~/oo2-sdk && cd ~/oo2-sdk
-  V=0.4.0 P=linux-arm64          # or linux-x86_64, macos-universal
+  V=0.7.0 P=linux-arm64          # or linux-x86_64, macos-universal
   U=https://assets.oneoffendeavors.com/oo-2/sdk/$V
   curl -fLO $U/oo2-sdk-$V-$P.tar.gz && curl -fLO $U/oo2-sdk-$V-$P.tar.gz.sha256
   sha256sum -c oo2-sdk-$V-$P.tar.gz.sha256 && tar -xzf oo2-sdk-$V-$P.tar.gz
@@ -64,10 +66,12 @@ nothing is installed on the host. It takes the gate lock as `make test` does: `m
 
 The port links OOGS, the OO-2's graphics, sound, input and timing library, as the pinned SDK carries it: from 0.4.0
 the SDK ships `include/gs.h` with `include/gs/*.h` and `lib/oogs.lib`, built from the oogs commit its `VERSION.txt`
-names (0.4.0: oogs `99c1a668`, G1 the core and G2 drawing). The port doesn't build oogs and pins no oogs commit of
-its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and names `oogs.lib` after its sources, as
-`os.lib` is named (oocs `docs/oo2-development.md`, "Building"). OOGS's calls are in oogs's `docs/reference.md` and
-`docs/drawing.md`.
+names. 0.4.0 had oogs `99c1a668`: G1 the core and G2 drawing. 0.7.0 has oogs `2c82d69f`, which adds G3 (transfers by
+DMA: `gst_upload` moves a large rectangle by OODOS's `VID_WRITE`, and `gst_fload` loads a surface from a file), G4
+(sound, `gs/gsn.h`) and G5 (scaled columns and sprite runs, `gs/gsr.h`). The port doesn't build oogs and pins no
+oogs commit of its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and names `oogs.lib` after
+its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). OOGS's calls are in oogs's
+`docs/reference.md`, `docs/drawing.md` and `docs/transfers.md`.
 
 ## The program
 
@@ -104,11 +108,13 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   its tables against the reference's (`make hostunit`) checks the file too.
 - **The stack** is `STACK` bytes in the Makefile, in bank 0's shared pool; the program paints it at start and prints
   its deepest use at its end (`stack: N bytes below main, of S`), as DOOM does. It is 3,072 (the owner's decision 6
-  on issue 13): the deepest use, 1,040 bytes below `main` in id's start-up (W3) and again over all four demos'
-  play (W4), plus the 576 bytes the program doesn't paint, plus at least 1 KB, rounded up to 512 (the Makefile
-  says why).
+  on issue 13): the deepest use, plus the 576 bytes the program doesn't paint, plus at least 1 KB, rounded up to 512
+  (the Makefile says why). The deepest use was 1,040 bytes below `main` on SDK 0.4.0, in id's start-up (W3) and
+  again over all four demos' play (W4); on 0.7.0 it is 1,176, in the screens' test (1,144 in the menu's, the help's
+  and the demos'), so 1,176 + 576 + 1,024 = 2,776, and 3,072 stands (issue 53).
 - **Where things are found:** the program is `WOLF:/WOLF3D.APP/COMMAND.816`, a path OODOS gives a program from
-  2.14 (`PROC_PATH`, by the SDK's `proc_path`; SDK 0.4.0's `argv[0]` is `""`). The program makes
+  2.14 (`PROC_PATH`, by the SDK's `proc_path`). SDK 0.4.0's `argv[0]` was `""`; 0.7.0's is the program's path, but
+  the program still asks OODOS for it. The program makes
   its folder, the bundle, the current folder, so id's bare names find the data, and an older OODOS, which can't
   give the path, is refused with a line that says so. id's `CONFIG.WL6` is in
   `SYSTEM:/Data/WOLF3D/` (`OO2_SETTINGS`), which the program makes if it isn't there.
@@ -140,9 +146,9 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   into their surface and finds each by its offset; and `VH_UpdateScreen` copies the marked update blocks as runs
   along each row of blocks. `ID_VH.C` stays id's, with its inline assembly (the text and the fizzle) in C, each change
   marked. Under `id_vl.c` is a small platform interface (`src/port/oo2port.h`, "The screen"): on the card OOGS
-  (`src/oo2/screen.c`: `gst_upload`, `gsl_fill` for a bar of 1,200 pixels or more and the CPU below it,
-  `gsl_copy`, `gsd_layer`, `gsd_vsync`, `gsd_palette` and `gsd_fade`), and on the host four surfaces in memory
-  (`src/host/screen.c`). id's palette is `GAMEPAL.OBJ`'s 768 bytes, and the sign-on picture `SIGNON.OBJ`'s
+  (`src/oo2/screen.c`: `gst_upload`, by DMA from SDK 0.7.0, `gsl_fill` for a bar of 1,200 pixels or more and the
+  CPU below it, `gsl_copy`, `gsd_layer`, `gsd_vsync`, `gsd_palette` and `gsd_fade`), and on the host four surfaces
+  in memory (`src/host/screen.c`). id's palette is `GAMEPAL.OBJ`'s 768 bytes, and the sign-on picture `SIGNON.OBJ`'s
   64,000, written by `tools/omfdata.py` into `build/` (`build/host/gen/gamepal.c` for both builds, and
   `build/SIGNON.BIN`, a file of the bundle and of the host's run folders: SIGNON.OBJ's picture is too big for the
   card's data bank). `SignonScreen` draws it as id did, by `VL_MemToScreen`, from `OO2_Signon` (one marked line),
@@ -244,9 +250,9 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   lower case, until the owner's registration of `WOLF` reaches an SDK (the owner's decisions 4 and 5 on issue 11).
   Typing `WOLF3D` runs it: the shell finds `WOLF3D.APP` in the current folder, and the program finds its bundle by
   its own path.
-- `oofs bundle` is not part of the build: SDK 0.4.0's check wants `COMMAND`'s name as the program's file
-  (`WOLF3D.816`), where OOFS's spec and OODOS run `COMMAND.816`, so it reports that one problem. The owner files it
-  on oofs.
+- `oofs bundle` is not part of the build: its check wants `COMMAND`'s name as the program's file (`WOLF3D.816`),
+  where OOFS's spec and OODOS run `COMMAND.816`, so it reports that one problem, on SDK 0.4.0 and on 0.7.0 alike. The
+  owner files it on oofs.
 - **id's settings,** `CONFIG.WL6`, in `SYSTEM:/Data/WOLF3D/`, outside the bundle (spec.md, "Saves and settings").
 
 The data is checked against `tools/data.md5` before the volume is made: a missing or wrong file stops the build. The

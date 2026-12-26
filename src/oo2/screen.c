@@ -1,6 +1,6 @@
 /*
  * screen.c: the card's screen (W5, #14; the owner's decisions 1 to 4 on its plan, 2026-12-25), oo2port.h's four
- * surfaces on OOGS (G1 and G2, SDK 0.4.0):
+ * surfaces on OOGS (G1 and G2, and G3's DMA uploads from SDK 0.7.0, #53):
  *
  * - The mode is 640 x 480. id's three pages are surfaces of the program's own, each 320 x 240 I8 at pitch 320 held
  *   at a bank's start (GSS_BANK), so id's 200 rows, the first 64,000 bytes, are in one bank and a C pointer reaches
@@ -12,9 +12,11 @@
  *   before a card command, an upload or a show, which want it unlocked.
  * - The card's commands where they measure faster (spec.md, "The screen"): a fill of OO2_FILLMIN pixels or more is
  *   the card's FILL (about 1 ms, whatever its size), a smaller one the CPU's (about 0.8 us a pixel); every copy
- *   (page to page, latch to page) is the card's COPY. An upload is gst_upload, through the aperture on 0.4.0 (95 ms
- *   for 320 x 200), by DMA once an SDK carries OOGS's G3 (VID_WRITE, 3.8 ms): its rules are kept already (the
- *   surface unlocked, the memory below the aperture), so the switch is a relink (the owner's decision 1).
+ *   (page to page, latch to page) is the card's COPY. An upload is gst_upload under GST_AUTO, by DMA from SDK 0.7.0
+ *   (OOGS's G3: VID_WRITE, for a rectangle of GST_DMA_MIN bytes or more; through the aperture on 0.4.0, 95 ms for
+ *   320 x 200): the surface is unlocked first and the memory is below the aperture, as G3 wants, so the switch was a
+ *   relink (the owner's decision 1; #53). A DMA upload leaves the surface out of the aperture: OO2_Pixels maps it
+ *   again.
  * - The palette is gsd_palette, a fade's step gsd_fade (53.6 ms for 256 entries), the border gsd_border.
  * - -ooshot's screen: "wolf: shot I" on COM1, then the screen held for SHOTMS of the machine's time, for oo2-test's
  *   screen step (test/screens.test).

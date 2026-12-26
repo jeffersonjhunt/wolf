@@ -1,5 +1,6 @@
-# oocheck's reviewed port32 warnings (tools/oocheck.py, #11): FILE, the line's code (a trailing comment left out),
-# then "#" and why the value always fits, or why it is what id's own build did, tab-separated. oocc's int, unsigned
+# oocheck's reviewed port32 warnings (tools/oocheck.py, #11): FILE, the line's code (a trailing comment left out,
+# each run of whitespace one space, so a tab in id's line is a space here: #53), then "#" and why the value always
+# fits, or why it is what id's own build did, tab-separated. oocc's int, unsigned
 # and long are Borland's widths, so each narrowing here is one id's DOS build made too; each was read to see that
 # the value fits, as id meant it to. A port32 warning passes when its line, or an earlier line of the same statement
 # (up to three), is a reviewed line of the file it names. An entry no warning matches fails oocheck: delete it.
@@ -47,3 +48,18 @@ wolf3d/WOLFSRC/WL_ACT2.C	pluy = player->y >> UNSIGNEDSHIFT;	# fits: a map positi
 wolf3d/WOLFSRC/ID_CA.C	if (n != (unsigned)length)	# fits: length is at most 0xffff (CA_FarRead Quits above that), so the cast keeps every bit
 wolf3d/WOLFSRC/ID_CA.C	complength = 2*(dest-start);	# fits: twice the words written, under a map plane's 4,096 words: under 8,192
 wolf3d/WOLFSRC/ID_CA.C	CAL_CarmackExpand (source, (unsigned far *)buffer2seg,expanded);	# fits: a map plane's expanded length, 64*64*2 = 8,192 bytes, and 2 more
+wolf3d/WOLFSRC/WL_MAIN.C	sd = w[0];	# fits: CONFIG.WL6's SDMode as WriteConfig wrote it, 0 to 2 (oocc's 8-bit enum, #53; C1); id's checks below put a mode the machine lacks back to off
+wolf3d/WOLFSRC/WL_MAIN.C	sm = w[1];	# fits: CONFIG.WL6's SMMode as WriteConfig wrote it, 0 or 1 (oocc's 8-bit enum, #53; C1)
+wolf3d/WOLFSRC/WL_MAIN.C	sds = w[2];	# fits: CONFIG.WL6's SDSMode as WriteConfig wrote it, 0 to 3 (oocc's 8-bit enum, #53; C1)
+wolf3d/WOLFSRC/WL_MAIN.C	mouseenabled = w[3];	# fits: a boolean as WriteConfig wrote it, 0 or 1 (oocc's 8-bit enum, #53; C1)
+wolf3d/WOLFSRC/WL_MAIN.C	joystickenabled = w[4];	# fits: a boolean as WriteConfig wrote it, 0 or 1 (oocc's 8-bit enum, #53; C1)
+wolf3d/WOLFSRC/WL_MAIN.C	joypadenabled = w[5];	# fits: a boolean as WriteConfig wrote it, 0 or 1 (oocc's 8-bit enum, #53; C1)
+wolf3d/WOLFSRC/WL_MAIN.C	joystickprogressive = w[6];	# fits: a boolean as WriteConfig wrote it, 0 or 1 (oocc's 8-bit enum, #53; C1)
+wolf3d/WOLFSRC/WL_MENU.C	chunk = song;	# fits: StartCPMusic is given musicnames (its callers' constants and songs[]), under LASTMUSIC (27) (oocc's 8-bit enum, #53)
+wolf3d/WOLFSRC/WL_MENU.C	SD_PlaySound(whichsnd[xit]);	# fits: whichsnd holds ESCPRESSEDSND and SHOOTSND, soundnames under LASTSOUND (87) (oocc's 8-bit enum, #53)
+wolf3d/WOLFSRC/WL_GAME.C	if (SD_PlaySound(s))	# fits: PlaySoundLocGlobal is given soundnames (PlaySoundLocTile and PlaySoundLocActor's callers), under LASTSOUND (87) (oocc's 8-bit enum, #53)
+wolf3d/WOLFSRC/WL_PLAY.C	chunk = songs[gamestate.mapon+gamestate.episode*10];	# fits: songs[] holds musicnames, under LASTMUSIC (27) (oocc's 8-bit enum, #53)
+wolf3d/WOLFSRC/WL_AGENT.C	gamestate.weapon = gamestate.chosenweapon = i;	# fits: i runs from wp_knife to gamestate.bestweapon, 0 to 3 (oocc's 8-bit enum, #53)
+wolf3d/WOLFSRC/WL_AGENT.C	= gamestate.chosenweapon = weapon;	# fits: GiveWeapon is given a weapontype, 0 to 3 (oocc's 8-bit enum, #53)
+wolf3d/WOLFSRC/WL_ACT2.C	new->dir = dir*2;	# fits: SpawnStand's and SpawnPatrol's dir is the map's tile less its first (ScanInfoPlane), 0 to 3, so 0 to 6 of dirtype's 9 (oocc's 8-bit enum, #53)
+wolf3d/WOLFSRC/WL_ACT2.C	ob->dir = spot;	# fits: spot is under 8 by the test above it, a dirtype (oocc's 8-bit enum, #53)
