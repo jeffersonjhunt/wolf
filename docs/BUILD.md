@@ -337,6 +337,12 @@ nothing on fewer than 2 frames, on frames that all have the same CRC, and on a f
 colours. `make hosttest` fails if `build/refframes/` is missing or older than its inputs (run `make refframes`,
 under the gate).
 
+The gate compares demo 0's frames only. At milestones all four demos' frames are compared by hand, as the long
+card runs are (below, "The test"): run the reference with all four, `OO2REF_DEMOS=4 tools/ref/goldens.sh $(cat
+reference/REF) build/refframes4 -DOO2REF_FRAMES` (under the gate; `frames.sha256` pins demo 0's run only, so
+it is not checked), then `python3 -I tools/framecheck.py build/refframes4 build/host/run` after `make hosttest`,
+whose run plays the four demos; the result goes on the milestone.
+
 `test/level.test` boots the card again and types `WOLF3D -oolevel 0 0`, then waits for the stack's report as
 `test/wolf.test` does. `make test` runs the host build the same way, in `build/host/level/`, with what the test
 types. `tools/cardcheck.py`
