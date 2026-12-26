@@ -1229,6 +1229,7 @@ void	ThreeDRefresh (void)
 //
 	DrawScaleds();			// draw scaled stuff
 	DrawPlayerWeapon ();	// draw player's hands
+	OO2_Frame ();			/* OO-2: the view is drawn: the frame's line, in the demos (oo2port.h) */
 
 //
 // show screen and time last cycle

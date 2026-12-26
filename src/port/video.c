@@ -1,17 +1,25 @@
 /*
- * video.c: the 3D view's drawing, headless until W6, on the host and the card. WL_SCALE and the drawing in WL_DRAW
- * keep their interfaces and do nothing; what the logic reads (the renderer's ray cast, DrawScaleds, TransformActor)
- * is id's code and runs. The 2D, the pages and the palette are W5's: ID_VH.C and src/port/id_vl.c.
+ * video.c: the 3D view's walls, on the host and the card (W6, #15). WL_DRAW's ScalePost hands the post it has built
+ * to the platform, as id's asm called the post's compiled scaler: the height is the scaler's that id's directory
+ * gives the post's wallheight (WL_SCALE.C's SetupScaling, fullscalefarcall), the texture column the wall page's.
+ * The rest of the view's drawing is id's (WL_SCALE.C, WL_DRAW.C) over oo2port.h's OO2_DrawPost and OO2_DrawRun.
  */
 #include "WL_DEF.H"
 
-/* WL_SCALE.C's: the compiled scalers draw */
-void SetupScaling (int16_t maxscaleheight) { (void)maxscaleheight; }
-void ScaleShape (int16_t xcenter, int16_t shapenum, uint16_t height) { (void)xcenter, (void)shapenum, (void)height; }
-void SimpleScaleShape (int16_t xcenter, int16_t shapenum, uint16_t height)
-{ (void)xcenter, (void)shapenum, (void)height; }
+/* id's ScalePost: the scaler is fullscalefarcall[(wallheight & 0xfff8) >> 3], taken to maxscale by a signed
+   compare (jle) of four times the index: (wallheight & 0xfff8) >> 1 is at most $7FFC, so it is the index's
+   unsigned minimum with maxscale. postsource's high word names the wall page (WL_DRAW.C), its low word the
+   texture column's offset in it (a multiple of 64). The Hit routines loaded the page (PM_GetPage). */
+void OO2_ScalePost (void)
+{
+	uint16_t		i = (uint16_t)(wallheight[postx] & 0xfff8u) >> 3;
+	const uint8_t	*page = PM_GetPageAddress ((int16_t)(postsource >> 16));
 
-/* oo2port.h's drawing of the view */
-void OO2_ScalePost (void) {}
-void OO2_ClearView (unsigned ceiling) { (void)ceiling; }
+	if (!page)
+		OO2_Stop ("ScalePost: a wall page not loaded");
+	if ((int16_t)i > maxscale)
+		i = (uint16_t)maxscale;
+	OO2_DrawPost ((int16_t)postx, postwidth, (uint16_t)fullscalefarcall[i], page + (uint16_t)postsource);
+}
+
 void OO2_TextScreen (const unsigned char *text, unsigned n) { (void)text, (void)n; }

@@ -46,9 +46,11 @@ game data missing fails the build.
 | [oo2ref_tables.c](oo2ref_tables.c) | TABLES.BIN |
 | [oo2ref_timing.c](oo2ref_timing.c) | the timing log, built only by `make timing` (below) |
 | [oo2ref_shots.c](oo2ref_shots.c) | the screens, built only by `make refshots` (below) |
+| [oo2ref_frames.c](oo2ref_frames.c) | the 3D frames, built only by `make refframes` (below), and into the host build |
 | [Dockerfile](Dockerfile), [dosbox.conf](dosbox.conf) | the image, and the DOSBox-X machine: a 386 at a fixed 25,000 cycles, SB16 with OPL2, XMS, no EMS |
 | [goldens.sha256](goldens.sha256) | the SHA-256s of GOLDEN.TXT and TABLES.BIN |
 | [shots.sha256](shots.sha256) | the SHA-256s of the screens `make refshots` keeps |
+| [frames.sha256](frames.sha256) | the SHA-256s of the frames' file and the first frame `make refframes` keeps |
 
 The spike's other tools stay in `spikes/golden/`: the run of the original WOLF3D.EXE with video capture, and the
 last-frame comparison that showed the reference plays in sync with it. `make goldens` doesn't capture video.
@@ -127,3 +129,25 @@ Each screen's line in the program's text (`OUT.TXT`) gives the CRTC's start and 
 refshots` checks the files against [shots.sha256](shots.sha256), and `make hosttest` compares the host's screens
 with them in every pixel ([../docs/BUILD.md](../docs/BUILD.md), "The reference's screens"). Everything in
 `build/refshots/` is made from the game data and never committed; only the SHA-256s are.
+
+## The frames
+
+`make refframes` builds the reference again with `-DOO2REF_FRAMES` and plays demo 0 in DOSBox-X (W6's first pull
+request, issue 15: the owner's decision 4 on its plan). id's own renderer draws it: WL_DR_A's ray cast and the
+compiled scalers' ScalePost and ScaleLine, translated (`*.S`), into the VGA's planes. The goldens' own build has no
+such define, so they and its WOLFREF.EXE stay as they are. [oo2ref_frames.c](oo2ref_frames.c) and two hooks in
+oo2ref.patch, each under `OO2REF_FRAMES`, do it:
+
+- in `ThreeDRefresh`, once the weapon is drawn and before the fizzle and the flip, the view (`viewwidth` by
+  `viewheight`, in the page at `bufferofs`) is read back from the four planes, and its CRC-32 goes to FRAMES.TXT as
+  `<demo> <frame> <step> <crc32>`, the step the golden checksum's next line will have. Demo 0's first frame is
+  kept whole as FRAME0.BIN (the width and height as 16-bit words, then the palette indexes), and `-ooframe D F`
+  keeps demo D's frame F too, as FRAMEd_f.BIN, to see where two runs differ;
+- the headless DemoLoop plays the first `-oodemos N` of the four demos; `tools/ref/goldens.sh` passes
+  `OO2REF_DEMOS` (1 for `make refframes`).
+
+The host build compiles the same file (`src/host/view.c`'s `OO2_Frame`, from the port's hook in `WL_DRAW.C`),
+reading its own page, so the lines are made the same way on both sides. `make refframes` checks the two files
+against [frames.sha256](frames.sha256), and no more; `make hosttest` compares the host's frames of demo 0 with them
+([../docs/BUILD.md](../docs/BUILD.md), "The reference's frames"). Everything in `build/refframes/` is made from
+the game data and never committed; only the SHA-256s are.

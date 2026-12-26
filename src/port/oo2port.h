@@ -234,9 +234,24 @@ void OO2_Stop (const char *why);
 void OO2_DeplaneChunk (int chunk);
 #endif
 
-/* The drawing of the 3D view, which is the platform's (src/port/video.c: nothing, until W6) */
+/* The 3D view (W6, #15: the owner's decisions on its plan, comment 9432). id's WL_SCALE.C makes no code: its
+   SetupScaling keeps id's directory, each index's height in fullscalefarcall (id's step by three above half the
+   view included), and ScaleShape and SimpleScaleShape stay id's, with ScaleLine's segments drawn as runs.
+   src/port/video.c's OO2_ScalePost turns WL_DRAW's post into OO2_DrawPost. The platform draws into the view of the
+   page bufferofs names (ThreeDRefresh has added screenofs), viewwidth by viewheight, by id's compiled scalers' rule,
+   which is OOGS's G5 (gs/gsr.h): a post of height h (even) has its top at row (viewheight - h) / 2, texel t fills
+   its rows t*h/64 to (t+1)*h/64 - 1, and only the view's rows and columns are written. On the host, C
+   (src/host/view.c); on the card G5, from W6's third pull request (src/oo2/view.c: nothing until then). */
 void OO2_ScalePost (void);                 /* WL_DRAW's ScalePost: postx, postwidth, postsource, wallheight */
-void OO2_ClearView (unsigned ceiling);     /* WL_DRAW's VGAClearScreen */
+void OO2_ClearView (unsigned ceiling);     /* WL_DRAW's VGAClearScreen: id's two halves, ceiling and floor */
+/* w columns from view column x, each texture column column (64 texels) at height h */
+void OO2_DrawPost (int16_t x, uint16_t w, uint16_t h, const uint8_t *column);
+/* A run: texels t0 to t1 - 1 of the sprite column whose texel 0 is at page + top (id's corrected top: it may lie
+   before the page, the texels drawn never do), placed as a post of height h is, w columns from view column x */
+void OO2_DrawRun (int16_t x, uint16_t w, uint16_t h, const uint8_t *page, int16_t top, uint16_t t0, uint16_t t1);
+/* ThreeDRefresh, the view drawn, before the fizzle and the flip: in the demos, the frame's line
+   (reference/oo2ref_frames.c on the host; nothing on the card until W6's third pull request) */
+void OO2_Frame (void);
 void OO2_ShowPage (unsigned displayofs);   /* the CRTC's start: src/port/id_vl.c's VL_SetScreen */
 
 #endif

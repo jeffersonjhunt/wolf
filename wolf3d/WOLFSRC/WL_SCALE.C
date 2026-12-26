@@ -75,7 +75,7 @@ void SetupScaling (int maxscaleheight)
 	for (i=1;i<MAXSCALEHEIGHT;i++)
 	{
 		if (scaledirectory[i])
-			MM_FreePtr (&(memptr)scaledirectory[i]);
+			MM_FreePtr ((memptr *)&scaledirectory[i]);	/* OO-2: a cast is not an lvalue: the same address, as a memptr * */
 		if (i>=stepbytwo)
 			i += 2;
 	}
@@ -87,15 +87,15 @@ void SetupScaling (int maxscaleheight)
 // build the compiled scalers
 //
 	stepbytwo = viewheight/2;	// save space by double stepping
-	MM_GetPtr (&(memptr)work,20000);
+	MM_GetPtr ((memptr *)&work,20000);	/* OO-2: a cast is not an lvalue: the same address, as a memptr * */
 
 	for (i=1;i<=maxscaleheight;i++)
 	{
-		BuildCompScale (i*2,&(memptr)scaledirectory[i]);
+		BuildCompScale (i*2,(memptr *)&scaledirectory[i]);	/* OO-2: a cast is not an lvalue: the same address, as a memptr * */
 		if (i>=stepbytwo)
 			i+= 2;
 	}
-	MM_FreePtr (&(memptr)work);
+	MM_FreePtr ((memptr *)&work);	/* OO-2: a cast is not an lvalue: the same address, as a memptr * */
 
 //
 // compact memory and lock down scalers
@@ -103,10 +103,9 @@ void SetupScaling (int maxscaleheight)
 	MM_SortMem ();
 	for (i=1;i<=maxscaleheight;i++)
 	{
-		MM_SetLock (&(memptr)scaledirectory[i],true);
-		fullscalefarcall[i] = (unsigned)scaledirectory[i];
-		fullscalefarcall[i] <<=16;
-		fullscalefarcall[i] += scaledirectory[i]->codeofs[0];
+		MM_SetLock ((memptr *)&scaledirectory[i],true);	/* OO-2: a cast is not an lvalue: the same address, as a memptr * */
+		fullscalefarcall[i] = (long)i*2;	/* OO-2: no code to call: the height the platform draws index i at, scaler i's,
+									   which the step by three below gives the next two indexes too */
 		if (i>=stepbytwo)
 		{
 			scaledirectory[i+1] = scaledirectory[i];
@@ -123,7 +122,7 @@ void SetupScaling (int maxscaleheight)
 // check for oversize wall drawing
 //
 	for (i=maxscaleheight;i<MAXSCALEHEIGHT;i++)
-		fullscalefarcall[i] = (long)BadScale;
+		fullscalefarcall[i] = 0;	/* OO-2: BadScale's place: no height, never drawn (ScalePost stops at maxscale) */
 
 	insetupscaling = false;
 }
@@ -152,17 +151,12 @@ void SetupScaling (int maxscaleheight)
 
 unsigned BuildCompScale (int height, memptr *finalspot)
 {
-	byte		far *code;
-
-	int			i;
 	long		fix,step;
-	unsigned	src,totalscaled,totalsize;
-	int			startpix,endpix,toppix;
+	unsigned	src,totalsize;
+	int			startpix,endpix;
 
 
 	step = ((long)height<<16) / 64;
-	code = &work->code[0];
-	toppix = (viewheight-height)/2;
 	fix = 0;
 
 	for (src=0;src<=64;src++)
@@ -176,51 +170,11 @@ unsigned BuildCompScale (int height, memptr *finalspot)
 		else
 			work->width[src] = 0;
 
-//
-// mark the start of the code
-//
-		work->codeofs[src] = FP_OFF(code);
-
-//
-// compile some code if the source pixel generates any screen pixels
-//
-		startpix+=toppix;
-		endpix+=toppix;
-
-		if (startpix == endpix || endpix < 0 || startpix >= viewheight || src == 64)
-			continue;
-
-	//
-	// mov al,[si+src]
-	//
-		*code++ = 0x8a;
-		*code++ = 0x44;
-		*code++ = src;
-
-		for (;startpix<endpix;startpix++)
-		{
-			if (startpix >= viewheight)
-				break;						// off the bottom of the view area
-			if (startpix < 0)
-				continue;					// not into the view area
-
-		//
-		// mov [es:di+heightofs],al
-		//
-			*code++ = 0x26;
-			*code++ = 0x88;
-			*code++ = 0x85;
-			*((unsigned far *)code)++ = startpix*SCREENBWIDE;
-		}
-
+		work->codeofs[src] = 0;	/* OO-2: no code is compiled: the platform draws each column by this same rule
+								   (oo2port.h, OO2_DrawPost and OO2_DrawRun), and ScaleShape steps by the widths */
 	}
 
-//
-// retf
-//
-	*code++ = 0xcb;
-
-	totalsize = FP_OFF(code);
+	totalsize = sizeof (t_compscale);	/* OO-2: the offsets and widths, no code */
 	MM_GetPtr (finalspot,totalsize);
 	_fmemcpy ((byte _seg *)(*finalspot),(byte _seg *)work,totalsize);
 
@@ -242,155 +196,19 @@ extern	int			slinex,slinewidth;
 extern	unsigned	far *linecmds;
 extern	long		linescale;
 extern	unsigned	maskword;
+static	byte		*lineshape;	/* OO-2: the shape ScaleLine draws from, where linecmds' segment named it */
 
 byte	mask1,mask2,mask3;
 
 
 void near ScaleLine (void)
 {
-asm	mov	cx,WORD PTR [linescale+2]
-asm	mov	es,cx						// segment of scaler
+	unsigned far	*cmd;	/* OO-2: id's scaling across one, two or three bytes by the planes' masks, in assembly,
+							   is the platform's runs: each segment of the line, its texels start to end from its
+							   corrected top, slinewidth columns from slinex at the scaler's height (OO2_DrawRun) */
 
-asm	mov bp,WORD PTR [linecmds]
-asm	mov	dx,SC_INDEX+1				// to set SC_MAPMASK
-
-asm	mov	bx,[slinex]
-asm	mov	di,bx
-asm	shr	di,2						// X in bytes
-asm	add	di,[bufferofs]
-asm	and	bx,3
-asm	shl	bx,3
-asm	add	bx,[slinewidth]				// bx = (pixel*8+pixwidth)
-asm	mov	al,BYTE [mapmasks3-1+bx]	// -1 because pixwidth of 1 is first
-asm	mov	ds,WORD PTR [linecmds+2]
-asm	or	al,al
-asm	jz	notthreebyte				// scale across three bytes
-asm	jmp	threebyte
-notthreebyte:
-asm	mov	al,BYTE PTR ss:[mapmasks2-1+bx]	// -1 because pixwidth of 1 is first
-asm	or	al,al
-asm	jnz	twobyte						// scale across two bytes
-
-//
-// one byte scaling
-//
-asm	mov	al,BYTE PTR ss:[mapmasks1-1+bx]	// -1 because pixwidth of 1 is first
-asm	out	dx,al						// set map mask register
-
-scalesingle:
-
-asm	mov	bx,[ds:bp]					// table location of rtl to patch
-asm	or	bx,bx
-asm	jz	linedone					// 0 signals end of segment list
-asm	mov	bx,[es:bx]
-asm	mov	dl,[es:bx]					// save old value
-asm	mov	BYTE PTR es:[bx],OP_RETF	// patch a RETF in
-asm	mov	si,[ds:bp+4]				// table location of entry spot
-asm	mov	ax,[es:si]
-asm	mov	WORD PTR ss:[linescale],ax	// call here to start scaling
-asm	mov	si,[ds:bp+2]				// corrected top of shape for this segment
-asm	add	bp,6						// next segment list
-
-asm	mov	ax,SCREENSEG
-asm	mov	es,ax
-asm	call ss:[linescale]				// scale the segment of pixels
-
-asm	mov	es,cx						// segment of scaler
-asm	mov	BYTE PTR es:[bx],dl			// unpatch the RETF
-asm	jmp	scalesingle					// do the next segment
-
-
-//
-// done
-//
-linedone:
-asm	mov	ax,ss
-asm	mov	ds,ax
-return;
-
-//
-// two byte scaling
-//
-twobyte:
-asm	mov	ss:[mask2],al
-asm	mov	al,BYTE PTR ss:[mapmasks1-1+bx]	// -1 because pixwidth of 1 is first
-asm	mov	ss:[mask1],al
-
-scaledouble:
-
-asm	mov	bx,[ds:bp]					// table location of rtl to patch
-asm	or	bx,bx
-asm	jz	linedone					// 0 signals end of segment list
-asm	mov	bx,[es:bx]
-asm	mov	cl,[es:bx]					// save old value
-asm	mov	BYTE PTR es:[bx],OP_RETF	// patch a RETF in
-asm	mov	si,[ds:bp+4]				// table location of entry spot
-asm	mov	ax,[es:si]
-asm	mov	WORD PTR ss:[linescale],ax	// call here to start scaling
-asm	mov	si,[ds:bp+2]				// corrected top of shape for this segment
-asm	add	bp,6						// next segment list
-
-asm	mov	ax,SCREENSEG
-asm	mov	es,ax
-asm	mov	al,ss:[mask1]
-asm	out	dx,al						// set map mask register
-asm	call ss:[linescale]				// scale the segment of pixels
-asm	inc	di
-asm	mov	al,ss:[mask2]
-asm	out	dx,al						// set map mask register
-asm	call ss:[linescale]				// scale the segment of pixels
-asm	dec	di
-
-asm	mov	es,WORD PTR ss:[linescale+2] // segment of scaler
-asm	mov	BYTE PTR es:[bx],cl			// unpatch the RETF
-asm	jmp	scaledouble					// do the next segment
-
-
-//
-// three byte scaling
-//
-threebyte:
-asm	mov	ss:[mask3],al
-asm	mov	al,BYTE PTR ss:[mapmasks2-1+bx]	// -1 because pixwidth of 1 is first
-asm	mov	ss:[mask2],al
-asm	mov	al,BYTE PTR ss:[mapmasks1-1+bx]	// -1 because pixwidth of 1 is first
-asm	mov	ss:[mask1],al
-
-scaletriple:
-
-asm	mov	bx,[ds:bp]					// table location of rtl to patch
-asm	or	bx,bx
-asm	jz	linedone					// 0 signals end of segment list
-asm	mov	bx,[es:bx]
-asm	mov	cl,[es:bx]					// save old value
-asm	mov	BYTE PTR es:[bx],OP_RETF	// patch a RETF in
-asm	mov	si,[ds:bp+4]				// table location of entry spot
-asm	mov	ax,[es:si]
-asm	mov	WORD PTR ss:[linescale],ax	// call here to start scaling
-asm	mov	si,[ds:bp+2]				// corrected top of shape for this segment
-asm	add	bp,6						// next segment list
-
-asm	mov	ax,SCREENSEG
-asm	mov	es,ax
-asm	mov	al,ss:[mask1]
-asm	out	dx,al						// set map mask register
-asm	call ss:[linescale]				// scale the segment of pixels
-asm	inc	di
-asm	mov	al,ss:[mask2]
-asm	out	dx,al						// set map mask register
-asm	call ss:[linescale]				// scale the segment of pixels
-asm	inc	di
-asm	mov	al,ss:[mask3]
-asm	out	dx,al						// set map mask register
-asm	call ss:[linescale]				// scale the segment of pixels
-asm	dec	di
-asm	dec	di
-
-asm	mov	es,WORD PTR ss:[linescale+2] // segment of scaler
-asm	mov	BYTE PTR es:[bx],cl			// unpatch the RETF
-asm	jmp	scaletriple					// do the next segment
-
-
+	for (cmd = linecmds; cmd[0]; cmd += 3)
+		OO2_DrawRun (slinex,slinewidth,(unsigned)linescale,lineshape,(int)cmd[1],cmd[2]>>1,cmd[0]>>1);
 }
 
 
@@ -435,8 +253,8 @@ void ScaleShape (int xcenter, int shapenum, unsigned height)
 		return;								// too close or far away
 	comptable = scaledirectory[scale];
 
-	*(((unsigned *)&linescale)+1)=(unsigned)comptable;	// seg of far call
-	*(((unsigned *)&linecmds)+1)=(unsigned)shape;		// seg of shape
+	linescale = fullscalefarcall[scale];	/* OO-2: the scaler's height, not its segment (ScaleLine) */
+	lineshape = (byte *)shape;				/* OO-2: the shape's start, not its segment */
 
 //
 // scale to the left (from pixel 31 to shape->leftpix)
@@ -448,7 +266,7 @@ void ScaleShape (int xcenter, int shapenum, unsigned height)
 
 	while ( --srcx >=stopx && slinex>0)
 	{
-		(unsigned)linecmds = *cmdptr--;
+		linecmds = (unsigned far *)(lineshape + *cmdptr--);	/* OO-2: the offset in the shape, as a pointer */
 		if ( !(slinewidth = comptable->width[srcx]) )
 			continue;
 
@@ -531,7 +349,7 @@ void ScaleShape (int xcenter, int shapenum, unsigned height)
 
 	while ( ++srcx <= stopx && (slinex+=slinewidth)<viewwidth)
 	{
-		(unsigned)linecmds = *cmdptr++;
+		linecmds = (unsigned far *)(lineshape + *cmdptr++);	/* OO-2: the offset in the shape, as a pointer */
 		if ( !(slinewidth = comptable->width[srcx]) )
 			continue;
 
@@ -637,8 +455,8 @@ void SimpleScaleShape (int xcenter, int shapenum, unsigned height)
 	scale = height>>1;
 	comptable = scaledirectory[scale];
 
-	*(((unsigned *)&linescale)+1)=(unsigned)comptable;	// seg of far call
-	*(((unsigned *)&linecmds)+1)=(unsigned)shape;		// seg of shape
+	linescale = fullscalefarcall[scale];	/* OO-2: the scaler's height, not its segment (ScaleLine) */
+	lineshape = (byte *)shape;				/* OO-2: the shape's start, not its segment */
 
 //
 // scale to the left (from pixel 31 to shape->leftpix)
@@ -650,7 +468,7 @@ void SimpleScaleShape (int xcenter, int shapenum, unsigned height)
 
 	while ( --srcx >=stopx )
 	{
-		(unsigned)linecmds = *cmdptr--;
+		linecmds = (unsigned far *)(lineshape + *cmdptr--);	/* OO-2: the offset in the shape, as a pointer */
 		if ( !(slinewidth = comptable->width[srcx]) )
 			continue;
 
@@ -678,7 +496,7 @@ void SimpleScaleShape (int xcenter, int shapenum, unsigned height)
 
 	while ( ++srcx <= stopx )
 	{
-		(unsigned)linecmds = *cmdptr++;
+		linecmds = (unsigned far *)(lineshape + *cmdptr++);	/* OO-2: the offset in the shape, as a pointer */
 		if ( !(slinewidth = comptable->width[srcx]) )
 			continue;
 

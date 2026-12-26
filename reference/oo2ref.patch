@@ -3347,7 +3347,7 @@ index 345e11e..7850534 100644
  //
  // derived constants
 diff --git a/WOLFSRC/WL_DRAW.C b/WOLFSRC/WL_DRAW.C
-index 658ad24..6c233f7 100644
+index 658ad24..822f749 100644
 --- a/WOLFSRC/WL_DRAW.C
 +++ b/WOLFSRC/WL_DRAW.C
 @@ -50,7 +50,16 @@ fixed	mindist		= MINDIST;
@@ -3708,7 +3708,17 @@ index 658ad24..6c233f7 100644
  
  	bufferofs += screenofs;
  
-@@ -1380,6 +1538,12 @@ asm	rep stosw
+@@ -1364,6 +1522,9 @@ asm	rep stosw
+ //
+ 	DrawScaleds();			// draw scaled stuff
+ 	DrawPlayerWeapon ();	// draw player's hands
++#ifdef OO2REF_FRAMES	/* OO-2 reference: the frames (oo2ref_frames.c): the view is drawn, before the fizzle and the flip */
++	{ void oo2ref_frames_frame (void); oo2ref_frames_frame (); }
++#endif
+ 
+ //
+ // show screen and time last cycle
+@@ -1380,6 +1541,12 @@ asm	rep stosw
  	bufferofs -= screenofs;
  	displayofs = bufferofs;
  
@@ -3721,7 +3731,7 @@ index 658ad24..6c233f7 100644
  	asm	cli
  	asm	mov	cx,[displayofs]
  	asm	mov	dx,3d4h		// CRTC address register
-@@ -1389,6 +1553,7 @@ asm	rep stosw
+@@ -1389,6 +1556,7 @@ asm	rep stosw
  	asm	mov	al,ch
  	asm	out	dx,al   	// set the high byte
  	asm	sti
@@ -3796,7 +3806,7 @@ index 437793f..e6542a7 100644
  #ifdef DEMOSEXTERN
  	UNCACHEGRCHUNK(dems[demonumber]);
 diff --git a/WOLFSRC/WL_MAIN.C b/WOLFSRC/WL_MAIN.C
-index 8f80eb8..476740e 100644
+index 8f80eb8..a717d63 100644
 --- a/WOLFSRC/WL_MAIN.C
 +++ b/WOLFSRC/WL_MAIN.C
 @@ -782,8 +782,13 @@ void FinishSignon (void)
@@ -3884,7 +3894,7 @@ index 8f80eb8..476740e 100644
  		gotoxy(1,24);
  		#endif
  //asm	mov	bh,0
-@@ -1444,6 +1473,23 @@ void    DemoLoop (void)
+@@ -1444,6 +1473,26 @@ void    DemoLoop (void)
  	}
  
  
@@ -3896,6 +3906,9 @@ index 8f80eb8..476740e 100644
 +
 +		for (i = 0;i < 4;i++)
 +		{
++#ifdef OO2REF_FRAMES	/* OO-2 reference: the frames (oo2ref_frames.c): the first -oodemos N of them */
++			{ int oo2ref_frames_demos (void); if (i >= oo2ref_frames_demos ()) break; }
++#endif
 +			PlayDemo (LastDemo++%4);
 +			if (playstate == ex_abort)
 +				break;

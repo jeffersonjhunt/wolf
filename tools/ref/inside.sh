@@ -55,9 +55,13 @@ if [ -n "${OO2REF_RUNS-}" ]; then
 fi
 
 # The four demos, headless: the headless DemoLoop plays demos 0 to 3 and quits (reference/README.md). A run cut
-# short has no end line for every demo and fails below.
+# short has no end line for every demo and fails below. Built with -DOO2REF_FRAMES (make refframes), the first
+# OO2REF_DEMOS of them (1 if not given), each frame's line in FRAMES.TXT and demo 0's first frame in FRAME0.BIN
+# (reference/oo2ref_frames.c).
 r=$out/run
-runref "$r" ""
+demos=4
+case "${OO2REF_EXTRA-}" in *OO2REF_FRAMES*) demos=${OO2REF_DEMOS:-1};; esac
+if [ "$demos" = 4 ]; then runref "$r" ""; else runref "$r" "-oodemos $demos"; fi
 for f in GOLDEN.TXT TABLES.BIN OUT.TXT; do
   [ -s "$r/$f" ] || { echo "goldens: the run wrote no $f" >&2; tail -5 "$r/dosbox.log" >&2; exit 1; }
   cp "$r/$f" "$out/"
@@ -70,8 +74,17 @@ case "${OO2REF_EXTRA-}" in *OO2REF_TIMING*)
   [ -s "$r/TIMING.BIN" ] || { echo "goldens: the run wrote no TIMING.BIN" >&2; exit 1; }
   cp "$r/TIMING.BIN" "$out/";;
 esac
-for d in 0 1 2 3; do
+case "${OO2REF_EXTRA-}" in *OO2REF_FRAMES*)
+  for f in FRAMES.TXT FRAME0.BIN; do
+    [ -s "$r/$f" ] || { echo "refframes: the run wrote no $f" >&2; exit 1; }
+    cp "$r/$f" "$out/"
+  done
+  echo "refframes: $(grep -c . "$out/FRAMES.TXT") frames";;
+esac
+d=0
+while [ "$d" -lt "$demos" ]; do
   grep -q "^$d end " "$out/GOLDEN.TXT" || { echo "goldens: demo $d did not end" >&2; tail -3 "$out/GOLDEN.TXT" >&2; exit 1; }
+  d=$((d + 1))
 done
 echo "goldens: $(grep -c . "$out/GOLDEN.TXT") lines"
 grep ' end ' "$out/GOLDEN.TXT" | tr -d '\r' | sed 's/^/goldens: demo /'
