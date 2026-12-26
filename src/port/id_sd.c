@@ -44,7 +44,8 @@ static boolean		soundon;			/* the AdLib or PC sound effect: id's alSound or pcSo
 static uint32_t		soundend;			/* the tic it is over on */
 static uint32_t		digiend;
 
-#define	SDL_SoundFinished()	{SoundNumber = SoundPriority = 0;}
+/* OO-2: each set alone: a word chained into the 8-bit enum is a port32 warning from oocc 1.13 (#53) */
+#define	SDL_SoundFinished()	{SoundNumber = 0; SoundPriority = 0;}
 
 /* The sound clock's tic for the current step's tic, lasttimecount (WL_DRAW.C) */
 static uint32_t steptic (void)
@@ -65,7 +66,8 @@ static void sd_update (void)
 	if (DigiPlaying && sdclock >= digiend)
 	{
 		DigiPlaying = false;
-		DigiNumber = DigiPriority = 0;
+		DigiNumber = 0;
+		DigiPriority = 0;
 		SoundPositioned = false;
 	}
 }
@@ -194,7 +196,8 @@ void SD_SetPosition (int16_t leftpos,int16_t rightpos)
 void SD_StopDigitized (void)
 {
 	DigiPlaying = false;
-	DigiNumber = DigiPriority = 0;
+	DigiNumber = 0;
+	DigiPriority = 0;
 	SoundPositioned = false;
 	if ((DigiMode == sds_PC) && (SoundMode == sdm_PC))
 		SDL_SoundFinished ();

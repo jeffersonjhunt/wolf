@@ -36,8 +36,9 @@ Phase C   X1 DMA frame (O1) ─> X3 scaled column (V4) ─> X4 OO-AP ray cast �
 
 **The port is OOGS's test bed, and the two progress in tandem** (the owner, 2026-12-23). The port draws, plays
 sound, reads input and paces its frames through OOGS, and never keeps its own copy of something OOGS does;
-`src/oo2/` holds only what OOGS doesn't cover (files, memory, the bundle). OOGS comes with the SDK: 0.4.0 carries its
-G1 (core) and G2 (drawing) (the owner, 2026-12-23). W1-W4 need no more of it than W0's link. Then:
+`src/oo2/` holds only what OOGS doesn't cover (files, memory, the bundle). OOGS comes with the SDK: 0.4.0 carried its
+G1 (core) and G2 (drawing) (the owner, 2026-12-23); 0.7.0 adds G3 (DMA transfers), G4 (sound) and G5 (scaled columns)
+(issue 53). W1-W4 need no more of it than W0's link. Then:
 
 | The port's unit | Needs from OOGS |
 | --- | --- |
