@@ -108,9 +108,10 @@ its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). 
   its tables against the reference's (`make hostunit`) checks the file too.
 - **The stack** is `STACK` bytes in the Makefile, in bank 0's shared pool; the program paints it at start and prints
   its deepest use at its end (`stack: N bytes below main, of S`), as DOOM does. It is 3,072 (the owner's decision 6
-  on issue 13): the deepest use, 1,040 bytes below `main` in id's start-up (W3) and again over all four demos'
-  play (W4), plus the 576 bytes the program doesn't paint, plus at least 1 KB, rounded up to 512 (the Makefile
-  says why).
+  on issue 13): the deepest use, plus the 576 bytes the program doesn't paint, plus at least 1 KB, rounded up to 512
+  (the Makefile says why). The deepest use was 1,040 bytes below `main` on SDK 0.4.0, in id's start-up (W3) and
+  again over all four demos' play (W4); on 0.7.0 it is 1,176, in the screens' test (1,144 in the menu's, the help's
+  and the demos'), so 1,176 + 576 + 1,024 = 2,776, and 3,072 stands (issue 53).
 - **Where things are found:** the program is `WOLF:/WOLF3D.APP/COMMAND.816`, a path OODOS gives a program from
   2.14 (`PROC_PATH`, by the SDK's `proc_path`). SDK 0.4.0's `argv[0]` was `""`; 0.7.0's is the program's path, but
   the program still asks OODOS for it. The program makes

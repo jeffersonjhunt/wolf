@@ -121,8 +121,9 @@ $(DATA)/%.WL6:
 # it over the four demos' play, 5,390 steps: 1,040 bytes again, so start-up is still the deepest. The program paints
 # STACK less 576 bytes (512 kept for what is above main, 64 for its own frame) and flags an overflow only once the
 # lowest painted byte is gone. By the owner's decision 6 on #13 STACK is the deepest, plus those 576, plus at least
-# 1 KB of room, rounded up to 512: 1,040 + 576 + 1,024 = 2,640, so 3,072. That paints 2,496 bytes, about 1,450
-# more than the deepest use before an overflow is flagged.
+# 1 KB of room, rounded up to 512: 1,040 + 576 + 1,024 = 2,640, so 3,072. On SDK 0.7.0 (#53) the deepest is 1,176
+# bytes, in test/screens.test's run (1,144 in the menu's, the help's and the demos'): 1,176 + 576 + 1,024 = 2,776,
+# so 3,072 stands. That paints 2,496 bytes, about 1,320 more than the deepest use before an overflow is flagged.
 STACK    := 3072
 # W4 (#13): the card's build has the golden checksums (id's OO2_GOLDEN blocks, and reference/oo2ref_golden.c built
 # with OO2_GOLDBUF: the owner's decisions 1 and 7 on #13); they run only with -oodemos (src/oo2/demos.c).
