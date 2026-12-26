@@ -546,7 +546,7 @@ index e1b2707..ffa2781 100644
  //
  // free graphics
 diff --git a/WOLFSRC/ID_IN.C b/WOLFSRC/ID_IN.C
-index 3195afd..6c3f94d 100644
+index 3195afd..26142fd 100644
 --- a/WOLFSRC/ID_IN.C
 +++ b/WOLFSRC/ID_IN.C
 @@ -30,7 +30,11 @@
@@ -685,7 +685,17 @@ index 3195afd..6c3f94d 100644
  
  	*xp = x;
  	*yp = y;
-@@ -961,7 +1029,11 @@ byte	IN_MouseButtons (void)
+@@ -895,6 +963,9 @@ boolean IN_CheckAck (void)
+ //
+ // see if something has been pressed
+ //
++#ifdef OO2REF_SHOTS	/* OO-2 reference: the screens (oo2ref_shots.c): -ookey's key, pressed once its screen is shown */
++	{ int oo2ref_shots_key (void); int k = oo2ref_shots_key (); if (k) LastScan = k; }
++#endif
+ 	if (LastScan)
+ 		return true;
+ 
+@@ -961,7 +1032,11 @@ byte	IN_MouseButtons (void)
  	if (MousePresent)
  	{
  		Mouse(MButtons);
@@ -2525,7 +2535,7 @@ index 20d7899..1bd891f 100644
  			if (rndval == 1)		// entire sequence has been completed
  				return false;
 diff --git a/WOLFSRC/ID_VL.C b/WOLFSRC/ID_VL.C
-index 8022943..5af2ff3 100644
+index 8022943..97e3b35 100644
 --- a/WOLFSRC/ID_VL.C
 +++ b/WOLFSRC/ID_VL.C
 @@ -25,7 +25,12 @@ unsigned	bordercolor;
@@ -2642,7 +2652,17 @@ index 8022943..5af2ff3 100644
  
  	VL_WaitVBL(1);
  	VL_GetPalette (&palette1[0][0]);
-@@ -568,10 +610,14 @@ void VL_TestPaletteSet (void)
+@@ -528,6 +570,9 @@ void VL_FadeIn (int start, int end, byte far *palette, int steps)
+ //
+ 	VL_SetPalette (palette);
+ 	screenfaded = false;
++#ifdef OO2REF_SHOTS	/* OO-2 reference: the screens (oo2ref_shots.c): a screen is shown, as the port counts them */
++	{ void oo2ref_shots_shown (void); oo2ref_shots_shown (); }
++#endif
+ }
+ 
+ 
+@@ -568,10 +613,14 @@ void VL_TestPaletteSet (void)
  
  void VL_ColorBorder (int color)
  {
@@ -2657,7 +2677,7 @@ index 8022943..5af2ff3 100644
  	bordercolor = color;
  }
  
-@@ -664,7 +710,12 @@ void VL_Hlin (unsigned x, unsigned y, unsigned width, unsigned color)
+@@ -664,7 +713,12 @@ void VL_Hlin (unsigned x, unsigned y, unsigned width, unsigned color)
  
  void VL_Vlin (int x, int y, int height, int color)
  {
@@ -2670,7 +2690,7 @@ index 8022943..5af2ff3 100644
  
  	mask = pixmasks[x&3];
  	VGAMAPMASK(mask);
-@@ -761,6 +812,9 @@ void VL_MemToLatch (byte far *source, int width, int height, unsigned dest)
+@@ -761,6 +815,9 @@ void VL_MemToLatch (byte far *source, int width, int height, unsigned dest)
  		VGAMAPMASK(mask);
  		mask <<= 1;
  
@@ -2680,7 +2700,7 @@ index 8022943..5af2ff3 100644
  asm	mov	cx,count
  asm mov ax,SCREENSEG
  asm mov es,ax
-@@ -769,6 +823,7 @@ asm	lds	si,[source]
+@@ -769,6 +826,7 @@ asm	lds	si,[source]
  asm	rep movsb
  asm mov	ax,ss
  asm	mov	ds,ax
@@ -2688,7 +2708,7 @@ index 8022943..5af2ff3 100644
  
  		source+= count;
  	}
-@@ -790,7 +845,13 @@ asm	mov	ds,ax
+@@ -790,7 +848,13 @@ asm	mov	ds,ax
  
  void VL_MemToScreen (byte far *source, int width, int height, int x, int y)
  {
@@ -2702,7 +2722,7 @@ index 8022943..5af2ff3 100644
  	int		plane;
  
  	width>>=2;
-@@ -825,7 +886,13 @@ void VL_MemToScreen (byte far *source, int width, int height, int x, int y)
+@@ -825,7 +889,13 @@ void VL_MemToScreen (byte far *source, int width, int height, int x, int y)
  
  void VL_MaskedToScreen (byte far *source, int width, int height, int x, int y)
  {
@@ -2716,7 +2736,7 @@ index 8022943..5af2ff3 100644
  	byte	far *maskptr;
  	int		plane;
  
-@@ -863,6 +930,22 @@ void VL_LatchToScreen (unsigned source, int width, int height, int x, int y)
+@@ -863,6 +933,22 @@ void VL_LatchToScreen (unsigned source, int width, int height, int x, int y)
  	VGAWRITEMODE(1);
  	VGAMAPMASK(15);
  
@@ -2739,7 +2759,7 @@ index 8022943..5af2ff3 100644
  asm	mov	di,[y]				// dest = bufferofs+ylookup[y]+(x>>2)
  asm	shl	di,1
  asm	mov	di,[WORD PTR ylookup+di]
-@@ -889,6 +972,7 @@ asm	jnz	drawline
+@@ -889,6 +975,7 @@ asm	jnz	drawline
  
  asm	mov	ax,ss
  asm	mov	ds,ax
@@ -2747,7 +2767,7 @@ index 8022943..5af2ff3 100644
  
  	VGAWRITEMODE(0);
  }
-@@ -960,7 +1044,13 @@ asm	mov	ds,ax
+@@ -960,7 +1047,13 @@ asm	mov	ds,ax
  void VL_DrawTile8String (char *str, char far *tile8ptr, int printx, int printy)
  {
  	int		i;
@@ -2761,7 +2781,7 @@ index 8022943..5af2ff3 100644
  
  	dest = MK_FP(SCREENSEG,bufferofs+ylookup[printy]+(printx>>2));
  
-@@ -1016,6 +1106,19 @@ void VL_DrawLatch8String (char *str, unsigned tile8ptr, int printx, int printy)
+@@ -1016,6 +1109,19 @@ void VL_DrawLatch8String (char *str, unsigned tile8ptr, int printx, int printy)
  	{
  		src = tile8ptr + (*str<<4);		// each character is 16 latch bytes
  
@@ -2781,7 +2801,7 @@ index 8022943..5af2ff3 100644
  asm	mov	si,[src]
  asm	mov	di,[dest]
  asm	mov	dx,[linewidth]
-@@ -1050,6 +1153,7 @@ asm	add	di,dx
+@@ -1050,6 +1156,7 @@ asm	add	di,dx
  
  asm	mov	ax,ss
  asm	mov	ds,ax
@@ -3776,13 +3796,16 @@ index 437793f..e6542a7 100644
  #ifdef DEMOSEXTERN
  	UNCACHEGRCHUNK(dems[demonumber]);
 diff --git a/WOLFSRC/WL_MAIN.C b/WOLFSRC/WL_MAIN.C
-index 8f80eb8..40938cb 100644
+index 8f80eb8..476740e 100644
 --- a/WOLFSRC/WL_MAIN.C
 +++ b/WOLFSRC/WL_MAIN.C
-@@ -782,8 +782,10 @@ void FinishSignon (void)
+@@ -782,8 +782,13 @@ void FinishSignon (void)
  
  	#endif
  
++#ifdef OO2REF_SHOTS	/* OO-2 reference: the screens (oo2ref_shots.c): the sign-on is screen 0, as the port counts it */
++	{ void oo2ref_shots_signon (void); oo2ref_shots_signon (); }
++#endif
 +#ifndef OO2REF	/* OO-2 reference: headless: no waiting for a key */
  	if (!NoWait)
  		IN_Ack ();
@@ -3790,7 +3813,7 @@ index 8f80eb8..40938cb 100644
  
  	#ifndef JAPAN
  	VW_Bar (0,189,300,11,peekb(0xa000,0));
-@@ -1176,7 +1178,11 @@ void InitGame (void)
+@@ -1176,7 +1181,11 @@ void InitGame (void)
  		CA_CacheGrChunk (ERRORSCREEN);
  		screen = grsegs[ERRORSCREEN];
  		ShutdownId();
@@ -3802,7 +3825,7 @@ index 8f80eb8..40938cb 100644
  		gotoxy (1,23);
  		exit(1);
  	}
-@@ -1246,6 +1252,10 @@ close(profilehandle);
+@@ -1246,6 +1255,10 @@ close(profilehandle);
  #endif
  
  	NewViewSize (viewsize);
@@ -3813,7 +3836,7 @@ index 8f80eb8..40938cb 100644
  
  
  //
-@@ -1261,7 +1271,11 @@ close(profilehandle);
+@@ -1261,7 +1274,11 @@ close(profilehandle);
  	if (virtualreality)
  	{
  		NoWait = true;
@@ -3825,7 +3848,7 @@ index 8f80eb8..40938cb 100644
  	}
  }
  
-@@ -1349,7 +1363,11 @@ void Quit (char *error)
+@@ -1349,7 +1366,11 @@ void Quit (char *error)
  	memptr	screen;
  
  	if (virtualreality)
@@ -3837,7 +3860,7 @@ index 8f80eb8..40938cb 100644
  
  	ClearMemory ();
  	if (!*error)
-@@ -1370,7 +1388,11 @@ void Quit (char *error)
+@@ -1370,7 +1391,11 @@ void Quit (char *error)
  
  	if (error && *error)
  	{
@@ -3849,7 +3872,7 @@ index 8f80eb8..40938cb 100644
  	  gotoxy (10,4);
  	  puts(error);
  	  gotoxy (1,8);
-@@ -1381,7 +1403,11 @@ void Quit (char *error)
+@@ -1381,7 +1406,11 @@ void Quit (char *error)
  	{
  		clrscr();
  		#ifndef JAPAN
@@ -3861,11 +3884,13 @@ index 8f80eb8..40938cb 100644
  		gotoxy(1,24);
  		#endif
  //asm	mov	bh,0
-@@ -1444,6 +1470,21 @@ void    DemoLoop (void)
+@@ -1444,6 +1473,23 @@ void    DemoLoop (void)
  	}
  
  
-+#ifdef OO2REF	/* OO-2 reference: headless: id's four demos in the attract loop's order, then quit */
++#ifdef OO2REF_SHOTS	/* OO-2 reference: the screens (oo2ref_shots.c): id's own attract loop, below, or its help screens */
++	{ void oo2ref_shots_start (void); oo2ref_shots_start (); }
++#elif defined (OO2REF)	/* OO-2 reference: headless: id's four demos in the attract loop's order, then quit */
 +	{
 +		void oo2ref_golden_close (void);
 +
@@ -3884,10 +3909,23 @@ index 8f80eb8..40938cb 100644
  // main game cycle
  //
 diff --git a/WOLFSRC/WL_MENU.C b/WOLFSRC/WL_MENU.C
-index 4e18c49..f04a8f2 100644
+index 4e18c49..2654ed6 100644
 --- a/WOLFSRC/WL_MENU.C
 +++ b/WOLFSRC/WL_MENU.C
-@@ -100,7 +100,11 @@ MainMenu[]=
+@@ -50,7 +50,12 @@ char far endStrings[9][80]=
+ };
+ 
+ CP_iteminfo
++#ifdef OO2REF_SHOTS	/* OO-2 reference: the port's count, the items MainMenu has (9 without Read This!): id's tenth
++			   is read past the array, so what it shows is the linker's (the goldens' build keeps id's 10) */
++	MainItems={MENU_X,MENU_Y,quit+1,STARTITEM,24},
++#else
+ 	MainItems={MENU_X,MENU_Y,10,STARTITEM,24},
++#endif
+ 	SndItems={SM_X,SM_Y1,12,0,52},
+ 	LSItems={LSM_X,LSM_Y,10,0,24},
+ 	CtlItems={CTL_X,CTL_Y,6,-1,56},
+@@ -100,7 +105,11 @@ MainMenu[]=
  #endif
  },
  
@@ -3899,7 +3937,7 @@ index 4e18c49..f04a8f2 100644
  {
  #ifdef JAPAN
  	{1,"",0},
-@@ -131,7 +135,11 @@ far SndMenu[]=
+@@ -131,7 +140,11 @@ far SndMenu[]=
  #endif
  },
  
@@ -3911,7 +3949,7 @@ index 4e18c49..f04a8f2 100644
  {
  #ifdef JAPAN
  	{0,"",0},
-@@ -153,7 +161,11 @@ far CtlMenu[]=
+@@ -153,7 +166,11 @@ far CtlMenu[]=
  #pragma warn +sus
  
  #ifndef SPEAR
@@ -3923,7 +3961,7 @@ index 4e18c49..f04a8f2 100644
  {
  #ifdef JAPAN
  #ifdef JAPDEMO
-@@ -226,7 +238,11 @@ far NewEmenu[]=
+@@ -226,7 +243,11 @@ far NewEmenu[]=
  #endif
  
  
@@ -3935,7 +3973,7 @@ index 4e18c49..f04a8f2 100644
  {
  #ifdef JAPAN
  	{1,"",0},
-@@ -241,7 +257,11 @@ far NewMenu[]=
+@@ -241,7 +262,11 @@ far NewMenu[]=
  #endif
  },
  
@@ -3947,7 +3985,7 @@ index 4e18c49..f04a8f2 100644
  {
  	{1,"",0},
  	{1,"",0},
-@@ -255,7 +275,11 @@ far LSMenu[]=
+@@ -255,7 +280,11 @@ far LSMenu[]=
  	{1,"",0}
  },
  
@@ -3959,7 +3997,7 @@ index 4e18c49..f04a8f2 100644
  {
  	{1,"",0},
  	{0,"",0},
-@@ -307,15 +331,27 @@ static byte
+@@ -307,15 +336,27 @@ static byte
  	"\x13","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?",
  	"?","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?",
  	"?","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?"
@@ -3987,7 +4025,7 @@ index 4e18c49..f04a8f2 100644
  					{
  	"Esc","BkSp","Tab","Ctrl","LShft","Space","CapsLk","F1","F2","F3","F4",
  	"F5","F6","F7","F8","F9","F10","F11","F12","ScrlLk","Enter","RShft",
-@@ -627,8 +663,12 @@ void CP_ReadThis(void)
+@@ -627,8 +668,12 @@ void CP_ReadThis(void)
  void BossKey(void)
  {
  	SD_MusicOff();
@@ -4000,7 +4038,7 @@ index 4e18c49..f04a8f2 100644
  	printf("C>");
  	while (!Keyboard[sc_Escape])
  	IN_ClearKeysDown();
-@@ -1781,8 +1821,12 @@ void CP_Control(void)
+@@ -1781,8 +1826,12 @@ void CP_Control(void)
  		{
  			case MOUSEENABLE:
  				mouseenabled^=1;
@@ -4013,7 +4051,7 @@ index 4e18c49..f04a8f2 100644
  				DrawCtlScreen();
  				CusItems.curpos=-1;
  				ShootSnd();
-@@ -2226,7 +2270,11 @@ void EnterCtrlData(int index,CustomCtrls *cust,void (*DrawRtn)(int),void (*Print
+@@ -2226,7 +2275,11 @@ void EnterCtrlData(int index,CustomCtrls *cust,void (*DrawRtn)(int),void (*Print
  	{
  	 case MOUSE:
  	   Mouse(3);
@@ -4025,7 +4063,7 @@ index 4e18c49..f04a8f2 100644
  	   switch(button)
  	   {
  	case 1: result=1; break;
-@@ -3076,8 +3124,12 @@ void SetupControlPanel(void)
+@@ -3076,8 +3129,12 @@ void SetupControlPanel(void)
  	//
  	// CENTER MOUSE
  	//
@@ -4038,7 +4076,7 @@ index 4e18c49..f04a8f2 100644
  }
  
  
-@@ -3504,38 +3556,59 @@ void ReadAnyControl(ControlInfo *ci)
+@@ -3504,38 +3561,59 @@ void ReadAnyControl(ControlInfo *ci)
  		// CHECK MOUSE BUTTONS
  
  		Mouse(3);
@@ -4098,7 +4136,7 @@ index 4e18c49..f04a8f2 100644
  			mouseactive=1;
  		}
  
-@@ -3781,7 +3854,11 @@ void StartCPMusic(int song)
+@@ -3781,7 +3859,11 @@ void StartCPMusic(int song)
  		mmerror = false;
  	else
  	{

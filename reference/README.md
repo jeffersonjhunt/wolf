@@ -45,8 +45,10 @@ game data missing fails the build.
 | [oo2ref_golden.c](oo2ref_golden.c), [mkstates.py](mkstates.py) | the checksums (S4's README, "(c) The checksums") |
 | [oo2ref_tables.c](oo2ref_tables.c) | TABLES.BIN |
 | [oo2ref_timing.c](oo2ref_timing.c) | the timing log, built only by `make timing` (below) |
+| [oo2ref_shots.c](oo2ref_shots.c) | the screens, built only by `make refshots` (below) |
 | [Dockerfile](Dockerfile), [dosbox.conf](dosbox.conf) | the image, and the DOSBox-X machine: a 386 at a fixed 25,000 cycles, SB16 with OPL2, XMS, no EMS |
 | [goldens.sha256](goldens.sha256) | the SHA-256s of GOLDEN.TXT and TABLES.BIN |
+| [shots.sha256](shots.sha256) | the SHA-256s of the screens `make refshots` keeps |
 
 The spike's other tools stay in `spikes/golden/`: the run of the original WOLF3D.EXE with video capture, and the
 last-frame comparison that showed the reference plays in sync with it. `make goldens` doesn't capture video.
@@ -95,3 +97,33 @@ a demo plays. `make timing` checks that this run's GOLDEN.TXT and TABLES.BIN are
 [../tools/ref/timing.py](../tools/ref/timing.py) replays the log's sounds in the host's model, where a step's logic
 and drawing take no time (docs/host.md, section 3), and fails where the model and the reference disagree on
 what the logic reads.
+
+## The screens
+
+`make refshots` builds the reference again with `-DOO2REF_SHOTS` and runs it once for each of the port's screens'
+tests (`test/screens.test`, `test/menu.test`, `test/help.test`), each in a DOS folder of its own, with what the
+test types less `-ooshot`: `WOLFREF -ooscreens N`, with `-ookey I K` or `-oohelp` (W5, issue 14: the owner's
+decision 9 on its plan, and review V1). The goldens' own build has no such define, so they stay as they are.
+[oo2ref_shots.c](oo2ref_shots.c) and five hooks in oo2ref.patch, each under `OO2REF_SHOTS`, do it:
+
+- at DemoLoop's start the headless demos step aside, so id's own attract loop runs as released; with `-oohelp`,
+  id's `HelpScreens` runs there instead;
+- at the end of id's `VL_FadeIn`, a screen is shown, as the port counts them. For each of the first N the
+  reference writes `SHOTi.BIN`: the page the CRTC shows (its start address read back from the CRTC), its 200 rows
+  of 320 palette indexes read from the VGA's four planes (pixel x is plane x & 3, byte x >> 2 of the row's 80), then
+  the DAC's 768 bytes, 6 bits each, read by id's own `VL_GetPalette`; the same file the host's `-ooshot` writes.
+  After screen N it ends, by id's `Quit`;
+- at `FinishSignon`'s wait for a key, the sign-on, its bar and "Press a key" drawn, is screen 0, as the port counts
+  it: `SHOT0.BIN`, the same way. id's `IntroScreen` lights it from DOSBox-X's machine (a mouse, XMS, more memory),
+  so the compare leaves those 35 lights out (`tools/screencheck.py`'s `LIGHTS`);
+- the main menu counts the items `MainMenu` has, `quit + 1` (9: this build has no "Read This!"), as the port does
+  (`WL_MENU.C`, marked). id's 10 made `DrawMenu` print a tenth item read past the array, which shows what the linker
+  put there, so it differs from build to build (W5, issue 14, the owner's decision). The goldens' build keeps id's
+  10: the demos never draw the menu;
+- at the start of id's `IN_CheckAck`, `-ookey`'s scan code is put in `LastScan` once its screen is shown, as if the
+  keyboard's interrupt had.
+
+Each screen's line in the program's text (`OUT.TXT`) gives the CRTC's start and `displayofs`, as a record. `make
+refshots` checks the files against [shots.sha256](shots.sha256), and `make hosttest` compares the host's screens
+with them in every pixel ([../docs/BUILD.md](../docs/BUILD.md), "The reference's screens"). Everything in
+`build/refshots/` is made from the game data and never committed; only the SHA-256s are.

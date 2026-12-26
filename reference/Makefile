@@ -19,6 +19,8 @@ ASRC := wl_asm wl_dr_a wl_draw_a id_sd_a id_us_a id_vh_a id_vl_a
 OBJS := $(addprefix $(OUT)/,$(addsuffix .o,$(CSRC) $(ASRC) oo2ref_lib oo2ref_golden oo2ref_tables oo2ref_states gamepal signon))
 # EXTRA=-DOO2REF_TIMING (make timing) adds the timing log (oo2ref_timing.c); the goldens' build has no EXTRA.
 OBJS += $(if $(findstring OO2REF_TIMING,$(EXTRA)),$(OUT)/oo2ref_timing.o)
+# EXTRA=-DOO2REF_SHOTS (make refshots) adds the screens (oo2ref_shots.c); the goldens' build has none of it.
+OBJS += $(if $(findstring OO2REF_SHOTS,$(EXTRA)),$(OUT)/oo2ref_shots.o)
 
 SHIMS := ALLOC CTYPE DOS ERRNO FCNTL IO MEM PROCESS STDIO STDLIB STRING VALUES DIR BIOS MATH TIME
 

@@ -9,6 +9,8 @@
 #
 # EXTRA, if given, is added to the reference's compiler flags: make timing's -DOO2REF_TIMING, which also leaves
 # TIMING.BIN (reference/oo2ref_timing.c). The goldens are built without it.
+# With OO2REF_RUNS in the environment (make refshots, EXTRA -DOO2REF_SHOTS) it plays no demos: it runs the
+# screens' runs that OO2REF_RUNS names instead, and leaves each screen's SHOTi.BIN (tools/ref/inside.sh).
 #
 # OUT must be under the worktree (the container sees the worktree at /w). It is made from the game data, so it is
 # under build/ and never committed. Run it from the worktree's root; make goldens does, and then checks OUT
@@ -32,6 +34,6 @@ img=wolf-ref:$(sha256sum reference/Dockerfile | cut -c1-12)
 docker image inspect "$img" >/dev/null 2>&1 || docker build -q --platform linux/amd64 -t "$img" reference > /dev/null
 host () { case "$1" in "$HOME"/workspace/*) if command -v hostpath >/dev/null; then hostpath "$1"; return; fi;; esac; echo "$1"; }
 docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  -e OO2REF_EXTRA="$EXTRA" -e SDL_VIDEODRIVER=dummy -e SDL_AUDIODRIVER=dummy -v "$(host "$here"):/w" -v "$(host "$data"):/data:ro" -w /w \
+  -e OO2REF_EXTRA="$EXTRA" -e OO2REF_RUNS="${OO2REF_RUNS-}" -e SDL_VIDEODRIVER=dummy -e SDL_AUDIODRIVER=dummy -v "$(host "$here"):/w" -v "$(host "$data"):/data:ro" -w /w \
   "$img" sh tools/ref/inside.sh "$OUT"
 rm -f "$OUT/wolf3d.tar"

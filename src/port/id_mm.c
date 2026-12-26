@@ -164,8 +164,9 @@ void MM_BombOnError (boolean bomb)
 	bombonerror = bomb;
 }
 
-/* id gives the manager the signon screen's memory back: there is nothing to give here */
+/* id gives the manager the signon screen's memory back: here that is SIGNON.BIN's block (src/port/id_vl.c) */
 void MML_UseSpace (uint16_t segstart, uint16_t seglength)
 {
 	(void)segstart, (void)seglength;
+	OO2_SignonFree ();
 }

@@ -7,17 +7,19 @@
 #   make data       fetch the game data from where WOLF_DATA_URI says into private/, and check each file's size and
 #                   MD5 against tools/data.md5; fetches nothing if private/ already matches
 #   make card       build/wolf.img: the SDK's OODOS card, with WOLF.OOF mounted as WOLF: at boot and made the current
-#                   folder; on it WOLF3D.APP, the bundle (COMMAND.816, INFO, WOLFTAB.BIN and the data files)
+#                   folder; on it WOLF3D.APP, the bundle (COMMAND.816, INFO, WOLFTAB.BIN, SIGNON.BIN and the data
+#                   files)
 #   make run        boot that card in the emulator: type WOLF3D at the prompt (Ctrl-] then q to quit)
 #   make test       the card's tests, headless: test/wolf.test, id's start-up on the card, its ready line and data
 #                   sums compared with the host build's (tools/cardcheck.py, tools/sumcheck.py); then test/crc.test,
-#                   the CRC's 65816 assembly against its C reference on the card (-oocrctest); then
-#                   test/screens.test, id's attract loop's first screens, their CRCs and two pictures compared with
-#                   the host build's (tools/screencheck.py); then test/level.test, the level mode's state on E1M1 at load and a tic later, compared with the
-#                   host build's (tools/levelcheck.py); at a milestone, -oolevel all in the test for every map too.
-#                   GATE="~/.config/sdlc/tools/gate.sh LOG" runs each card under the machine's gate lock, the first's
-#                   output in LOG, the CRC's in LOG.crc, the screens' in LOG.screens, the level's in LOG.level and
-#                   the demos' in LOG.demos
+#                   the CRC's 65816 assembly against its C reference on the card (-oocrctest); then the screens'
+#                   tests, test/screens.test (id's attract loop's first screens), test/menu.test (the main menu) and
+#                   test/help.test (the help's first page), their CRCs and pictures compared with the host build's
+#                   (tools/screencheck.py); then test/level.test, the level mode's state on E1M1 at load and a tic
+#                   later, compared with the host build's (tools/levelcheck.py); at a milestone, -oolevel all in the
+#                   test for every map too. GATE="~/.config/sdlc/tools/gate.sh LOG" runs each card under the machine's
+#                   gate lock, the first's output in LOG, the CRC's in LOG.crc, the screens' tests' in LOG.screens,
+#                   LOG.menu and LOG.help, the level's in LOG.level and the demos' in LOG.demos
 #   make goldens    the golden reference (reference/README.md): id's code as imported, built for DOS in a container,
 #                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
 #                   against reference/goldens.sha256. GATE as for make test
@@ -28,12 +30,16 @@
 #                   ends where a model in game tics puts it (docs/host.md, section 3). GATE as for make test
 #   make golddump   the reference again with OO2REF_GOLDEN_DUMP, into build/golddump/: GOLDEN.BIN, the bytes of each
 #                   step's state, for make hosttest's report of what differs. GATE as for make test
+#   make refshots   the reference again with OO2REF_SHOTS, into build/refshots/: id's own VGA code draws the screens
+#                   each screens' test reaches, each kept as DOSBox-X's VGA shows it, checked against
+#                   reference/shots.sha256, for make hosttest. GATE as for make test
 #   make atanref    the reference's own atan2 at the directions nearest id's aiming thresholds, against the port's
 #                   integer one (tools/mkatan.py, src/port/atan2.c). GATE as for make test
 #   make hostunit   the host build's unit tests, each against its reference, and demo 0's step 0 against the golden,
 #                   by the demo and by the level mode on its map (-oolevel 3 7)
-#   make hosttest   hostunit, then the four demos on the host compared with the reference step by step. Needs make
-#                   goldens and make golddump first: the host's tests never run the reference themselves
+#   make hosttest   hostunit, then the four demos on the host compared with the reference step by step, and the
+#                   screens' tests' screens with the reference's in every pixel. Needs make goldens, make golddump
+#                   and make refshots first: the host's tests never run the reference themselves
 #   make audit16    the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker;
 #                   docs/audit16.md)
 #   make oocheck    id's files and the port's compiled with oocc, as the card compiles them: no error, and no warning
@@ -169,8 +175,8 @@ $(B)/$(NAME).816: $(OO2ASM) tools/oo2link.py Makefile $(SDKDEP) | sdk $(B)
 # (src/oo2/INFO: NAME, CREATOR and COMMAND). oofs bundle, which checks it, stays out of the build: SDK 0.4.0's
 # check wants COMMAND's name with .816 (WOLF3D.816), where OOFS's spec and OODOS run COMMAND.816; the owner files
 # that on oofs. WOLFTAB.BIN, the tables, is beside the data, and the pictures are there expanded (CARDDATA).
-$(B)/WOLF.OOF: $(B)/$(NAME).816 $(B)/WOLFTAB.BIN src/oo2/INFO $(CARDDATA) $(CONFIG) tools/data.md5 tools/wl6data.py \
-		Makefile $(SDKDEP) | sdk $(B)
+$(B)/WOLF.OOF: $(B)/$(NAME).816 $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN src/oo2/INFO $(CARDDATA) $(CONFIG) tools/data.md5 \
+		tools/wl6data.py Makefile $(SDKDEP) | sdk $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	rm -f $@
 	$(OO2SDK)/bin/mkfs.oofs -s 8M -L WOLF -q $@
@@ -179,6 +185,7 @@ $(B)/WOLF.OOF: $(B)/$(NAME).816 $(B)/WOLFTAB.BIN src/oo2/INFO $(CARDDATA) $(CONF
 	$(OO2SDK)/bin/oofs $@ settype :WOLF3D.APP/COMMAND.816 X816
 	$(OO2SDK)/bin/oofs $@ cp src/oo2/INFO :WOLF3D.APP/INFO
 	$(OO2SDK)/bin/oofs $@ cp $(B)/WOLFTAB.BIN :WOLF3D.APP/WOLFTAB.BIN
+	$(OO2SDK)/bin/oofs $@ cp $(B)/SIGNON.BIN :WOLF3D.APP/SIGNON.BIN
 	for f in $(CARDDATA); do $(OO2SDK)/bin/oofs $@ cp $$f :WOLF3D.APP/$$(basename $$f) || exit 1; done
 	$(OO2SDK)/bin/oofs $@ settype :WOLF3D.APP APPL wolf
 	$(OO2SDK)/bin/oofs $@ flags :WOLF3D.APP +bundle
@@ -191,7 +198,7 @@ $(VGAXGRAPH) &: tools/mkvgaexp.py wolf3d/WOLFSRC/GFXV_WL6.H $(VGADATA) tools/dat
 	python3 -I tools/mkvgaexp.py wolf3d/WOLFSRC/GFXV_WL6.H $(DATA) $(B)
 
 # id's settings in SYSTEM:/Data/WOLF3D/, outside the bundle (spec.md, "Saves and settings")
-$(B)/wolf.img: $(B)/WOLF.OOF $(B)/SIGNON.BIN $(CONFIG) Makefile $(SDKDEP) | sdk
+$(B)/wolf.img: $(B)/WOLF.OOF $(CONFIG) Makefile $(SDKDEP) | sdk
 	$(OO2SDK)/bin/oo2-mkcard --file WOLF.OOF=$(B)/WOLF.OOF --put Data/WOLF3D/CONFIG.WL6=$(CONFIG) \
 		--run 'MOUNT WOLF: WOLF.OOF -RO' --run 'CD WOLF:' $@
 
@@ -229,46 +236,48 @@ LEVELTIMEOUT := $(if $(filter all,$(LEVEL)),900,300)
 # .demos after it.
 DEMOS     := $(shell sed -n 's/^usb WOLF3D -oodemos \([1-4]\)\\r$$/\1/p' test/demos.test)
 DEMOTIMEOUT := $(if $(filter 4,$(DEMOS)),3600,600)
-# W5 (#14, the owner's decision 9 on its plan): the card runs id's attract loop with no input and prints each of the
-# first screens it shows, and holds two on its screen for test/screens.test's pictures (-ooscreens N -ooshot I...:
-# src/port/id_vl.c); the host build does the same with what the test types, in a run folder of its own, writing
-# SHOTi.BIN for each shot. tools/screencheck.py compares the two lists of screens, then each picture with the
-# host's shot in every pixel (each 640 x 480 PPM from oo2-test's screen step, in build/, made from the game data).
-# The card's whole run is one step of oo2-test's after the OOGS line; 600 s is a bound with room, not a measure. Its
-# log, under the gate, is GATE's with .screens after it.
-SCREENS   := $(shell sed -n 's/^usb WOLF3D \(-ooscreens .*\)\\r$$/\1/p' test/screens.test)
-SHOTS     := $(shell sed -n 's/^usb WOLF3D -ooscreens .* -ooshot \([0-9 ]*\)\\r$$/\1/p' test/screens.test)
+# W5 (#14, the owner's decisions 9 to 11 on its plan): the screens' tests (SHOTRUNS). Each card runs id's attract
+# loop, or its help screens, and prints each of the first screens it shows, and holds some on its screen for the
+# test's pictures (-ooscreens N -ooshot I..., with -ookey I K or -oohelp: src/port/id_vl.c): test/screens.test the
+# attract loop's first five, with the title and the play screen; test/menu.test the main menu, by a key at the
+# title; test/help.test the help's first page. The host build does the same with what each test types, in a run
+# folder of its own (build/host/<test>/), writing SHOTi.BIN for each shot. tools/screencheck.py compares the two
+# lists of screens, then each picture with the host's shot in every pixel (each 640 x 480 PPM from oo2-test's
+# screen step, build/shot-<test>I.ppm, made from the game data). Each card's whole run is one step of oo2-test's
+# after the OOGS line; 600 s is a bound with room, not a measure. Its log, under the gate, is GATE's with .screens,
+# .menu or .help after it.
+SHOTRUNS  := screens menu help
+testargs   = sed -n 's/^usb WOLF3D \(-oo.*\)\\r$$/\1/p' test/$(1).test
 HOSTREADY := $(HB)/ready
 HOSTLEVEL := $(HB)/level
 HOSTDEMOS := $(HB)/demos
-HOSTSCREENS := $(HB)/screens
-test: $(B)/wolf.img test/wolf.test test/crc.test test/screens.test test/level.test test/demos.test $(HB)/wolf3d $(B)/WOLFTAB.BIN \
+test: $(B)/wolf.img test/wolf.test test/crc.test $(addprefix test/,$(addsuffix .test,$(SHOTRUNS))) test/level.test \
+		test/demos.test $(HB)/wolf3d $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN \
 		tools/cardcheck.py tools/sumcheck.py tools/screencheck.py tools/levelcheck.py tools/democheck.py tools/ref/golddiff.py
 	test -n "$(LEVEL)" || { echo "test: test/level.test types no 'WOLF3D -oolevel ...'"; exit 1; }
 	test -n "$(DEMOS)" || { echo "test: test/demos.test types no 'WOLF3D -oodemos N' (1 to 4)"; exit 1; }
-	test -n "$(SCREENS)" -a -n "$(SHOTS)" || \
-		{ echo "test: test/screens.test types no 'WOLF3D -ooscreens N -ooshot I...'"; exit 1; }
-	rm -f $(B)/test.log $(B)/crc.log $(B)/screens.log $(B)/level.log $(B)/demos.log $(HOSTREADY)/ready.txt \
-		$(HOSTLEVEL)/level.txt $(HOSTDEMOS)/GOLDEN.TXT $(HOSTDEMOS)/GOLDEN.BIN $(B)/demos.txt $(HOSTSCREENS)/SHOT*.BIN \
-		$(B)/shot*.ppm
-	for d in $(HOSTREADY) $(HOSTLEVEL) $(HOSTDEMOS) $(HOSTSCREENS); do mkdir -p $$d && \
-		for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $$d/ || exit 1; done && \
+	for r in $(SHOTRUNS); do $(call testargs,$$r) | grep -q -- '-ooscreens .*-ooshot [0-9]' || \
+		{ echo "test: test/$$r.test types no 'WOLF3D ... -ooscreens N -ooshot I...'"; exit 1; }; done
+	rm -f $(B)/test.log $(B)/crc.log $(addprefix $(B)/,$(addsuffix .log,$(SHOTRUNS))) $(B)/level.log $(B)/demos.log \
+		$(HOSTREADY)/ready.txt $(HOSTLEVEL)/level.txt $(HOSTDEMOS)/GOLDEN.TXT $(HOSTDEMOS)/GOLDEN.BIN $(B)/demos.txt \
+		$(addsuffix /SHOT*.BIN,$(addprefix $(HB)/,$(SHOTRUNS))) $(B)/shot*.ppm
+	for d in $(HOSTREADY) $(HOSTLEVEL) $(HOSTDEMOS) $(addprefix $(HB)/,$(SHOTRUNS)); do mkdir -p $$d && \
+		for f in $(APPDATA) $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN; do ln -sf $(CURDIR)/$$f $$d/ || exit 1; done && \
 		cp --remove-destination $(CONFIG) $$d/CONFIG.WL6 || exit 1; done
 	cd $(HOSTREADY) && ../wolf3d -oosums > ready.txt
 	cd $(HOSTLEVEL) && ../wolf3d -oolevel $(LEVEL) > level.txt
 	cd $(HOSTDEMOS) && ../wolf3d -oodemos $(DEMOS) > out.txt
-	cd $(HOSTSCREENS) && ../wolf3d $(SCREENS) > screens.txt
+	for r in $(SHOTRUNS); do a=$$($(call testargs,$$r)) && test -n "$$a" && (cd $(HB)/$$r && ../wolf3d $$a > screens.txt) || exit 1; done
 	$(GATE) $(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
 	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
 	python3 -I tools/sumcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
 	$(if $(GATE),$(GATE).crc) $(OO2SDK)/bin/oo2-test --timeout 300 --transcript $(B)/crc.log $(B)/wolf.img test/crc.test
-	$(if $(GATE),$(GATE).screens) $(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/screens.log $(B)/wolf.img \
-		test/screens.test
-	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/screens.log
-	python3 -I tools/screencheck.py list wolf3d/WOLFSRC/GFXV_WL6.H test/screens.test $(HOSTSCREENS)/screens.txt \
-		$(B)/screens.log
-	for i in $(SHOTS); do python3 -I tools/screencheck.py shot "screen $$i" $(HOSTSCREENS)/SHOT$$i.BIN $(B)/shot$$i.ppm \
-		|| exit 1; done
+	for r in $(SHOTRUNS); do \
+		$(if $(GATE),$(GATE).$$r) $(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/$$r.log $(B)/wolf.img test/$$r.test && \
+		python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/$$r.log && \
+		python3 -I tools/screencheck.py list wolf3d/WOLFSRC/GFXV_WL6.H test/$$r.test $(HB)/$$r/screens.txt $(B)/$$r.log && \
+		for i in $$($(call testargs,$$r) | sed 's/.* -ooshot //'); do python3 -I tools/screencheck.py shot \
+			"$$r screen $$i" $(HB)/$$r/SHOT$$i.BIN $(B)/shot-$$r$$i.ppm || exit 1; done || exit 1; done
 	$(if $(GATE),$(GATE).level) $(OO2SDK)/bin/oo2-test --timeout $(LEVELTIMEOUT) --transcript $(B)/level.log $(B)/wolf.img \
 		test/level.test
 	python3 -I tools/cardcheck.py $(HOSTLEVEL)/level.txt $(B)/level.log
@@ -282,12 +291,14 @@ test: $(B)/wolf.img test/wolf.test test/crc.test test/screens.test test/level.te
 # The golden reference: built from wolf3d/ as imported (the git tree reference/REF names), never from the working
 # tree, so later changes to id's code can't move the goldens. From the game data, checked first: build/ only.
 GOLDENS := $(B)/goldens
+# What the reference's runs are made from: reference/ less its documents and its committed hashes
+REFSRC  := $(filter-out reference/README.md reference/goldens.sha256 reference/shots.sha256,$(wildcard reference/*))
 
 goldens: $(GOLDENS)/GOLDEN.TXT
 	cd $(GOLDENS) && sha256sum -c $(CURDIR)/reference/goldens.sha256
 	python3 -I tools/ref/tables.py check $(GOLDENS)/TABLES.BIN
 
-$(GOLDENS)/GOLDEN.TXT: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
+$(GOLDENS)/GOLDEN.TXT: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDENS)
 
@@ -340,7 +351,8 @@ $(HB)/gen/rndtable.c: wolf3d/WOLFSRC/ID_US_A.ASM tools/mkrndtable.py | $(B)
 	mkdir -p $(HB)/gen
 	python3 -I tools/mkrndtable.py $< $@
 # id's palette, GAMEPAL.OBJ's 768 bytes, as C for both builds (W5, #14: the owner's decision 7), and the sign-on
-# screen's 64,000 from SIGNON.OBJ, for W5's second pull request to draw (tools/omfdata.py)
+# screen's 64,000 from SIGNON.OBJ, SIGNON.BIN, a file both builds read beside the data (the owner's decision 11;
+# src/port/id_vl.c) (tools/omfdata.py)
 $(HB)/gen/gamepal.c: wolf3d/WOLFSRC/OBJ/GAMEPAL.OBJ tools/omfdata.py | $(B)
 	mkdir -p $(HB)/gen
 	python3 -I tools/omfdata.py $< $@
@@ -378,12 +390,34 @@ timing: $(TIMING)/TIMING.BIN
 	cd $(TIMING) && sha256sum -c $(CURDIR)/reference/goldens.sha256
 	python3 -I tools/ref/timing.py $(TIMING)/TIMING.BIN
 
-$(TIMING)/TIMING.BIN: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
+$(TIMING)/TIMING.BIN: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(TIMING) -DOO2REF_TIMING
 
 $(B):
 	mkdir -p $(B)
+
+# W5's second pull request (#14: the owner's decision 9 on its plan; review V1): the reference's screens. The
+# reference again with -DOO2REF_SHOTS (reference/oo2ref_shots.c): in DOSBox-X id's own VGA code draws the screens
+# each of the screens' tests reaches (test/screens.test, test/menu.test, test/help.test), with what the test types
+# less -ooshot, and each is kept as the VGA shows it, SHOTi.BIN, in build/refshots/<test>/. They must be
+# reference/shots.sha256's, and no more: a screen the reference keeps that no SHA-256 pins fails too (refshots-pinned;
+# review W3 on #14). make hosttest holds the host's screens to them. Heavy: run it under the gate.
+REFSHOTS := $(B)/refshots
+REFRUNS  := $(subst ; ,;,$(foreach r,$(SHOTRUNS),$(r)=$(shell $(call testargs,$(r)) | sed 's/ *-ooshot[ 0-9]*//');))
+refshots-pinned = test "$$(cut -c67- reference/shots.sha256 | sort)" = \
+	"$$(cd $(REFSHOTS) && find . -name 'SHOT*.BIN' | sed 's|^\./||' | sort)" || \
+	{ echo "refshots: $(REFSHOTS)'s SHOT files are not the ones reference/shots.sha256 pins"; exit 1; }
+
+refshots: $(REFSHOTS)/.done
+	cd $(REFSHOTS) && sha256sum -c $(CURDIR)/reference/shots.sha256
+	@$(refshots-pinned)
+
+$(REFSHOTS)/.done: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) \
+		$(addprefix test/,$(addsuffix .test,$(SHOTRUNS))) Makefile | $(B)
+	python3 -I tools/wl6data.py check $(DATA)
+	OO2REF_RUNS="$(REFRUNS)" $(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(REFSHOTS) -DOO2REF_SHOTS
+	touch $@
 
 # The reference again with OO2REF_GOLDEN_DUMP: GOLDEN.BIN, the bytes each checksum covers, so that make hosttest can
 # say which fields of a step differ. Its checksums must be the goldens'. Heavy: run it under the gate.
@@ -392,7 +426,7 @@ GOLDDUMP := $(B)/golddump
 golddump: $(GOLDDUMP)/GOLDEN.BIN
 	cd $(GOLDDUMP) && sha256sum -c $(CURDIR)/reference/goldens.sha256
 
-$(GOLDDUMP)/GOLDEN.BIN: $(filter-out reference/README.md reference/goldens.sha256,$(wildcard reference/*)) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
+$(GOLDDUMP)/GOLDEN.BIN: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDDUMP) -DOO2REF_GOLDEN_DUMP
 
@@ -414,7 +448,7 @@ REFCHECK = @$(call current,$(GOLDENS)/GOLDEN.TXT,goldens) && cd $(GOLDENS) && sh
 # The run folder: the game data and WOLFTAB.BIN linked in, read-only, and CONFIG.WL6 copied, as id's Quit writes
 # it back.
 HOSTRUN := $(HB)/run
-run-dir = mkdir -p $(1) && for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $(1)/ || exit 1; done && \
+run-dir = mkdir -p $(1) && for f in $(APPDATA) $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN; do ln -sf $(CURDIR)/$$f $(1)/ || exit 1; done && \
 	cp --remove-destination $(CONFIG) $(1)/CONFIG.WL6
 hostrun-dir = $(call run-dir,$(HOSTRUN))
 
@@ -431,7 +465,7 @@ $(HB)/fixedtest: test/host/fixedtest.c src/port/fixed.c $(HB)/gen/tables.c
 $(HB)/hufftest: test/host/hufftest.c src/port/huff.c
 	$(HOSTUNITCC) -o $@ test/host/hufftest.c src/port/huff.c
 
-hostunit: $(HB)/wolf3d $(HB)/wolf3d-plain $(B)/WOLFTAB.BIN $(HB)/atantest $(HB)/fixedtest $(HB)/hufftest $(APPDATA) $(CONFIG)
+hostunit: $(HB)/wolf3d $(HB)/wolf3d-plain $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN $(HB)/atantest $(HB)/fixedtest $(HB)/hufftest $(APPDATA) $(CONFIG)
 	$(REFCHECK)
 	python3 -I tools/mkatan.py $(HB)/gen/atan.c
 	$(HB)/atantest
@@ -460,11 +494,20 @@ hostunit: $(HB)/wolf3d $(HB)/wolf3d-plain $(B)/WOLFTAB.BIN $(HB)/atantest $(HB)/
 
 # W1's test (plan step 6, #6): the unit tests, then the four demos on the host, compared with the reference step by
 # step; the first step that differs fails it, with the fields of the state that differ (tools/ref/golddiff.py).
-hosttest: hostunit $(B)/WOLFTAB.BIN
+# Then W5's (#14, review V1): each screens' test's run on the host, with every screen kept (-ooshot 0 to N), against
+# the reference's screens (make refshots), by CRC and in every pixel and palette entry (tools/screencheck.py ref).
+hosttest: hostunit $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN tools/screencheck.py
 	@$(call current,$(GOLDDUMP)/GOLDEN.BIN,golddump) && cd $(GOLDDUMP) && sha256sum --quiet -c $(CURDIR)/reference/goldens.sha256
+	@$(call current,$(REFSHOTS)/.done,refshots) && cd $(REFSHOTS) && sha256sum --quiet -c $(CURDIR)/reference/shots.sha256
+	@$(refshots-pinned)
 	$(hostrun-dir)
 	cd $(HOSTRUN) && ../wolf3d
 	python3 -I tools/ref/golddiff.py $(GOLDDUMP) $(HOSTRUN)
+	for r in $(SHOTRUNS); do a=$$($(call testargs,$$r) | sed 's/ *-ooshot[ 0-9]*//'); \
+		n=$$(echo "$$a" | sed -n 's/.*-ooscreens \([0-9]*\).*/\1/p'); test -n "$$n" || exit 1; \
+		$(call run-dir,$(HB)/ref/$$r) && rm -f $(HB)/ref/$$r/SHOT*.BIN && \
+		(cd $(HB)/ref/$$r && ../../wolf3d $$a -ooshot $$(seq -s ' ' 0 $$n) > screens.txt) && \
+		python3 -I tools/screencheck.py ref $$r $(HB)/ref/$$r/screens.txt $(HB)/ref/$$r $(REFSHOTS)/$$r || exit 1; done
 
 # The 16-bit audit (plan step 5, #6; docs/audit16.md): clang's syntax tree of id's files as the host compiles them,
 # each place the card's 16-bit arithmetic and the host's could differ, against tools/audit16/reviewed.txt.
@@ -534,4 +577,4 @@ enumcheck: $(ENB)/enums.c $(OOB)/shim/.done $(SDKDEP) | sdk
 clean:
 	rm -rf $(B)
 
-.PHONY: all sdk data card run test goldens timing golddump atanref host hostunit hosttest audit16 oocheck enumcheck clean
+.PHONY: all sdk data card run test goldens timing golddump refshots atanref host hostunit hosttest audit16 oocheck enumcheck clean

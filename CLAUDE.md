@@ -85,16 +85,19 @@ problem it has already solved.
 - **A pixel test that compares nothing fails.** Check that the sampled points differ in colour.
 - **No wall-clock time in a test** (oocs `AGENTS.md`). Compare content, never dates.
 - **The gate,** once at a branch's end, before claiming a unit: `make clean`, then
-  `make goldens golddump host hostunit hosttest oocheck enumcheck audit16 test`, under the gate script (below, "How
-  work is run"). It is what builders have run since W2 (issues 11 to 13). `make clean test` alone is not the gate:
-  since W4 the demos' check fails without `make goldens`' output ([docs/BUILD.md](docs/BUILD.md#the-test)).
+  `make goldens golddump refshots host hostunit hosttest oocheck enumcheck audit16 test`, under the gate script
+  (below, "How work is run"). It is what builders have run since W2 (issues 11 to 13), with `refshots` from W5's
+  second pull request (issue 14: the plan the owner accepted, "plus `make refshots`"). `make clean test` alone is
+  not the gate: since W4 the demos' check fails without `make goldens`' output
+  ([docs/BUILD.md](docs/BUILD.md#the-test)).
   - **Its whole time:** 15 min 33 s on a gate host for W5's first pull request (issue 14, 2026-12-25). That is the
     clock outside the run, so it includes the copy to the host. The lock wait can't be taken out of it, because the
     gate tool doesn't log it. The owner has set no limit on it yet.
-  - `make clean` removes `build/`, so the gate always makes the reference's two runs again.
+  - `make clean` removes `build/`, so the gate always makes the reference's three runs again.
 - **Before the gate, which targets a changed path needs** (the Makefile's prerequisites; issue 8 promised this map):
-  - `reference/` (but `README.md`), `tools/ref/goldens.sh` and `inside.sh`, `tools/data.md5`: `goldens golddump`,
-    then `hosttest oocheck test`: they compare with the runs, and both builds compile `reference/`'s checksums.
+  - `reference/` (but `README.md`), `tools/ref/goldens.sh` and `inside.sh`, `tools/data.md5`: `goldens golddump
+    refshots`, then `hosttest oocheck test`: they compare with the runs, and both builds compile `reference/`'s
+    checksums.
     Nothing else makes the reference's runs again: they are built from the tree `reference/REF` names, never from
     the working tree.
   - `wolf3d/WOLFSRC/` (id's files): `hosttest oocheck enumcheck audit16 test`.
@@ -102,12 +105,14 @@ problem it has already solved.
   - `src/host/`: `hosttest test`. `src/oo2/`: `oocheck test`.
   - `test/host/`, `tools/mkatan.py`, `tools/mktables.c`, `tools/mkrndtable.py`: `hostunit`.
   - `test/*.test`, the card's compare tools (`tools/cardcheck.py`, `sumcheck.py`, `levelcheck.py`, `democheck.py`),
-    `tools/oo2link.py`, `tools/mkvgaexp.py`, `tools/wl6data.py`: `test`.
+    `tools/oo2link.py`, `tools/mkvgaexp.py`, `tools/wl6data.py`: `test`. `tools/omfdata.py` (the palette both
+    builds compile, and SIGNON.BIN): `hosttest oocheck test`. The screens' tests (`test/screens.test`, `menu.test`,
+    `help.test`): `refshots hosttest test`; `tools/screencheck.py`: `hosttest test`.
   - `tools/host16.py`: `hosttest enumcheck audit16 test`. `tools/audit16*`: `audit16`. `tools/oocheck*`: `oocheck`.
     `tools/enumcheck.py`: `enumcheck`. `tools/ref/golddiff.py`, `tools/ref/tables.py`: `hosttest`.
   - `Makefile`, or a new SDK: the gate. Documents only: nothing.
   - `hosttest` runs `hostunit` first; `hostunit`, `hosttest` and `test` need `build/goldens/` and `hosttest`
-    `build/golddump/`, and fail if they are missing or older than their inputs.
+    `build/golddump/` and `build/refshots/`, and fail if they are missing or older than their inputs.
 - **Long card runs are done by hand, at milestones,** and `make test` keeps the short case (E1M1 at load and a tic,
   and demo 0): every map (`-oolevel all` in `test/level.test`) and all four demos (`-oodemos 4` in
   `test/demos.test`), each a small change to the test file that is not committed, with its result reported on the milestone
@@ -157,7 +162,7 @@ setup.accepted: 2026-12-25
     SDK=<the pinned SDK built for x86_64, installed as docs/BUILD.md says>
     ~/.config/sdlc/tools/gate.sh --host NAME --sync $SDK --sync <the target of the worktree's private link> LOG \
         sh -c "export OO2SDK=$SDK && make clean &&
-            make goldens golddump host hostunit hosttest oocheck enumcheck audit16 test"
+            make goldens golddump refshots host hostunit hosttest oocheck enumcheck audit16 test"
     ```
     - **NAME** is one of the hosts, as the private hosts file names it. LOG comes back here and ends with `exit N`.
     - **What is synced:** the tool copies the worktree and its repository's `.git` itself. The worktree's `private`

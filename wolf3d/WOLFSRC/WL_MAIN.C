@@ -676,11 +676,8 @@ void SignonScreen (void)                        // VGA version
 	if (!virtualreality)
 	{
 		VW_SetScreen(0x8000,0);
-#if 0	/* OO-2: the sign-on picture is W5's second pull request (#14: from SIGNON.OBJ, in a file of the bundle);
-		   until then FinishSignon's lines are drawn over black */
 		VL_MungePic (&introscn,320,200);
-		VL_MemToScreen (&introscn,320,200,0,0);
-#endif
+		VL_MemToScreen (OO2_Signon (),320,200,0,0);	/* OO-2: SIGNON.OBJ's picture, from the bundle's SIGNON.BIN (oo2port.h) */
 		VW_SetScreen(0,0);
 	}
 
@@ -721,6 +718,7 @@ void FinishSignon (void)
 
 	#endif
 
+	OO2_SignonShown ();	/* OO-2: the sign-on is screen 0 for -ooscreens (src/port/id_vl.c) */
 	if (!NoWait)
 		IN_Ack ();
 

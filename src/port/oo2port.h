@@ -206,13 +206,22 @@ void OO2_Border (unsigned entry);
 void OO2_Shot (unsigned i, const uint8_t *page, const uint8_t *palette);
 
 /* src/port/id_vl.c's, for ID_VH.C's text and fizzle, and the platforms' mains: pixel (x, y) from id's offset ofs,
-   for the CPU (valid until the next platform call but OO2_Pixels); -ooscreens N and -ooshot I... (argv[0] the
-   option: the arguments taken, or 0), and whether a shot asked for can't come; and VL_FadeIn's end */
+   for the CPU (valid until the next platform call but OO2_Pixels); -ooscreens N, -ooshot I..., -ookey I K and
+   -oohelp (argv[0] the option: the arguments taken, or 0), and whether a shot or key asked for can't come; and
+   VL_FadeIn's end */
 uint8_t *OO2_ScreenPixel (uint16_t ofs, uint16_t x, uint16_t y);
-extern int oo2_screens;
+extern int oo2_screens, oo2_help;
 int OO2_ScreenOption (int argc, char **argv);
 int OO2_ScreenOptionsBad (void);
 void OO2_ScreenShown (void);
+void OO2_SignonShown (void);			/* FinishSignon's wait: the sign-on, screen 0 */
+/* -ookey's key, pressed for the next IN_CheckAck (src/port/input.c); SIGNON.OBJ's picture from the bundle's
+   SIGNON.BIN, and its block let go; and peekb's read of the VGA's memory (src/port/id_vl.c) */
+void OO2_PressKey (unsigned scan);
+void OO2_ScreenTimeFrom (void);			/* a screen's draw time from here, when no fade-out comes before it */
+uint8_t *OO2_Signon (void);
+void OO2_SignonFree (void);
+uint8_t OO2_VGAPeek (uint16_t ofs);
 
 /* A stop the platform's test sees at once: the reason and "wolf: FAIL" are printed first, then id's Quit (why).
    A second stop, from inside Quit's shutdown, exits at once (review V4 and V5 on #14; Quit can hang when it is
