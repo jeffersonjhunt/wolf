@@ -401,12 +401,17 @@ $(B):
 # reference again with -DOO2REF_SHOTS (reference/oo2ref_shots.c): in DOSBox-X id's own VGA code draws the screens
 # each of the screens' tests reaches (test/screens.test, test/menu.test, test/help.test), with what the test types
 # less -ooshot, and each is kept as the VGA shows it, SHOTi.BIN, in build/refshots/<test>/. They must be
-# reference/shots.sha256's. make hosttest holds the host's screens to them. Heavy: run it under the gate.
+# reference/shots.sha256's, and no more: a screen the reference keeps that no SHA-256 pins fails too (refshots-pinned;
+# review W3 on #14). make hosttest holds the host's screens to them. Heavy: run it under the gate.
 REFSHOTS := $(B)/refshots
 REFRUNS  := $(subst ; ,;,$(foreach r,$(SHOTRUNS),$(r)=$(shell $(call testargs,$(r)) | sed 's/ *-ooshot[ 0-9]*//');))
+refshots-pinned = test "$$(cut -c67- reference/shots.sha256 | sort)" = \
+	"$$(cd $(REFSHOTS) && find . -name 'SHOT*.BIN' | sed 's|^\./||' | sort)" || \
+	{ echo "refshots: $(REFSHOTS)'s SHOT files are not the ones reference/shots.sha256 pins"; exit 1; }
 
 refshots: $(REFSHOTS)/.done
 	cd $(REFSHOTS) && sha256sum -c $(CURDIR)/reference/shots.sha256
+	@$(refshots-pinned)
 
 $(REFSHOTS)/.done: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) \
 		$(addprefix test/,$(addsuffix .test,$(SHOTRUNS))) Makefile | $(B)
@@ -494,6 +499,7 @@ hostunit: $(HB)/wolf3d $(HB)/wolf3d-plain $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN $(HB)
 hosttest: hostunit $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN tools/screencheck.py
 	@$(call current,$(GOLDDUMP)/GOLDEN.BIN,golddump) && cd $(GOLDDUMP) && sha256sum --quiet -c $(CURDIR)/reference/goldens.sha256
 	@$(call current,$(REFSHOTS)/.done,refshots) && cd $(REFSHOTS) && sha256sum --quiet -c $(CURDIR)/reference/shots.sha256
+	@$(refshots-pinned)
 	$(hostrun-dir)
 	cd $(HOSTRUN) && ../wolf3d
 	python3 -I tools/ref/golddiff.py $(GOLDDUMP) $(HOSTRUN)
