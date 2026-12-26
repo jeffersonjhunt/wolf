@@ -21,6 +21,8 @@ OBJS := $(addprefix $(OUT)/,$(addsuffix .o,$(CSRC) $(ASRC) oo2ref_lib oo2ref_gol
 OBJS += $(if $(findstring OO2REF_TIMING,$(EXTRA)),$(OUT)/oo2ref_timing.o)
 # EXTRA=-DOO2REF_SHOTS (make refshots) adds the screens (oo2ref_shots.c); the goldens' build has none of it.
 OBJS += $(if $(findstring OO2REF_SHOTS,$(EXTRA)),$(OUT)/oo2ref_shots.o)
+# EXTRA=-DOO2REF_FRAMES (make refframes) adds the demos' frames (oo2ref_frames.c); the goldens' build has none of it.
+OBJS += $(if $(findstring OO2REF_FRAMES,$(EXTRA)),$(OUT)/oo2ref_frames.o)
 
 SHIMS := ALLOC CTYPE DOS ERRNO FCNTL IO MEM PROCESS STDIO STDLIB STRING VALUES DIR BIOS MATH TIME
 

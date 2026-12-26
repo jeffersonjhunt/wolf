@@ -436,3 +436,12 @@ void oo2ref_golden_close (void)
 	printf ("oo2ref: during the demos the stack went %u bytes deep, of %u\n", oo2ref_stack_depth (), oo2ref_stack_room ());
 #endif
 }
+
+#if defined OO2REF_FRAMES || defined OO2_HOST
+/* The frames (oo2ref_frames.c): the demo playing and the step its next line will be */
+void oo2ref_golden_where (int *demo, unsigned *step)
+{
+	*demo = goldendemo;
+	*step = goldenstep;
+}
+#endif

@@ -33,6 +33,9 @@
 #   make refshots   the reference again with OO2REF_SHOTS, into build/refshots/: id's own VGA code draws the screens
 #                   each screens' test reaches, each kept as DOSBox-X's VGA shows it, checked against
 #                   reference/shots.sha256, for make hosttest. GATE as for make test
+#   make refframes  the reference again with OO2REF_FRAMES, into build/refframes/: id's own renderer draws every frame
+#                   of demo 0, each frame's view kept as its CRC-32 (the first whole), checked against
+#                   reference/frames.sha256, for make hosttest. GATE as for make test
 #   make atanref    the reference's own atan2 at the directions nearest id's aiming thresholds, against the port's
 #                   integer one (tools/mkatan.py, src/port/atan2.c). GATE as for make test
 #   make hostunit   the host build's unit tests, each against its reference, and demo 0's step 0 against the golden,
@@ -66,10 +69,10 @@ B      := build
 DATA   := private
 GATE   ?=
 
-# id's files both builds compile (the others, ID_MM, ID_PM, ID_VL, ID_IN, ID_SD, WL_SCALE and the .ASM files, are the
+# id's files both builds compile (the others, ID_MM, ID_PM, ID_VL, ID_IN, ID_SD and the .ASM files, are the
 # machine's, replaced: below; ID_VH is id's from W5, #14, with its inline assembly in C), and the host build's folder
-HOSTID := WL_MAIN WL_TEXT WL_MENU WL_INTER WL_GAME WL_PLAY WL_DEBUG WL_DRAW WL_STATE WL_AGENT WL_ACT1 WL_ACT2 \
-          ID_CA ID_US_1 ID_VH
+HOSTID := WL_MAIN WL_TEXT WL_MENU WL_INTER WL_GAME WL_PLAY WL_DEBUG WL_DRAW WL_SCALE WL_STATE WL_AGENT WL_ACT1 \
+          WL_ACT2 ID_CA ID_US_1 ID_VH
 HB     := $(B)/host
 
 # The data files (tools/data.md5): CONFIG.WL6 is id's settings, kept outside the bundle (spec.md, "Saves and
@@ -294,7 +297,8 @@ test: $(B)/wolf.img test/wolf.test test/crc.test $(addprefix test/,$(addsuffix .
 # tree, so later changes to id's code can't move the goldens. From the game data, checked first: build/ only.
 GOLDENS := $(B)/goldens
 # What the reference's runs are made from: reference/ less its documents and its committed hashes
-REFSRC  := $(filter-out reference/README.md reference/goldens.sha256 reference/shots.sha256,$(wildcard reference/*))
+REFSRC  := $(filter-out reference/README.md reference/goldens.sha256 reference/shots.sha256 reference/frames.sha256,\
+             $(wildcard reference/*))
 
 goldens: $(GOLDENS)/GOLDEN.TXT
 	cd $(GOLDENS) && sha256sum -c $(CURDIR)/reference/goldens.sha256
@@ -312,7 +316,7 @@ $(GOLDENS)/GOLDEN.TXT: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/
 HOSTCC     ?= cc
 HOSTPORT   := $(wildcard src/port/*.c)
 HOSTDEV    := $(wildcard src/host/*.c)
-HOSTGOLD   := reference/oo2ref_golden.c
+HOSTGOLD   := reference/oo2ref_golden.c reference/oo2ref_frames.c
 HOSTCFLAGS := -x c -std=gnu89 -O1 -g -fcommon -funsigned-char -fshort-enums -fwrapv -fno-strict-aliasing \
               -fno-delete-null-pointer-checks -DOO2_HOST -DOO2_GOLDEN -include src/port/borland.h \
               -I$(HB)/src -Isrc/port -Isrc/host -idirafter $(HB)/shim
@@ -421,6 +425,25 @@ $(REFSHOTS)/.done: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data
 	OO2REF_RUNS="$(REFRUNS)" $(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(REFSHOTS) -DOO2REF_SHOTS
 	touch $@
 
+# W6's first pull request (#15: the owner's decision 4 on its plan): the reference's 3D frames. The reference again
+# with -DOO2REF_FRAMES (reference/oo2ref_frames.c): in DOSBox-X id's own renderer (its compiled scalers and WL_DR_A's
+# ray cast, translated) draws every frame of demo 0, and each frame's view has a line in FRAMES.TXT, its CRC-32;
+# FRAME0.BIN is the first frame's view. Both must be reference/frames.sha256's, and no more (refframes-pinned, as
+# refshots'). make hosttest holds the host's frames of demo 0 to them. Heavy: run it under the gate.
+REFFRAMES := $(B)/refframes
+refframes-pinned = test "$$(cut -c67- reference/frames.sha256 | sort)" = \
+	"$$(cd $(REFFRAMES) && ls FRAME*.* | sort)" || \
+	{ echo "refframes: $(REFFRAMES)'s FRAME files are not the ones reference/frames.sha256 pins"; exit 1; }
+
+refframes: $(REFFRAMES)/.done
+	cd $(REFFRAMES) && sha256sum -c $(CURDIR)/reference/frames.sha256
+	@$(refframes-pinned)
+
+$(REFFRAMES)/.done: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) Makefile | $(B)
+	python3 -I tools/wl6data.py check $(DATA)
+	OO2REF_DEMOS=1 $(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(REFFRAMES) -DOO2REF_FRAMES
+	touch $@
+
 # The reference again with OO2REF_GOLDEN_DUMP: GOLDEN.BIN, the bytes each checksum covers, so that make hosttest can
 # say which fields of a step differ. Its checksums must be the goldens'. Heavy: run it under the gate.
 GOLDDUMP := $(B)/golddump
@@ -498,13 +521,19 @@ hostunit: $(HB)/wolf3d $(HB)/wolf3d-plain $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN $(HB)
 # step; the first step that differs fails it, with the fields of the state that differ (tools/ref/golddiff.py).
 # Then W5's (#14, review V1): each screens' test's run on the host, with every screen kept (-ooshot 0 to N), against
 # the reference's screens (make refshots), by CRC and in every pixel and palette entry (tools/screencheck.py ref).
-hosttest: hostunit $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN tools/screencheck.py
+# Then W6's (#15): the same run's frames of demo 0, each frame's CRC against the reference's (make refframes), and
+# its first frame in every pixel (tools/framecheck.py).
+hosttest: hostunit $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN tools/screencheck.py tools/framecheck.py
 	@$(call current,$(GOLDDUMP)/GOLDEN.BIN,golddump) && cd $(GOLDDUMP) && sha256sum --quiet -c $(CURDIR)/reference/goldens.sha256
 	@$(call current,$(REFSHOTS)/.done,refshots) && cd $(REFSHOTS) && sha256sum --quiet -c $(CURDIR)/reference/shots.sha256
 	@$(refshots-pinned)
+	@$(call current,$(REFFRAMES)/.done,refframes) && cd $(REFFRAMES) && sha256sum --quiet -c $(CURDIR)/reference/frames.sha256
+	@$(refframes-pinned)
 	$(hostrun-dir)
+	rm -f $(HOSTRUN)/FRAMES.TXT $(HOSTRUN)/FRAME*.BIN
 	cd $(HOSTRUN) && ../wolf3d
 	python3 -I tools/ref/golddiff.py $(GOLDDUMP) $(HOSTRUN)
+	python3 -I tools/framecheck.py $(REFFRAMES) $(HOSTRUN)
 	for r in $(SHOTRUNS); do a=$$($(call testargs,$$r) | sed 's/ *-ooshot[ 0-9]*//'); \
 		n=$$(echo "$$a" | sed -n 's/.*-ooscreens \([0-9]*\).*/\1/p'); test -n "$$n" || exit 1; \
 		$(call run-dir,$(HB)/ref/$$r) && rm -f $(HB)/ref/$$r/SHOT*.BIN && \
@@ -579,4 +608,4 @@ enumcheck: $(ENB)/enums.c $(OOB)/shim/.done $(SDKDEP) | sdk
 clean:
 	rm -rf $(B)
 
-.PHONY: all sdk data card run test goldens timing golddump refshots atanref host hostunit hosttest audit16 oocheck enumcheck clean
+.PHONY: all sdk data card run test goldens timing golddump refshots refframes atanref host hostunit hosttest audit16 oocheck enumcheck clean

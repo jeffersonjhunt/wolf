@@ -128,7 +128,10 @@ shared by the host and the card where the code is the same, and split only at th
 - **`src/host/`, the host only:** the headless devices.
   - **Video (ID_VL, ID_VH, the drawing in WL_DRAW and WL_SCALE):** for W1, the calls that put pixels on the screen do
     nothing. The renderer's logic still runs: the ray cast, DrawScaleds' visibility and its pickups, TransformActor.
-    W5 and W6 give the host a frame buffer, for the card's pixel tests.
+    W5 and W6 give the host a frame buffer, for the card's pixel tests. From W6 (issue 15) WL_SCALE.C is built too,
+    without its compiled code: SetupScaling keeps id's directory and its heights, and the host draws each post and
+    each run in C by the compiled scalers' rule (`src/host/view.c`), held to id's own frames (docs/BUILD.md, "The
+    reference's frames").
   - **Input (ID_IN):** no key is down and no mouse or joystick is present, so IN_CheckAck never ends a demo; the
     demos' moves come from the demo buffer, in id's own PollControls.
   - **Sound (ID_SD):** see "Pacing" below. The hardware writes (`alOut`, the SB's DMA) do nothing; everything
@@ -137,7 +140,7 @@ shared by the host and the card where the code is the same, and split only at th
 
 id's files are changed in place, and only as far as the build needs: an `asm` block becomes a call to the C in
 `src/port/`, and a Borland call a call to the compat layer, each marked `/* OO-2: why */`. Files that are entirely
-the machine's (ID_MM.C, ID_PM.C, ID_VL.C, ID_IN.C, ID_VH.C, ID_SD.C, WL_SCALE.C and the .ASM files: the Makefile's
+the machine's (ID_MM.C, ID_PM.C, ID_VL.C, ID_IN.C, ID_SD.C and the .ASM files: the Makefile's
 `HOSTID` lists the rest) are left out of the build and replaced, as DOOM leaves out i_video.c.
 
 ## 3. Pacing the headless run

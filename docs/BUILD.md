@@ -23,6 +23,7 @@ branch's end: its command, and where it runs, are in [../CLAUDE.md](../CLAUDE.md
 | `make enumcheck` | oocc and the host compiler agree on the size and signedness of each of id's enum types (`tools/enumcheck.py`) |
 | `make golddump` | the reference again, with each step's bytes, into `build/golddump/`, which `make hosttest` needs to say what differs. Needs Docker and the game data |
 | `make refshots` | the reference again, with its screens: id's own VGA code in DOSBox-X draws each screen the screens' tests reach, kept in `build/refshots/` and checked against `reference/shots.sha256`, which `make hosttest` needs (below, "The reference's screens"). Needs Docker and the game data |
+| `make refframes` | the reference again, with its 3D frames: id's own renderer in DOSBox-X draws every frame of demo 0, each kept as its CRC-32 (the first whole) in `build/refframes/` and checked against `reference/frames.sha256`, which `make hosttest` needs (below, "The reference's frames"). Needs Docker and the game data |
 | `make audit16` | the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker; [audit16.md](audit16.md)) |
 | `make timing`, `make atanref` | the reference built with its timing log, and its own atan2 against the port's (the Makefile's header; neither is in the gate) |
 | `make clean` | removes `build/` |
@@ -316,6 +317,31 @@ DOSBox-X's machine has a mouse, XMS and more memory than the OO-2 gives id's man
 14; a sign-on lit from what the OO-2 has is issue 56). Every other pixel of it, `FinishSignon`'s bar in `peekb`'s
 colour included, must be id's, and the card's sign-on must be the host's in every pixel. `make
 hosttest` fails if `build/refshots/` is missing or older than its inputs (run `make refshots`, under the gate).
+
+### The reference's frames
+
+From W6 (issue 15) the host draws the 3D view: id's `WL_DRAW.C` and `WL_SCALE.C`, with S1's C ray cast, and its
+posts and runs drawn in C by the compiled scalers' rule (`src/host/view.c`), the rule the card's G5 will draw by.
+So the host's frames are held to id's own (the owner's decision 4 on W6's plan): `make refframes` builds the
+reference again with `-DOO2REF_FRAMES` ([../reference/README.md](../reference/README.md), "The frames") and plays
+demo 0 in DOSBox-X. At each frame, once the view and the weapon are drawn and before the fizzle and the flip, the
+reference writes the view's CRC-32 to `build/refframes/FRAMES.TXT`, and keeps the first frame whole, FRAME0.BIN.
+Their SHA-256s must be `reference/frames.sha256`'s, and those files no more (a frame's file the reference keeps
+that no SHA-256 pins fails).
+
+`make hosttest`'s run of the four demos writes the same lines (`reference/oo2ref_frames.c`, compiled into the host
+build), and `tools/framecheck.py` compares its frames of demo 0 with the reference's, line by line: the same
+demo, frame, step and CRC, none missing and none extra, and FRAME0.BIN in every pixel. It names the first frames
+that differ, with their steps; `-ooframe D F` on both sides keeps such a frame whole. It fails as a compare of
+nothing on fewer than 2 frames, on frames that all have the same CRC, and on a first frame of fewer than 8
+colours. `make hosttest` fails if `build/refframes/` is missing or older than its inputs (run `make refframes`,
+under the gate).
+
+The gate compares demo 0's frames only. At milestones all four demos' frames are compared by hand, as the long
+card runs are (below, "The test"): run the reference with all four, `OO2REF_DEMOS=4 tools/ref/goldens.sh $(cat
+reference/REF) build/refframes4 -DOO2REF_FRAMES` (under the gate; `frames.sha256` pins demo 0's run only, so
+it is not checked), then `python3 -I tools/framecheck.py build/refframes4 build/host/run` after `make hosttest`,
+whose run plays the four demos; the result goes on the milestone.
 
 `test/level.test` boots the card again and types `WOLF3D -oolevel 0 0`, then waits for the stack's report as
 `test/wolf.test` does. `make test` runs the host build the same way, in `build/host/level/`, with what the test

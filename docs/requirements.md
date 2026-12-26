@@ -72,3 +72,7 @@ display, surfaces, input and timing) and G2 (drawing) are what W5 needs, and G5 
 columns in software, OO-AP ray casting when present) is the library's side of W6, X3 and X4. The port is
 OOGS's test bed and starts on it (the owner, 2026-12-23): a need the port finds in OOGS goes on this repo's issue for
 it, and the port waits for OOGS rather than writing its own copy.
+
+| # | Issue | Feature | What the port gains |
+| --- | --- | --- | --- |
+| **L1** | oogs issue 21 (in progress) | **oogs.lib's code in a library bank of its own,** LIBCODE2, so that OOGS and oocc's C library no longer share one 64 KB bank | G5 on the card. Today the port's LIBCODE holds 61,584 of its 65,536 bytes (SDK 0.7.0, W5's OOGS calls with oocc's library), and a call to `gsr_cols` or `gsr_runs` brings in 12,693 more: `gsr.o` (6,709 bytes, `gsr_open` to `gsr_runs` in one module), `gsr_col.o` (2,000, the column walks it imports) and `gsr_ref.o` (3,984). `gsr.o` imports no `gsr_col_ref` or `gsr_run_ref`, but it does import four of `gsr_ref.o`'s helpers, `_gs__gsr_start` and `_gs__gsr_bound` (the posts' centring and clipping) and `_gs__gsr_rtab` and `_gs__gsr_rbound` (the runs'), so the whole module links with them (`od65 --dump-imports`). The link overflows LIBCODE by 8,741 bytes (W6's plan, issue 15, comment 9432). Without `gsr_ref.o` it would still overflow by 4,757. **Waits:** W6's third pull request (the card's view by G5) and W8, for an SDK that carries it. |
