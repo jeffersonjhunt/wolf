@@ -303,7 +303,12 @@ SHA-256s must be `reference/shots.sha256`'s.
 `build/host/ref/<test>/`, and `tools/screencheck.py ref` compares the two: each screen's page and palette CRCs
 with the reference's (every screen), and the two files in every one of the 64,000 pixels and the 768 bytes of the
 palette, the first differences named by place and entry. A screen one side has and the other doesn't fails, and so
-do a reference picture of fewer than 8 colours and pages that are all the same (a compare of nothing). `make
+do a reference picture of fewer than 8 colours and pages that are all the same (a compare of nothing). On the
+sign-on alone, the 35 lights id's `IntroScreen` draws from the machine it runs on (its main memory, EMS and XMS
+columns and the boxes for the mouse, joysticks and sound cards, by its own `VWB_Bar` calls) are left out and counted:
+DOSBox-X's machine has a mouse, XMS and more memory than the OO-2 gives id's manager (the owner's decision on issue
+14; a sign-on lit from what the OO-2 has is issue 56). Every other pixel of it, `FinishSignon`'s bar in `peekb`'s
+colour included, must be id's, and the card's sign-on must be the host's in every pixel. `make
 hosttest` fails if `build/refshots/` is missing or older than its inputs (run `make refshots`, under the gate).
 
 `test/level.test` boots the card again and types `WOLF3D -oolevel 0 0`, then waits for the stack's report as

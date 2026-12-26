@@ -36,7 +36,11 @@ from the VGA's planes, then the DAC's palette. The host's run (HOSTOUT, its outp
 and the reference's (by CRC, every screen); and the two files must be the same in every one of the 64,000 pixels
 and the 768 bytes of the palette, the first differences named by place and entry. It fails on a screen one side
 has and the other doesn't, on a reference picture of fewer than 8 colours or every page the same (a compare of
-nothing).
+nothing). One part is left out, and only on the sign-on, screen 0: the lights id's IntroScreen (WL_MENU.C) draws
+on it from the machine it runs on, its main memory, EMS, XMS, mouse, joysticks and sound cards (LIGHTS, below), which
+DOSBox-X's machine and the OO-2 don't share (the owner's decision on issue 14). Every other pixel of the sign-on,
+FinishSignon's bar in the colour peekb read included, must be id's. list and shot hold the card's sign-on to the
+host's in every pixel, lights and all.
 
 Standard library only. The shots and the screens are made from the game data: they stay in build/.
 """
@@ -47,6 +51,19 @@ import sys
 
 LINE = re.compile(r"^wolf: screen (\d+) (\d+) ([0-9a-f]{8}) ([0-9a-f]{8})\s*$")
 FIRST = 8            # the differences named
+
+
+def lights():
+    """IntroScreen's lights on the sign-on (WL_MENU.C, not SPEAR), each of its VWB_Bar calls as (x, y, w, h): the
+    main memory, EMS and XMS columns, ten bars each, then the boxes for the mouse, the joysticks, the AdLib, the
+    Sound Blaster and the Sound Source. The page's offsets they cover; every other offset is compared. (Issue 56,
+    for later: a sign-on lit from what the OO-2 has.)"""
+    bars = [(x, 163 - 8 * i, 6, 5) for x in (49, 89, 129) for i in range(10)]
+    bars += [(164, y, 12, 2) for y in (82, 105, 128, 151, 174)]
+    return bars, {(y + v) * 320 + x + u for x, y, w, h in bars for v in range(h) for u in range(w)}
+
+
+LIGHTS, LIGHTED = lights()
 TOP = 40             # the picture's first screen row
 
 
@@ -225,14 +242,19 @@ def refcheck(name, hostout, hostdir, refdir):
         if crcs != (page, pal):
             fail("%s: the host's screen %d line says %s %s, its SHOT%d.BIN is %s %s" % ((name, i, page, pal, i) + crcs))
         refcrcs = ("%08x" % zlib.crc32(r[:64000]), "%08x" % zlib.crc32(r[64000:]))
-        if refcrcs != crcs:
+        skip = LIGHTED if i == 0 else set()
+        lit = sum(1 for o in skip if h[o] != r[o])
+        if skip:
+            print("screencheck: %s: screen 0, the sign-on: IntroScreen's %d lights (%d pixels) left out, %d of them "
+                  "differing" % (name, len(LIGHTS), len(skip), lit))
+        if refcrcs != crcs and not skip:
             print("screencheck: %s: screen %d (chunk %d) differs: the host's page and palette %s %s, the reference's "
                   "%s %s" % ((name, i, chunk) + crcs + refcrcs))
             bad += 1
         seen = 0
         pixels = 0
         for o in range(64000):
-            if h[o] != r[o]:
+            if h[o] != r[o] and o not in skip:
                 pixels += 1
                 if seen < FIRST:
                     print("screencheck: %s: screen %d (%d, %d): the host's entry %d, the reference's %d"
@@ -243,15 +265,15 @@ def refcheck(name, hostout, hostdir, refdir):
             print("screencheck: %s: screen %d palette entry %d: the host's %d %d %d, the reference's %d %d %d"
                   % ((name, i, e) + tuple(h[64000 + 3 * e:64003 + 3 * e]) + tuple(r[64000 + 3 * e:64003 + 3 * e])))
         if pixels or entries:
-            print("screencheck: %s: screen %d: %d of 64,000 pixels and %d of 256 palette entries differ"
-                  % (name, i, pixels, len(entries)))
+            print("screencheck: %s: screen %d: %d of %d pixels and %d of 256 palette entries differ"
+                  % (name, i, pixels, 64000 - len(skip), len(entries)))
             bad += 1
     if len(host) > 1 and len({e[1] for e in host.values()}) < 2:
         print("screencheck: %s: every page's CRC is the same on the host: a compare of nothing" % name)
         bad += 1
     if bad:
         fail("%s: %d problems: the host's screens are not id's" % (name, bad))
-    print("screencheck: %s: %d screens, the host's the reference's in every pixel and palette entry: %s"
+    print("screencheck: %s: %d screens, the host's the reference's in every pixel compared and palette entry: %s"
           % (name, len(host), ", ".join("%d %s" % (i, host[i][1]) for i in sorted(host))))
 
 

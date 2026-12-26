@@ -114,7 +114,8 @@ decision 9 on its plan, and review V1). The goldens' own build has no such defin
   the DAC's 768 bytes, 6 bits each, read by id's own `VL_GetPalette`; the same file the host's `-ooshot` writes.
   After screen N it ends, by id's `Quit`;
 - at `FinishSignon`'s wait for a key, the sign-on, its bar and "Press a key" drawn, is screen 0, as the port counts
-  it: `SHOT0.BIN`, the same way;
+  it: `SHOT0.BIN`, the same way. id's `IntroScreen` lights it from DOSBox-X's machine (a mouse, XMS, more memory),
+  so the compare leaves those 35 lights out (`tools/screencheck.py`'s `LIGHTS`);
 - the main menu counts the items `MainMenu` has, `quit + 1` (9: this build has no "Read This!"), as the port does
   (`WL_MENU.C`, marked). id's 10 made `DrawMenu` print a tenth item read past the array, which shows what the linker
   put there, so it differs from build to build (W5, issue 14, the owner's decision). The goldens' build keeps id's
