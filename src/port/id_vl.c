@@ -57,7 +57,7 @@ static int		shotsignon;			/* -ooshot 0: the sign-on */
 static unsigned	screen, label;		/* the screens shown so far, the last picture chunk drawn */
 static unsigned	shown, shownrow;	/* the page shown and its first row */
 int			oo2_help;				/* -oohelp */
-static unsigned	keyscreen, keycode;	/* -ookey I K, or 0 */
+static unsigned	keyscreen, keycode;	/* -ookey I K (I 1 to 32: never the sign-on, screen 0), or 0: no key */
 static int		readmap;			/* the plane peekb reads (VL_VGAReadMap), 0 as the BIOS's mode 13h leaves it */
 static byte		*signonblock;		/* SIGNON.BIN, until MML_UseSpace */
 
@@ -552,7 +552,7 @@ int OO2_ScreenOption (int argc, char **argv)
 int OO2_ScreenOptionsBad (void)
 {
 	return ((shots || shotsignon) && !oo2_screens) || (oo2_screens < 32 && (shots >> oo2_screens))
-		|| keyscreen >= (unsigned)oo2_screens || (oo2_help && oo2_screens != 1);
+		|| (keyscreen && keyscreen >= (unsigned)oo2_screens) || (oo2_help && oo2_screens != 1);
 }
 
 /* The card's record of a screen's draw starts here when no fade-out comes before it (-oohelp) */
