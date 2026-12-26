@@ -18,9 +18,10 @@
  *   id's GameLoop on that level, its state at load and a tic later, which ends by OO2_Finish.
  * - Given -oodemos N (1 to 4), and -oodump D S with it (W4, #13; taken out too), it then returns to id's main, whose
  *   DemoLoop plays the first N of id's demos with the golden checksums (src/oo2/demos.c), which end by OO2_Finish.
- * - Given -ooscreens N, and -ooshot I... with it (W5, #14; taken out too), it goes on into id's attract loop, prints
- *   each of the first N screens it shows (src/port/id_vl.c), holds screen I on the screen for oo2-test
- *   (src/oo2/screen.c), and ends after screen N by OO2_Finish.
+ * - Given -ooscreens N, and -ooshot I... and -ookey I K with it (W5, #14; taken out too), it goes on into id's
+ *   attract loop, prints each of the first N screens it shows (src/port/id_vl.c), holds screen I on the screen for
+ *   oo2-test (src/oo2/screen.c), presses scan code K once screen I is shown, and ends after screen N by
+ *   OO2_Finish. With -oohelp and -ooscreens 1 it shows id's help screens instead, and ends at their first page.
  * - Given -oocrctest (W4, #13; alone), it compares the CRC's assembly with its C reference instead
  *   (src/oo2/crctest.c), in place of id's start-up, and ends.
  * - What it prints reaches COM1 (src/oo2/oosay.c). A line "wolf: FAIL" fails the card's test, after the line that
@@ -150,6 +151,12 @@ void OO2_Started (void)
 	}
 	if (oo2_level >= 0)
 		OO2_Level ();
+	if (oo2_help)	/* -oohelp: id's help screens; -ooscreens 1 ends at their first page */
+	{
+		OO2_ScreenTimeFrom ();	/* its draw time from here: no fade-out comes before it */
+		HelpScreens ();
+		OO2_Stop ("HelpScreens returned before its first page was shown");
+	}
 	if (oo2_demos || oo2_screens || !sums)	/* id's DemoLoop plays the demos (src/oo2/demos.c), or its attract loop
 											   runs: forever, or to -ooscreens' last screen */
 		return;
@@ -238,8 +245,9 @@ int main (int argc, char **argv)
 			caps.version & 0xFF, caps.os_version >> 8, caps.os_version & 0xFF, caps.flags, caps.vid_fw >> 8,
 			caps.vid_fw & 0xFF);
 
-	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums, -oolevel, -oodemos, -oodump, -ooscreens, -ooshot and
-													   -oocrctest are the port's: id never sees them */
+	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums, -oolevel, -oodemos, -oodump, -ooscreens, -ooshot,
+													   -ookey, -oohelp and -oocrctest are the port's: id never
+													   sees them */
 		if (!strcmp (argv[e], "-oodemos"))
 		{
 			oo2_demos = e + 1 < (unsigned)argc ? atoi (argv[e + 1]) : 0;
@@ -262,9 +270,9 @@ int main (int argc, char **argv)
 		}
 		else if ((v = OO2_ScreenOption (argc - (int)e, argv + e)) > 0)
 			e += v - 1;
-		else if (!strcmp (argv[e], "-ooscreens") || !strcmp (argv[e], "-ooshot"))
+		else if (!strcmp (argv[e], "-ooscreens") || !strcmp (argv[e], "-ooshot") || !strcmp (argv[e], "-ookey"))
 		{
-			fail ("-ooscreens takes N (1 to 32), -ooshot I... (each 1 to 32)");
+			fail ("-ooscreens takes N (1 to 32), -ooshot I... (each 1 to 32), -ookey I K (a screen, a scan code)");
 			return 1;
 		}
 		else if (!strcmp (argv[e], "-oosums"))
@@ -295,7 +303,7 @@ int main (int argc, char **argv)
 	}
 	if (OO2_ScreenOptionsBad ())
 	{
-		fail ("-ooshot needs -ooscreens, past each screen it names");
+		fail ("-ooshot and -ookey need -ooscreens, past each screen they name; -oohelp needs -ooscreens 1");
 		return 1;
 	}
 	if (oo2_screens && (sums || oo2_level >= 0 || oo2_demos))

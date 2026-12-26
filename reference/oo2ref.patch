@@ -546,7 +546,7 @@ index e1b2707..ffa2781 100644
  //
  // free graphics
 diff --git a/WOLFSRC/ID_IN.C b/WOLFSRC/ID_IN.C
-index 3195afd..6c3f94d 100644
+index 3195afd..26142fd 100644
 --- a/WOLFSRC/ID_IN.C
 +++ b/WOLFSRC/ID_IN.C
 @@ -30,7 +30,11 @@
@@ -685,7 +685,17 @@ index 3195afd..6c3f94d 100644
  
  	*xp = x;
  	*yp = y;
-@@ -961,7 +1029,11 @@ byte	IN_MouseButtons (void)
+@@ -895,6 +963,9 @@ boolean IN_CheckAck (void)
+ //
+ // see if something has been pressed
+ //
++#ifdef OO2REF_SHOTS	/* OO-2 reference: the screens (oo2ref_shots.c): -ookey's key, pressed once its screen is shown */
++	{ int oo2ref_shots_key (void); int k = oo2ref_shots_key (); if (k) LastScan = k; }
++#endif
+ 	if (LastScan)
+ 		return true;
+ 
+@@ -961,7 +1032,11 @@ byte	IN_MouseButtons (void)
  	if (MousePresent)
  	{
  		Mouse(MButtons);
@@ -2525,7 +2535,7 @@ index 20d7899..1bd891f 100644
  			if (rndval == 1)		// entire sequence has been completed
  				return false;
 diff --git a/WOLFSRC/ID_VL.C b/WOLFSRC/ID_VL.C
-index 8022943..5af2ff3 100644
+index 8022943..97e3b35 100644
 --- a/WOLFSRC/ID_VL.C
 +++ b/WOLFSRC/ID_VL.C
 @@ -25,7 +25,12 @@ unsigned	bordercolor;
@@ -2642,7 +2652,17 @@ index 8022943..5af2ff3 100644
  
  	VL_WaitVBL(1);
  	VL_GetPalette (&palette1[0][0]);
-@@ -568,10 +610,14 @@ void VL_TestPaletteSet (void)
+@@ -528,6 +570,9 @@ void VL_FadeIn (int start, int end, byte far *palette, int steps)
+ //
+ 	VL_SetPalette (palette);
+ 	screenfaded = false;
++#ifdef OO2REF_SHOTS	/* OO-2 reference: the screens (oo2ref_shots.c): a screen is shown, as the port counts them */
++	{ void oo2ref_shots_shown (void); oo2ref_shots_shown (); }
++#endif
+ }
+ 
+ 
+@@ -568,10 +613,14 @@ void VL_TestPaletteSet (void)
  
  void VL_ColorBorder (int color)
  {
@@ -2657,7 +2677,7 @@ index 8022943..5af2ff3 100644
  	bordercolor = color;
  }
  
-@@ -664,7 +710,12 @@ void VL_Hlin (unsigned x, unsigned y, unsigned width, unsigned color)
+@@ -664,7 +713,12 @@ void VL_Hlin (unsigned x, unsigned y, unsigned width, unsigned color)
  
  void VL_Vlin (int x, int y, int height, int color)
  {
@@ -2670,7 +2690,7 @@ index 8022943..5af2ff3 100644
  
  	mask = pixmasks[x&3];
  	VGAMAPMASK(mask);
-@@ -761,6 +812,9 @@ void VL_MemToLatch (byte far *source, int width, int height, unsigned dest)
+@@ -761,6 +815,9 @@ void VL_MemToLatch (byte far *source, int width, int height, unsigned dest)
  		VGAMAPMASK(mask);
  		mask <<= 1;
  
@@ -2680,7 +2700,7 @@ index 8022943..5af2ff3 100644
  asm	mov	cx,count
  asm mov ax,SCREENSEG
  asm mov es,ax
-@@ -769,6 +823,7 @@ asm	lds	si,[source]
+@@ -769,6 +826,7 @@ asm	lds	si,[source]
  asm	rep movsb
  asm mov	ax,ss
  asm	mov	ds,ax
@@ -2688,7 +2708,7 @@ index 8022943..5af2ff3 100644
  
  		source+= count;
  	}
-@@ -790,7 +845,13 @@ asm	mov	ds,ax
+@@ -790,7 +848,13 @@ asm	mov	ds,ax
  
  void VL_MemToScreen (byte far *source, int width, int height, int x, int y)
  {
@@ -2702,7 +2722,7 @@ index 8022943..5af2ff3 100644
  	int		plane;
  
  	width>>=2;
-@@ -825,7 +886,13 @@ void VL_MemToScreen (byte far *source, int width, int height, int x, int y)
+@@ -825,7 +889,13 @@ void VL_MemToScreen (byte far *source, int width, int height, int x, int y)
  
  void VL_MaskedToScreen (byte far *source, int width, int height, int x, int y)
  {
@@ -2716,7 +2736,7 @@ index 8022943..5af2ff3 100644
  	byte	far *maskptr;
  	int		plane;
  
-@@ -863,6 +930,22 @@ void VL_LatchToScreen (unsigned source, int width, int height, int x, int y)
+@@ -863,6 +933,22 @@ void VL_LatchToScreen (unsigned source, int width, int height, int x, int y)
  	VGAWRITEMODE(1);
  	VGAMAPMASK(15);
  
@@ -2739,7 +2759,7 @@ index 8022943..5af2ff3 100644
  asm	mov	di,[y]				// dest = bufferofs+ylookup[y]+(x>>2)
  asm	shl	di,1
  asm	mov	di,[WORD PTR ylookup+di]
-@@ -889,6 +972,7 @@ asm	jnz	drawline
+@@ -889,6 +975,7 @@ asm	jnz	drawline
  
  asm	mov	ax,ss
  asm	mov	ds,ax
@@ -2747,7 +2767,7 @@ index 8022943..5af2ff3 100644
  
  	VGAWRITEMODE(0);
  }
-@@ -960,7 +1044,13 @@ asm	mov	ds,ax
+@@ -960,7 +1047,13 @@ asm	mov	ds,ax
  void VL_DrawTile8String (char *str, char far *tile8ptr, int printx, int printy)
  {
  	int		i;
@@ -2761,7 +2781,7 @@ index 8022943..5af2ff3 100644
  
  	dest = MK_FP(SCREENSEG,bufferofs+ylookup[printy]+(printx>>2));
  
-@@ -1016,6 +1106,19 @@ void VL_DrawLatch8String (char *str, unsigned tile8ptr, int printx, int printy)
+@@ -1016,6 +1109,19 @@ void VL_DrawLatch8String (char *str, unsigned tile8ptr, int printx, int printy)
  	{
  		src = tile8ptr + (*str<<4);		// each character is 16 latch bytes
  
@@ -2781,7 +2801,7 @@ index 8022943..5af2ff3 100644
  asm	mov	si,[src]
  asm	mov	di,[dest]
  asm	mov	dx,[linewidth]
-@@ -1050,6 +1153,7 @@ asm	add	di,dx
+@@ -1050,6 +1156,7 @@ asm	add	di,dx
  
  asm	mov	ax,ss
  asm	mov	ds,ax
@@ -3776,7 +3796,7 @@ index 437793f..e6542a7 100644
  #ifdef DEMOSEXTERN
  	UNCACHEGRCHUNK(dems[demonumber]);
 diff --git a/WOLFSRC/WL_MAIN.C b/WOLFSRC/WL_MAIN.C
-index 8f80eb8..40938cb 100644
+index 8f80eb8..8d840fc 100644
 --- a/WOLFSRC/WL_MAIN.C
 +++ b/WOLFSRC/WL_MAIN.C
 @@ -782,8 +782,10 @@ void FinishSignon (void)
@@ -3861,11 +3881,13 @@ index 8f80eb8..40938cb 100644
  		gotoxy(1,24);
  		#endif
  //asm	mov	bh,0
-@@ -1444,6 +1470,21 @@ void    DemoLoop (void)
+@@ -1444,6 +1470,23 @@ void    DemoLoop (void)
  	}
  
  
-+#ifdef OO2REF	/* OO-2 reference: headless: id's four demos in the attract loop's order, then quit */
++#ifdef OO2REF_SHOTS	/* OO-2 reference: the screens (oo2ref_shots.c): id's own attract loop, below, or its help screens */
++	{ void oo2ref_shots_start (void); oo2ref_shots_start (); }
++#elif defined (OO2REF)	/* OO-2 reference: headless: id's four demos in the attract loop's order, then quit */
 +	{
 +		void oo2ref_golden_close (void);
 +

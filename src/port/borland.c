@@ -136,9 +136,11 @@ void _dos_gettime (struct dostime_t *t)
 	memset (t, 0, sizeof *t);
 }
 
+/* The VGA's memory reads as the screen (src/port/id_vl.c: FinishSignon's bar colour); the BIOS's data reads 0 */
 unsigned char peekb (unsigned seg, unsigned off)
 {
-	(void)seg, (void)off;
+	if (seg == 0xa000)
+		return OO2_VGAPeek ((uint16_t)off);
 	return 0;
 }
 

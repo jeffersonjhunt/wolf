@@ -80,8 +80,10 @@ this repo's issues 1 ("Open questions for the owner") and 8 (the plan).
    recommended, no Borland — use gcc-ia16"). The OO-2 build plays the same demos and prints its checksums on COM1,
    and `oo2-test` compares them. If any tic differs, the run fails.
 2. **Pixels.** `oo2-test`'s `pixel` and `screen` checks on fixed frames: the title, a menu, and a demo's first
-   frame at a set view size. The reference images come from the host build's renderer. Every check samples points
-   whose colours differ (CLAUDE.md, "What verify means here").
+   frame at a set view size. The reference images come from the host build's renderer, and the host's 2D screens
+   are held in every pixel to id's own VGA code's, the reference build's screens read back from DOSBox-X's VGA (the
+   owner's decision 9 on the W5 plan, issue 14). Every check samples points whose colours differ (CLAUDE.md, "What
+   verify means here").
 3. **Sound.** Tests can't hear. The game counts what it started (effects per id, songs) and prints the counts.
 4. **Speed is measured, not pinned:** frames a second and the time spent in each part of a frame, reported in each
    unit's pull request.

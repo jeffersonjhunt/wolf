@@ -3,7 +3,7 @@
  * the reference as it is, so both write the same GOLDEN.TXT).
  *
  *   wolf3d [-oodemos N] [-oostates] [-oostop DEMO STEP] [-ooready] [-oosums] [-oolevel E M | -oolevel all]
- *          [-ooscreens N [-ooshot I...]] [id's options]
+ *          [-ooscreens N [-ooshot I...] [-ookey I K] [-oohelp]] [id's options]
  *
  * runs id's headless DemoLoop (OO2_GOLDEN: the four demos, then quit) in the current folder, which holds the game
  * data; GOLDEN.TXT and TABLES.BIN are written there. -oodemos N plays only the first N of them (1 to 4), as the card
@@ -13,7 +13,9 @@
  * -oosums does the same, and after the ready line prints the data sums (src/port/sums.c), as the card does;
  * -oolevel does the same, then runs the level mode (src/port/level.c), as the card does. -ooscreens N runs id's own
  * attract loop instead of the golden demos, as the card does with no option, and prints each of the first N screens
- * it shows, then ends; -ooshot I... writes screen I to SHOTi.BIN too (src/port/id_vl.c, src/host/screen.c; W5, #14).
+ * it shows, then ends; -ooshot I... writes screen I to SHOTi.BIN too (src/port/id_vl.c, src/host/screen.c; W5, #14),
+ * -ookey I K presses scan code K once screen I is shown, and -oohelp (with -ooscreens 1) shows id's help screens
+ * in place of the attract loop, to their first page.
  * The golden hooks do nothing then: the attract loop's demos make no GOLDEN.TXT.
  */
 #include "WL_DEF.H"
@@ -88,6 +90,11 @@ void jabhack2 (void) {}
    with -oolevel the level mode, which ends by OO2_Finish */
 void OO2_Started (void)
 {
+	if (oo2_help)	/* -oohelp: id's help screens; -ooscreens 1 ends at their first page */
+	{
+		HelpScreens ();
+		OO2_Stop ("HelpScreens returned before its first page was shown");
+	}
 	if (!ready)
 		return;
 	OO2_Ready ();
@@ -160,9 +167,10 @@ int main (int argc, char **argv)
 			oo2_demos = 0;
 			i += k - 1;
 		}
-		else if (!strcmp (argv[i], "-ooscreens") || !strcmp (argv[i], "-ooshot"))
+		else if (!strcmp (argv[i], "-ooscreens") || !strcmp (argv[i], "-ooshot") || !strcmp (argv[i], "-ookey"))
 		{
-			fprintf (stderr, "oo2: -ooscreens takes N (1 to 32), -ooshot I... (each 1 to 32)\n");
+			fprintf (stderr, "oo2: -ooscreens takes N (1 to 32), -ooshot I... (each 1 to 32), -ookey I K (a screen, a "
+					 "scan code)\n");
 			return 2;
 		}
 		else if (!strcmp (argv[i], "-ooready"))
@@ -184,7 +192,8 @@ int main (int argc, char **argv)
 			argv[n++] = argv[i];
 	if (OO2_ScreenOptionsBad ())
 	{
-		fprintf (stderr, "oo2: -ooshot needs -ooscreens, past each screen it names\n");
+		fprintf (stderr, "oo2: -ooshot and -ookey need -ooscreens, past each screen they name; -oohelp needs "
+				 "-ooscreens 1\n");
 		return 2;
 	}
 	_argc = n;

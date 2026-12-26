@@ -1,0 +1,22 @@
+# W5 (#14, the owner's decision 10 on its plan): the help screens. The card boots, and -oohelp shows id's
+# HelpScreens right after id's start-up, in place of the attract loop: ShowArticle lays out the first page of the
+# help text (CacheLayoutGraphics, the card's first run of CA_CacheMarks over the expanded pictures) and fades it in,
+# screen 1. -ooscreens 1 prints it and ends; -ooshot 1 holds it on the screen, kept here as a picture. make test runs
+# the host build with what the line below types and compares the two, as for test/screens.test
+# (tools/screencheck.py list and shot). Any "wolf: FAIL" line fails the test, as does a stack that overflowed.
+#
+# The screens, as the host's run shows them, by their labels (GFXV_WL6.H), which screencheck holds the lists to:
+# screens: 1 H_BOTTOMINFOPIC
+fail wolf: FAIL
+fail stack: overflow
+# COM1's prompt, then the screen's: the card's Startup makes WOLF: current, where WOLF3D.APP is
+wait SYSTEM:/>
+wait-screen WOLF:/>
+usb WOLF3D -oohelp -ooscreens 1 -ooshot 1\r
+wait wolf: OOGS
+# the shot: the card holds the screen 2,000 ms of its time once it says so; 200 ms on, the last finished frame is it
+wait wolf: shot 1
+sleep 200
+screen build/shot-help1.ppm
+# then the stack's report, by its last word, as test/wolf.test waits for it
+wait above)

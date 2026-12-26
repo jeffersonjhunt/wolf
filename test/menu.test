@@ -1,0 +1,23 @@
+# W5 (#14, the owner's decision 9 on its plan): the main menu. The card boots and runs id's attract loop as
+# test/screens.test does, and -ookey 2 57 presses the space bar (scan code 57, sc_Space) once the title, screen 2,
+# is shown: id's own way in. DemoLoop fades out and calls US_ControlPanel, which draws the main menu and fades it in,
+# screen 3. -ooscreens 3 prints the three screens and ends after the menu; -ooshot 3 holds it on the screen, kept
+# here as a picture. make test runs the host build with what the line below types and compares the two, as for
+# test/screens.test (tools/screencheck.py list and shot). Any "wolf: FAIL" line fails the test, as does a stack
+# that overflowed.
+#
+# The screens, as the host's run shows them, by their labels (GFXV_WL6.H), which screencheck holds the lists to:
+# screens: 1 PG13PIC 2 TITLEPIC 3 C_OPTIONSPIC
+fail wolf: FAIL
+fail stack: overflow
+# COM1's prompt, then the screen's: the card's Startup makes WOLF: current, where WOLF3D.APP is
+wait SYSTEM:/>
+wait-screen WOLF:/>
+usb WOLF3D -ookey 2 57 -ooscreens 3 -ooshot 3\r
+wait wolf: OOGS
+# the shot: the card holds the screen 2,000 ms of its time once it says so; 200 ms on, the last finished frame is it
+wait wolf: shot 3
+sleep 200
+screen build/shot-menu3.ppm
+# then the stack's report, by its last word, as test/wolf.test waits for it
+wait above)

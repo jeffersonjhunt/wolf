@@ -28,10 +28,16 @@
  * I from 1, CHUNK the last picture chunk VL_MemToScreen drew before it (TITLEPIC is 87: GFXV_WL6.H), PAGE a CRC-32
  * of the page shown (its 200 rows, 64,000 palette indexes) and PALETTE one of the palette as set (768 bytes), and
  * the program ends after screen N. With -ooshot I... the platform keeps screen I too (OO2_Shot): the host as
- * SHOTi.BIN in its folder, the card on its screen for oo2-test to capture. The card also prints how long each
- * screen took to draw and to fade in, a record never compared:
+ * SHOTi.BIN in its folder, the card on its screen for oo2-test to capture. With -ookey I K, scan code K is pressed
+ * once screen I is shown (src/port/input.c: the next IN_CheckAck finds it), as id's own way into the menu is a key
+ * at the title; with -oohelp the program shows id's help screens after its start-up, in place of the attract loop,
+ * and their first page is screen 1 (the owner's decision 10). The card also prints how long each screen took to
+ * draw and to fade in, a record never compared:
  *
  *     wolf: screen I time: drawn D ms, faded F ms         D from the last fade-out's end to the fade-in's start
+ *
+ * reference/oo2ref_shots.c keeps the same screens from id's own VGA code (make refshots), and make hosttest holds
+ * the host's to them (tools/screencheck.py ref).
  */
 #ifndef OO2_HOST
 #include <os.h>			/* tm_ms: the machine's clock, for the records */
@@ -47,6 +53,10 @@ int			oo2_screens;			/* -ooscreens N, or 0 */
 static uint32_t	shots;				/* -ooshot I...: bit I - 1, I 1 to 32 */
 static unsigned	screen, label;		/* the screens shown so far, the last picture chunk drawn */
 static unsigned	shown, shownrow;	/* the page shown and its first row */
+int			oo2_help;				/* -oohelp */
+static unsigned	keyscreen, keycode;	/* -ookey I K, or 0 */
+static int		readmap;			/* the plane peekb reads (VL_VGAReadMap), 0 as the BIOS's mode 13h leaves it */
+static byte		*signonblock;		/* SIGNON.BIN, until MML_UseSpace */
 
 /* The palette as id set it, 6 bits a channel, and the card's 12-bit words for a set and a fade's ends: on the
    heap, off the data bank */
@@ -117,7 +127,7 @@ void VL_Shutdown (void) {}
 void VL_TestPaletteSet (void) {}
 void VL_VGAWriteMode (int16_t x) { (void)x; }
 void VL_VGAMapMask (int16_t x) { (void)x; }
-void VL_VGAReadMap (int16_t x) { (void)x; }
+void VL_VGAReadMap (int16_t x) { readmap = x & 3; }
 
 /* Mode 13h unchained, at linewidth 80 (VL_SetLineWidth (40)): the platform's four surfaces, cleared, page 0 shown */
 void VL_SetVGAPlaneMode (void)
@@ -141,6 +151,35 @@ void VL_SetVGAPlaneMode (void)
 		ylookup[i] = i * linewidth;
 	OO2_ScreenStart ();
 	shown = shownrow = 0;
+}
+
+/* SIGNON.OBJ's picture, which id linked into its program (introscn): 64,000 bytes in rows, too many for the card's
+   data bank, so a file of the bundle, SIGNON.BIN (tools/omfdata.py), read into a block for SignonScreen to draw
+   (W5, #14: the owner's decision 11). MML_UseSpace lets it go, where id gave the picture's memory back. */
+byte *OO2_Signon (void)
+{
+	int		file = open ("SIGNON.BIN", O_RDONLY | O_BINARY);
+
+	if (file == -1 || filelength (file) != 64000l)
+		OO2_Stop ("SignonScreen: SIGNON.BIN is missing or isn't 64,000 bytes");
+	signonblock = malloc (64000u);
+	if (!signonblock || OO2_FileRead (file, signonblock, 64000u) != 64000l)
+		OO2_Stop ("SignonScreen: SIGNON.BIN can't be read");
+	close (file);
+	return signonblock;
+}
+
+void OO2_SignonFree (void)
+{
+	free (signonblock);
+	signonblock = NULL;
+}
+
+/* peekb (0xa000, ofs): the byte the VGA would give at id's offset ofs, the pixel of the plane VL_VGAReadMap chose
+   (FinishSignon's bar takes its colour so, from the sign-on's top left) */
+byte OO2_VGAPeek (uint16_t ofs)
+{
+	return *OO2_ScreenPixel (ofs, (uint16_t)readmap, 0);
 }
 
 /*
@@ -473,6 +512,21 @@ int OO2_ScreenOption (int argc, char **argv)
 		oo2_screens = n;
 		return 2;
 	}
+	if (argc >= 3 && !strcmp (argv[0], "-ookey"))
+	{
+		i = atoi (argv[1]);
+		n = atoi (argv[2]);
+		if (i < 1 || i > 32 || n < 1 || n > 127)
+			return 0;
+		keyscreen = (unsigned)i;
+		keycode = (unsigned)n;
+		return 3;
+	}
+	if (!strcmp (argv[0], "-oohelp"))
+	{
+		oo2_help = 1;
+		return 1;
+	}
 	if (argc >= 2 && !strcmp (argv[0], "-ooshot"))
 	{
 		for (i = 1; i < argc && isdigit ((unsigned char)argv[i][0]); i++)
@@ -487,10 +541,20 @@ int OO2_ScreenOption (int argc, char **argv)
 	return 0;
 }
 
-/* A shot asked for past the screens counted would never come */
+/* A shot or a key asked for past the screens counted would never come, and the help's first page is its only
+   screen: id's ShowArticle then waits on LastScan itself */
 int OO2_ScreenOptionsBad (void)
 {
-	return (shots && !oo2_screens) || (oo2_screens < 32 && (shots >> oo2_screens));
+	return (shots && !oo2_screens) || (oo2_screens < 32 && (shots >> oo2_screens)) || keyscreen >= (unsigned)oo2_screens
+		|| (oo2_help && oo2_screens != 1);
+}
+
+/* The card's record of a screen's draw starts here when no fade-out comes before it (-oohelp) */
+void OO2_ScreenTimeFrom (void)
+{
+#ifndef OO2_HOST
+	fadedout = tm_ms ();
+#endif
 }
 
 /* VL_FadeIn's end: a screen is shown */
@@ -513,6 +577,8 @@ void OO2_ScreenShown (void)
 #endif
 	if (shots >> (screen - 1) & 1)
 		OO2_Shot (screen, OO2_Pixels (shown) + shownrow * OO2_PITCH, palette);
+	if (screen == keyscreen)
+		OO2_PressKey (keycode);
 	if (screen == (unsigned)oo2_screens)
 		OO2_Finish ();
 }

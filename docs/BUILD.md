@@ -16,12 +16,13 @@ branch's end: its command, and where it runs, are in [../CLAUDE.md](../CLAUDE.md
 | `make data` | fetches the game data into `private/` and checks it (below); fetches nothing if `private/` already matches |
 | `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
-| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then `test/screens.test` (transcript in `build/screens.log`), and compares the card's screens with the host build's, by their CRCs and two pictures in every pixel (`tools/screencheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
+| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then the screens' tests, `test/screens.test`, `test/menu.test` and `test/help.test` (transcripts in `build/screens.log`, `build/menu.log` and `build/help.log`), and compares each card's screens with the host build's, by their CRCs and pictures in every pixel (`tools/screencheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
 | `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
-| `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([host.md](host.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos") |
+| `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([host.md](host.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos"); `hosttest` also holds the host's screens to the reference's (below, "The reference's screens") |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
 | `make enumcheck` | oocc and the host compiler agree on the size and signedness of each of id's enum types (`tools/enumcheck.py`) |
 | `make golddump` | the reference again, with each step's bytes, into `build/golddump/`, which `make hosttest` needs to say what differs. Needs Docker and the game data |
+| `make refshots` | the reference again, with its screens: id's own VGA code in DOSBox-X draws each screen the screens' tests reach, kept in `build/refshots/` and checked against `reference/shots.sha256`, which `make hosttest` needs (below, "The reference's screens"). Needs Docker and the game data |
 | `make audit16` | the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker; [audit16.md](audit16.md)) |
 | `make timing`, `make atanref` | the reference built with its timing log, and its own atan2 against the port's (the Makefile's header; neither is in the gate) |
 | `make clean` | removes `build/` |
@@ -143,20 +144,29 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   `gsl_copy`, `gsd_layer`, `gsd_vsync`, `gsd_palette` and `gsd_fade`), and on the host four surfaces in memory
   (`src/host/screen.c`). id's palette is `GAMEPAL.OBJ`'s 768 bytes, and the sign-on picture `SIGNON.OBJ`'s
   64,000, written by `tools/omfdata.py` into `build/` (`build/host/gen/gamepal.c` for both builds, and
-  `build/SIGNON.BIN`, which W5's second pull request draws; until then `SignonScreen` leaves it out, marked).
+  `build/SIGNON.BIN`, a file of the bundle and of the host's run folders: SIGNON.OBJ's picture is too big for the
+  card's data bank). `SignonScreen` draws it as id did, by `VL_MemToScreen`, from `OO2_Signon` (one marked line),
+  whose block `MML_UseSpace` lets go, where id gave the picture's memory back (W5's second pull request, the
+  owner's decision 11). `peekb (0xa000, offset)` reads the screen: the pixel of the plane `VL_VGAReadMap` chose, so
+  `FinishSignon`'s bar takes its colour from the sign-on's top left, as on id's VGA.
   `CA_CacheScreen` draws through `VL_MemToScreen`, so `OO2_VGAMemory` is never given a screen and still stops the
   program (S1's note on issue 14).
 - **With no option, `WOLF3D` runs id's attract loop** (W5, the owner's decision 8): the sign-on, the PG-13 screen,
   the title, the credits, the high scores and demo 0, on the virtual clock (below), forever. Run by hand, the screens
   pass as fast as they are drawn and faded.
-- **The screens** (`-ooscreens N`, with `-ooshot I...`, on both builds; W5, the owner's decision 9). The program
+- **The screens** (`-ooscreens N`, with `-ooshot I...`, `-ookey I K` or `-oohelp`, on both builds; W5, the owner's
+  decisions 9 and 10). The program
   runs the attract loop and counts each screen it shows by id's `VL_FadeIn`, to N (1 to 32), then ends. For each it
   prints `wolf: screen I CHUNK PAGE PALETTE`: the last picture chunk drawn (`GFXV_WL6.H`'s number), a CRC-32 of the
   page shown (its 64,000 palette indexes) and one of id's palette as set (768 bytes). The card also prints each
   screen's time, a record never compared: `wolf: screen I time: drawn D ms, faded F ms` (from the fade out before it
   to its fade in, and the fade in itself). At a screen named by `-ooshot`, the host writes `SHOTi.BIN` (the page,
   then the palette), and the card prints `wolf: shot I` and holds the screen for 2 seconds of the machine's time,
-  for `oo2-test`'s `screen` step. `-ooscreens` goes alone: not with `-oosums`, `-oolevel` or `-oodemos`.
+  for `oo2-test`'s `screen` step. With `-ookey I K`, scan code K is pressed once screen I is shown: the next
+  `IN_CheckAck` finds it in `LastScan`, as if the keyboard's interrupt had put it there (`src/port/input.c`), which
+  is id's own way from the title into the menu (`-ookey 2 57`, the space bar). With `-oohelp` (and `-ooscreens 1`)
+  the program shows id's `HelpScreens` once its start-up is done, in place of the attract loop, and the help's first
+  page is screen 1. `-ooscreens` goes alone: not with `-oosums`, `-oolevel` or `-oodemos`.
 - **With `-oosums` the card stops once id's start-up is done** (W2). id's main runs `CheckForEpisodes`, then `InitGame` in full:
   the memory and page managers, the sound model, the cache manager's start (the headers, the picture table and the
   start font), `ReadConfig`, the tables and the view, the red shifts. Then the platform's `OO2_Started` prints the
@@ -227,7 +237,7 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   `SYSTEM.OOF`. At boot the card's `Startup` mounts it read-only as `WOLF:` and makes it the current folder.
 - On it **`WOLF3D.APP`,** the bundle (spec.md, "What it is"; a folder flagged as one, as DOOM's `DOOM.APP`): the
   program as `COMMAND.816`, its manifest `INFO` (`src/oo2/INFO`: `NAME`, `CREATOR`, `REQUIRES` and `COMMAND`),
-  `WOLFTAB.BIN`, and the data files. These are the eight `.WL6` files, except that in place of `VGAGRAPH`, `VGAHEAD`
+  `WOLFTAB.BIN`, `SIGNON.BIN` (the sign-on picture, above), and the data files. These are the eight `.WL6` files, except that in place of `VGAGRAPH`, `VGAHEAD`
   and `VGADICT` the bundle has `VGAXGRPH` and `VGAXHEAD`, the pictures expanded (above). The folder's type is `APPL` and its creator `wolf`, a private code, all
   lower case, until the owner's registration of `WOLF` reaches an SDK (the owner's decisions 4 and 5 on issue 11).
   Typing `WOLF3D` runs it: the shell finds `WOLF3D.APP` in the current folder, and the program finds its bundle by
@@ -262,15 +272,35 @@ id's Huffman, and the card reads them from the expanded files, so the compare is
 
 `test/screens.test` boots the card again and types `WOLF3D -ooscreens 5 -ooshot 2 5`: the PG-13 screen, the title,
 the credits, the high scores and the play screen with the status bar, and pictures of the title and the status bar.
-Its `# screens:` line names each screen's picture. `make test` runs the host build with what the test types, in
-`build/host/screens/`. `tools/screencheck.py list` compares the two lists of screens, entry by entry: an entry that
+`test/menu.test` types `WOLF3D -ookey 2 57 -ooscreens 3 -ooshot 3`: the space bar at the title, then the main
+menu, and its picture. `test/help.test` types `WOLF3D -oohelp -ooscreens 1 -ooshot 1`: the help's first page
+(the card's first run of `CA_CacheMarks` over the expanded pictures), and its picture. Each test's `# screens:`
+line names each screen's picture. `make test` runs the host build with what each test types, in
+`build/host/<test>/`. `tools/screencheck.py list` compares the two lists of screens, entry by entry: an entry that
 differs, is missing, is extra or appears twice fails, and so does a screen whose chunk isn't the one the test names,
 on either side, a `wolf: FAIL` line, and a list whose pages' CRCs are all the same (a compare of nothing).
 `tools/screencheck.py shot` compares each picture with the host's `SHOTi.BIN` in every pixel: each of the 64,000
 pixels, through the card's rounding, at all four of its screen pixels (the layer doubles it) in rows 40 to 439, and
 the rows above and below must be entry 0's colour. It names the first differences, then prints the pixels compared,
 how many differ and the colours seen, and it fails on a host picture of fewer than 8 colours or a card picture that
-isn't 640×480. The pictures are made from the game data and stay in `build/`.
+isn't 640×480. The pictures (`build/shot-<test>I.ppm`) are made from the game data and stay in `build/`.
+
+### The reference's screens
+
+The card's screens are checked against the host's, and both are drawn by the port's `src/port/id_vl.c`. So the
+host's are held to id's own (W5's second pull request, the owner's decision 9; review V1 on issue 14): `make
+refshots` builds the reference again with `-DOO2REF_SHOTS` ([../reference/README.md](../reference/README.md), "The
+screens") and runs it in DOSBox-X once for each screens' test, with what the test types less `-ooshot`. id's own
+VGA code draws each screen, and at the end of each `VL_FadeIn`, as the port counts them, the reference keeps the
+page the CRTC shows, read back from the VGA's four planes, and the DAC's palette, as `SHOTi.BIN` in
+`build/refshots/<test>/`: every screen, not only the shots. Their SHA-256s must be `reference/shots.sha256`'s.
+
+`make hosttest` then runs each test's line on the host with every screen kept (`-ooshot 1` to N), in
+`build/host/ref/<test>/`, and `tools/screencheck.py ref` compares the two: each screen's page and palette CRCs
+with the reference's (every screen), and the two files in every one of the 64,000 pixels and the 768 bytes of the
+palette, the first differences named by place and entry. A screen one side has and the other doesn't fails, and so
+do a reference picture of fewer than 8 colours and pages that are all the same (a compare of nothing). `make
+hosttest` fails if `build/refshots/` is missing or older than its inputs (run `make refshots`, under the gate).
 
 `test/level.test` boots the card again and types `WOLF3D -oolevel 0 0`, then waits for the stack's report as
 `test/wolf.test` does. `make test` runs the host build the same way, in `build/host/level/`, with what the test

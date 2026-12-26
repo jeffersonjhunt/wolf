@@ -19,9 +19,9 @@ wait wolf: OOGS
 # each shot: the card holds the screen 2,000 ms of its time once it says so; 200 ms on, the last finished frame is it
 wait wolf: shot 2
 sleep 200
-screen build/shot2.ppm
+screen build/shot-screens2.ppm
 wait wolf: shot 5
 sleep 200
-screen build/shot5.ppm
+screen build/shot-screens5.ppm
 # then the stack's report, by its last word, as test/wolf.test waits for it
 wait above)
