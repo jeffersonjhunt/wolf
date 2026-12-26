@@ -69,19 +69,19 @@ REVIEWED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "oocheck", "
 
 
 def reviewed():
-    """{file: the set of its reviewed lines' text}"""
+    """{file: the set of its reviewed lines' text, each run of whitespace one space (#53: id's lines may hold a tab)}"""
     r = {}
     for l in open(REVIEWED, encoding="utf-8"):
         if l.startswith("#") or "\t" not in l:
             continue
         f, text = l.split("\t")[:2]
-        r.setdefault(f, set()).add(text.strip())
+        r.setdefault(f, set()).add(" ".join(text.split()))
     return r
 
 
 def code(line):
-    """A line's code, a trailing comment left out, as the reviewed list keeps it"""
-    return re.sub(r"\s*(/\*.*?\*/|//.*)\s*$", "", line).strip()
+    """A line's code, a trailing comment left out and each run of whitespace one space, as the reviewed list keeps it"""
+    return " ".join(re.sub(r"\s*(/\*.*?\*/|//.*)\s*$", "", line).split())
 
 
 def where(path):
