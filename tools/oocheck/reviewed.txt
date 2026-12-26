@@ -1,5 +1,6 @@
 # oocheck's reviewed port32 warnings (tools/oocheck.py, #11): FILE, the line's code (a trailing comment left out,
-# each run of whitespace one space, so a tab in id's line is a space here: #53), then "#" and why the value always fits, or why it is what id's own build did, tab-separated. oocc's int, unsigned
+# each run of whitespace one space, so a tab in id's line is a space here: #53), then "#" and why the value always
+# fits, or why it is what id's own build did, tab-separated. oocc's int, unsigned
 # and long are Borland's widths, so each narrowing here is one id's DOS build made too; each was read to see that
 # the value fits, as id meant it to. A port32 warning passes when its line, or an earlier line of the same statement
 # (up to three), is a reviewed line of the file it names. An entry no warning matches fails oocheck: delete it.
