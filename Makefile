@@ -266,8 +266,7 @@ test: $(B)/wolf.img test/wolf.test test/crc.test $(addprefix test/,$(addsuffix .
 	cd $(HOSTREADY) && ../wolf3d -oosums > ready.txt
 	cd $(HOSTLEVEL) && ../wolf3d -oolevel $(LEVEL) > level.txt
 	cd $(HOSTDEMOS) && ../wolf3d -oodemos $(DEMOS) > out.txt
-	for r in $(SHOTRUNS); do (cd $(HB)/$$r && ../wolf3d $$($(call testargs,$$r) | sed 's|^|../|; s|^\.\./||') > screens.txt) \
-		|| exit 1; done
+	for r in $(SHOTRUNS); do a=$$($(call testargs,$$r)) && test -n "$$a" && (cd $(HB)/$$r && ../wolf3d $$a > screens.txt) || exit 1; done
 	$(GATE) $(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
 	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
 	python3 -I tools/sumcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
