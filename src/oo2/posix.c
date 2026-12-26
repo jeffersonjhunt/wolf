@@ -3,7 +3,10 @@
  * didn't build them. From SDK 0.7.0 (oocc 1.13) oodos.lib builds read, write, lseek, unlink, mkdir, rmdir, open and
  * close itself, on one set of descriptors with stdio (oocc#174), and creat is still only declared; the port keeps its
  * own, which the link takes before the library's, with the library's types: read and write return ssize_t, a long
- * (oocc#178). The library's remove calls its own close, so remove is here too, and mkdir.
+ * (oocc#178). On 0.4.0 the library's remove called its own close, and its unlink was in a module (misc.o) with its
+ * own close, so remove, unlink and mkdir are here too. On 0.7.0 unlink is a module of its own and remove imports
+ * only unlink (and stdio's list of open files); the port still keeps its own three, as DOOM's, each one call of
+ * OODOS's (fs_delete, fs_mkdir), so that all of id's file calls are this file's.
  * A descriptor is OODOS's handle plus 2, as the library's stdio numbers its own; 0 to 2 are the console's.
  *
  * id's big transfers don't use read and write: they call OO2_FileRead and OO2_FileWrite (oo2port.h), which are
@@ -93,7 +96,7 @@ int remove (const char* name)
     return fs_delete (name) ? -1 : 0;
 }
 
-/* id's save menu and debug files: the library's is in a module (misc.o) with its own close */
+/* id's save menu and debug files: on 0.4.0 the library's was in a module (misc.o) with its own close (above) */
 int __fastcall__ unlink (const char* name)
 {
     return fs_delete (name) ? -1 : 0;
