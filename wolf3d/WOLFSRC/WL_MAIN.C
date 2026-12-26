@@ -718,6 +718,7 @@ void FinishSignon (void)
 
 	#endif
 
+	OO2_SignonShown ();	/* OO-2: the sign-on is screen 0 for -ooscreens (src/port/id_vl.c) */
 	if (!NoWait)
 		IN_Ack ();
 

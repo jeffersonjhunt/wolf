@@ -13,6 +13,9 @@
  * the DAC's 768 bytes, 6 bits each, read by id's own VL_GetPalette. After screen N it ends, by id's Quit. Every
  * screen is kept, not only the shots: make hosttest compares each with the host's (tools/screencheck.py ref).
  *
+ * The sign-on is screen 0, at FinishSignon's wait for a key (the patch's hook there), as the port counts it: its
+ * SHOT0.BIN is written whatever N is.
+ *
  * -ookey I K presses scan code K once screen I is shown: the first IN_CheckAck after it finds K in LastScan (the
  * patch's hook in ID_IN.C), as if the keyboard's interrupt had put it there. -oohelp runs id's HelpScreens at
  * DemoLoop's start, right after id's start-up, in place of the attract loop: its first page is screen 1.
@@ -103,8 +106,8 @@ static void put (int fd, const byte far *b, unsigned n)
 	}
 }
 
-/* VL_FadeIn's end (the patch): a screen is shown */
-void oo2ref_shots_shown (void)
+/* Screen s, as the VGA shows it, to SHOTs.BIN */
+static void keepscreen (unsigned s)
 {
 	static byte far	row[320];
 	static byte far	pal[768];
@@ -113,15 +116,12 @@ void oo2ref_shots_shown (void)
 	byte far		*vga;
 	int				fd;
 
-	parse ();
-	if (++shown > screens)
-		return;
 	outportb (CRTC_INDEX_PORT, 0x0c);
 	crtc = (unsigned)inportb (CRTC_INDEX_PORT + 1) << 8;
 	outportb (CRTC_INDEX_PORT, 0x0d);
 	crtc |= inportb (CRTC_INDEX_PORT + 1);
 	say ("oo2ref: screen ");
-	sayu (shown);
+	sayu (s);
 	say (" crtc ");
 	sayu (crtc);
 	say (" displayofs ");
@@ -130,9 +130,9 @@ void oo2ref_shots_shown (void)
 
 	strcpy (name, "SHOT");
 	p = name + 4;
-	if (shown >= 10)
-		*p++ = (char)('0' + shown / 10);
-	*p++ = (char)('0' + shown % 10);
+	if (s >= 10)
+		*p++ = (char)('0' + s / 10);
+	*p++ = (char)('0' + s % 10);
 	strcpy (p, ".BIN");
 	fd = open (name, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0666);
 	if (fd < 0)
@@ -167,6 +167,22 @@ void oo2ref_shots_shown (void)
 	put (fd, pal, 768);
 	if (close (fd))
 		Quit ("oo2ref: can't write SHOTi.BIN");
+}
+
+/* FinishSignon's wait (the patch): the sign-on, screen 0 */
+void oo2ref_shots_signon (void)
+{
+	parse ();
+	keepscreen (0);
+}
+
+/* VL_FadeIn's end (the patch): a screen is shown */
+void oo2ref_shots_shown (void)
+{
+	parse ();
+	if (++shown > screens)
+		return;
+	keepscreen (shown);
 	if (shown == screens)
 		Quit ("");
 }

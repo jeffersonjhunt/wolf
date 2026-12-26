@@ -489,7 +489,7 @@ hostunit: $(HB)/wolf3d $(HB)/wolf3d-plain $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN $(HB)
 
 # W1's test (plan step 6, #6): the unit tests, then the four demos on the host, compared with the reference step by
 # step; the first step that differs fails it, with the fields of the state that differ (tools/ref/golddiff.py).
-# Then W5's (#14, review V1): each screens' test's run on the host, with every screen kept (-ooshot 1 to N), against
+# Then W5's (#14, review V1): each screens' test's run on the host, with every screen kept (-ooshot 0 to N), against
 # the reference's screens (make refshots), by CRC and in every pixel and palette entry (tools/screencheck.py ref).
 hosttest: hostunit $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN tools/screencheck.py
 	@$(call current,$(GOLDDUMP)/GOLDEN.BIN,golddump) && cd $(GOLDDUMP) && sha256sum --quiet -c $(CURDIR)/reference/goldens.sha256
@@ -500,7 +500,7 @@ hosttest: hostunit $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN tools/screencheck.py
 	for r in $(SHOTRUNS); do a=$$($(call testargs,$$r) | sed 's/ *-ooshot[ 0-9]*//'); \
 		n=$$(echo "$$a" | sed -n 's/.*-ooscreens \([0-9]*\).*/\1/p'); test -n "$$n" || exit 1; \
 		$(call run-dir,$(HB)/ref/$$r) && rm -f $(HB)/ref/$$r/SHOT*.BIN && \
-		(cd $(HB)/ref/$$r && ../../wolf3d $$a -ooshot $$(seq -s ' ' 1 $$n) > screens.txt) && \
+		(cd $(HB)/ref/$$r && ../../wolf3d $$a -ooshot $$(seq -s ' ' 0 $$n) > screens.txt) && \
 		python3 -I tools/screencheck.py ref $$r $(HB)/ref/$$r/screens.txt $(HB)/ref/$$r $(REFSHOTS)/$$r || exit 1; done
 
 # The 16-bit audit (plan step 5, #6; docs/audit16.md): clang's syntax tree of id's files as the host compiles them,

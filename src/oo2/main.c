@@ -272,7 +272,7 @@ int main (int argc, char **argv)
 			e += v - 1;
 		else if (!strcmp (argv[e], "-ooscreens") || !strcmp (argv[e], "-ooshot") || !strcmp (argv[e], "-ookey"))
 		{
-			fail ("-ooscreens takes N (1 to 32), -ooshot I... (each 1 to 32), -ookey I K (a screen, a scan code)");
+			fail ("-ooscreens takes N (1 to 32), -ooshot I... (each 0 to 32), -ookey I K (a screen, a scan code)");
 			return 1;
 		}
 		else if (!strcmp (argv[e], "-oosums"))

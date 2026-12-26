@@ -33,14 +33,15 @@ runref () {
 
 # OO2REF_RUNS (make refshots, built with -DOO2REF_SHOTS): the screens' runs, in place of the demos. Each is
 # NAME=ARGS, the runs separated by ";": WOLFREF.EXE ARGS (-ooscreens N, and -ookey or -oohelp) in OUT/NAME, which
-# keeps SHOT1.BIN to SHOTN.BIN, each screen as the VGA showed it, and OUT.TXT (reference/oo2ref_shots.c).
+# keeps SHOT0.BIN (the sign-on) to SHOTN.BIN, each screen as the VGA showed it, and OUT.TXT
+# (reference/oo2ref_shots.c).
 if [ -n "${OO2REF_RUNS-}" ]; then
   echo "$OO2REF_RUNS" | tr ';' '\n' | while IFS='=' read -r name args; do
     [ -n "$name" ] || continue
     n=$(echo "$args" | sed -n 's/.*-ooscreens \([0-9]*\).*/\1/p')
     [ -n "$n" ] || { echo "refshots: the run $name has no -ooscreens N" >&2; exit 1; }
     runref "$out/$name" "$args"
-    i=1
+    i=0
     while [ "$i" -le "$n" ]; do
       [ -s "$out/$name/SHOT$i.BIN" ] || { echo "refshots: the run $name ($args) wrote no SHOT$i.BIN" >&2;
         tr -d '\r' < "$out/$name/OUT.TXT" | tail -5 >&2; tail -5 "$out/$name/dosbox.log" >&2; exit 1; }

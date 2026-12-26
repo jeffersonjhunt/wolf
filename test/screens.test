@@ -1,22 +1,27 @@
 # W5 (#14, the owner's decision 9 on its plan): the card boots, WOLF3D starts from its bundle on WOLF: and runs id's
 # start-up as test/wolf.test's does, then id's own attract loop with no input: -ooscreens 5 prints each of the first
 # five screens it shows (a screen is shown when VL_FadeIn ends: src/port/id_vl.c), its label (the last picture chunk
-# drawn) and the CRCs of the page shown and of the palette, and ends after the fifth. -ooshot 2 5 holds the title
-# and the play screen on the screen (src/oo2/screen.c), each kept here as a picture. make test runs the host build
+# drawn) and the CRCs of the page shown and of the palette, and ends after the fifth; before them, the sign-on, at
+# FinishSignon's wait for a key, is screen 0. -ooshot 0 2 5 holds the sign-on (its bar's colour read by peekb), the
+# title and the play screen on the screen (src/oo2/screen.c), each kept here as a picture. make test runs the host build
 # with what the line below types, compares the two lists of screens (tools/screencheck.py list), and compares each
 # picture with the host's SHOTi.BIN in every pixel (tools/screencheck.py shot). Any "wolf: FAIL" line fails the
 # test, as does a stack that overflowed.
 #
-# The screens, as the host's run shows them, by their labels (GFXV_WL6.H), which screencheck holds the lists to:
-# screens: 1 PG13PIC 2 TITLEPIC 3 CREDITSPIC 4 C_SCOREPIC 5 STATUSBARPIC
+# The screens, as the host's run shows them, by their labels (GFXV_WL6.H; screen 0 is the sign-on), which
+# screencheck holds the lists to:
+# screens: 0 SIGNON 1 PG13PIC 2 TITLEPIC 3 CREDITSPIC 4 C_SCOREPIC 5 STATUSBARPIC
 fail wolf: FAIL
 fail stack: overflow
 # COM1's prompt, then the screen's: the card's Startup makes WOLF: current, where WOLF3D.APP is
 wait SYSTEM:/>
 wait-screen WOLF:/>
-usb WOLF3D -ooscreens 5 -ooshot 2 5\r
+usb WOLF3D -ooscreens 5 -ooshot 0 2 5\r
 wait wolf: OOGS
 # each shot: the card holds the screen 2,000 ms of its time once it says so; 200 ms on, the last finished frame is it
+wait wolf: shot 0
+sleep 200
+screen build/shot-screens0.ppm
 wait wolf: shot 2
 sleep 200
 screen build/shot-screens2.ppm

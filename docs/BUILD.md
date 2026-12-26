@@ -166,7 +166,9 @@ its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and na
   `IN_CheckAck` finds it in `LastScan`, as if the keyboard's interrupt had put it there (`src/port/input.c`), which
   is id's own way from the title into the menu (`-ookey 2 57`, the space bar). With `-oohelp` (and `-ooscreens 1`)
   the program shows id's `HelpScreens` once its start-up is done, in place of the attract loop, and the help's first
-  page is screen 1. `-ooscreens` goes alone: not with `-oosums`, `-oolevel` or `-oodemos`.
+  page is screen 1. The sign-on is never faded in: it is screen 0 (label 0, `SIGNON` to `tools/screencheck.py`),
+  counted at `FinishSignon`'s wait for a key, once its bar and "Press a key" are drawn, and `-ooshot 0` keeps it.
+  `-ooscreens` goes alone: not with `-oosums`, `-oolevel` or `-oodemos`.
 - **With `-oosums` the card stops once id's start-up is done** (W2). id's main runs `CheckForEpisodes`, then `InitGame` in full:
   the memory and page managers, the sound model, the cache manager's start (the headers, the picture table and the
   start font), `ReadConfig`, the tables and the view, the red shifts. Then the platform's `OO2_Started` prints the
@@ -270,8 +272,9 @@ match the entries, or if every one of the host's CRCs is the same. The host read
 id's Huffman, and the card reads them from the expanded files, so the compare is also the check of
 `tools/mkvgaexp.py`.
 
-`test/screens.test` boots the card again and types `WOLF3D -ooscreens 5 -ooshot 2 5`: the PG-13 screen, the title,
-the credits, the high scores and the play screen with the status bar, and pictures of the title and the status bar.
+`test/screens.test` boots the card again and types `WOLF3D -ooscreens 5 -ooshot 0 2 5`: the sign-on, the PG-13
+screen, the title, the credits, the high scores and the play screen with the status bar, and pictures of the sign-on
+(its bar's colour read back by `peekb`), the title and the status bar.
 `test/menu.test` types `WOLF3D -ookey 2 57 -ooscreens 3 -ooshot 3`: the space bar at the title, then the main
 menu, and its picture. `test/help.test` types `WOLF3D -oohelp -ooscreens 1 -ooshot 1`: the help's first page
 (the card's first run of `CA_CacheMarks` over the expanded pictures), and its picture. Each test's `# screens:`
@@ -293,9 +296,10 @@ refshots` builds the reference again with `-DOO2REF_SHOTS` ([../reference/README
 screens") and runs it in DOSBox-X once for each screens' test, with what the test types less `-ooshot`. id's own
 VGA code draws each screen, and at the end of each `VL_FadeIn`, as the port counts them, the reference keeps the
 page the CRTC shows, read back from the VGA's four planes, and the DAC's palette, as `SHOTi.BIN` in
-`build/refshots/<test>/`: every screen, not only the shots. Their SHA-256s must be `reference/shots.sha256`'s.
+`build/refshots/<test>/`: every screen, the sign-on (screen 0) too, not only the shots. Their
+SHA-256s must be `reference/shots.sha256`'s.
 
-`make hosttest` then runs each test's line on the host with every screen kept (`-ooshot 1` to N), in
+`make hosttest` then runs each test's line on the host with every screen kept (`-ooshot 0` to N), in
 `build/host/ref/<test>/`, and `tools/screencheck.py ref` compares the two: each screen's page and palette CRCs
 with the reference's (every screen), and the two files in every one of the 64,000 pixels and the 768 bytes of the
 palette, the first differences named by place and entry. A screen one side has and the other doesn't fails, and so

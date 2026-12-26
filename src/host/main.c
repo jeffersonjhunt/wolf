@@ -169,7 +169,7 @@ int main (int argc, char **argv)
 		}
 		else if (!strcmp (argv[i], "-ooscreens") || !strcmp (argv[i], "-ooshot") || !strcmp (argv[i], "-ookey"))
 		{
-			fprintf (stderr, "oo2: -ooscreens takes N (1 to 32), -ooshot I... (each 1 to 32), -ookey I K (a screen, a "
+			fprintf (stderr, "oo2: -ooscreens takes N (1 to 32), -ooshot I... (each 0 to 32), -ookey I K (a screen, a "
 					 "scan code)\n");
 			return 2;
 		}

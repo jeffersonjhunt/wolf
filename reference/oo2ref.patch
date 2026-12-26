@@ -3796,13 +3796,16 @@ index 437793f..e6542a7 100644
  #ifdef DEMOSEXTERN
  	UNCACHEGRCHUNK(dems[demonumber]);
 diff --git a/WOLFSRC/WL_MAIN.C b/WOLFSRC/WL_MAIN.C
-index 8f80eb8..8d840fc 100644
+index 8f80eb8..476740e 100644
 --- a/WOLFSRC/WL_MAIN.C
 +++ b/WOLFSRC/WL_MAIN.C
-@@ -782,8 +782,10 @@ void FinishSignon (void)
+@@ -782,8 +782,13 @@ void FinishSignon (void)
  
  	#endif
  
++#ifdef OO2REF_SHOTS	/* OO-2 reference: the screens (oo2ref_shots.c): the sign-on is screen 0, as the port counts it */
++	{ void oo2ref_shots_signon (void); oo2ref_shots_signon (); }
++#endif
 +#ifndef OO2REF	/* OO-2 reference: headless: no waiting for a key */
  	if (!NoWait)
  		IN_Ack ();
@@ -3810,7 +3813,7 @@ index 8f80eb8..8d840fc 100644
  
  	#ifndef JAPAN
  	VW_Bar (0,189,300,11,peekb(0xa000,0));
-@@ -1176,7 +1178,11 @@ void InitGame (void)
+@@ -1176,7 +1181,11 @@ void InitGame (void)
  		CA_CacheGrChunk (ERRORSCREEN);
  		screen = grsegs[ERRORSCREEN];
  		ShutdownId();
@@ -3822,7 +3825,7 @@ index 8f80eb8..8d840fc 100644
  		gotoxy (1,23);
  		exit(1);
  	}
-@@ -1246,6 +1252,10 @@ close(profilehandle);
+@@ -1246,6 +1255,10 @@ close(profilehandle);
  #endif
  
  	NewViewSize (viewsize);
@@ -3833,7 +3836,7 @@ index 8f80eb8..8d840fc 100644
  
  
  //
-@@ -1261,7 +1271,11 @@ close(profilehandle);
+@@ -1261,7 +1274,11 @@ close(profilehandle);
  	if (virtualreality)
  	{
  		NoWait = true;
@@ -3845,7 +3848,7 @@ index 8f80eb8..8d840fc 100644
  	}
  }
  
-@@ -1349,7 +1363,11 @@ void Quit (char *error)
+@@ -1349,7 +1366,11 @@ void Quit (char *error)
  	memptr	screen;
  
  	if (virtualreality)
@@ -3857,7 +3860,7 @@ index 8f80eb8..8d840fc 100644
  
  	ClearMemory ();
  	if (!*error)
-@@ -1370,7 +1388,11 @@ void Quit (char *error)
+@@ -1370,7 +1391,11 @@ void Quit (char *error)
  
  	if (error && *error)
  	{
@@ -3869,7 +3872,7 @@ index 8f80eb8..8d840fc 100644
  	  gotoxy (10,4);
  	  puts(error);
  	  gotoxy (1,8);
-@@ -1381,7 +1403,11 @@ void Quit (char *error)
+@@ -1381,7 +1406,11 @@ void Quit (char *error)
  	{
  		clrscr();
  		#ifndef JAPAN
@@ -3881,7 +3884,7 @@ index 8f80eb8..8d840fc 100644
  		gotoxy(1,24);
  		#endif
  //asm	mov	bh,0
-@@ -1444,6 +1470,23 @@ void    DemoLoop (void)
+@@ -1444,6 +1473,23 @@ void    DemoLoop (void)
  	}
  
  
@@ -3906,10 +3909,23 @@ index 8f80eb8..8d840fc 100644
  // main game cycle
  //
 diff --git a/WOLFSRC/WL_MENU.C b/WOLFSRC/WL_MENU.C
-index 4e18c49..f04a8f2 100644
+index 4e18c49..2654ed6 100644
 --- a/WOLFSRC/WL_MENU.C
 +++ b/WOLFSRC/WL_MENU.C
-@@ -100,7 +100,11 @@ MainMenu[]=
+@@ -50,7 +50,12 @@ char far endStrings[9][80]=
+ };
+ 
+ CP_iteminfo
++#ifdef OO2REF_SHOTS	/* OO-2 reference: the port's count, the items MainMenu has (9 without Read This!): id's tenth
++			   is read past the array, so what it shows is the linker's (the goldens' build keeps id's 10) */
++	MainItems={MENU_X,MENU_Y,quit+1,STARTITEM,24},
++#else
+ 	MainItems={MENU_X,MENU_Y,10,STARTITEM,24},
++#endif
+ 	SndItems={SM_X,SM_Y1,12,0,52},
+ 	LSItems={LSM_X,LSM_Y,10,0,24},
+ 	CtlItems={CTL_X,CTL_Y,6,-1,56},
+@@ -100,7 +105,11 @@ MainMenu[]=
  #endif
  },
  
@@ -3921,7 +3937,7 @@ index 4e18c49..f04a8f2 100644
  {
  #ifdef JAPAN
  	{1,"",0},
-@@ -131,7 +135,11 @@ far SndMenu[]=
+@@ -131,7 +140,11 @@ far SndMenu[]=
  #endif
  },
  
@@ -3933,7 +3949,7 @@ index 4e18c49..f04a8f2 100644
  {
  #ifdef JAPAN
  	{0,"",0},
-@@ -153,7 +161,11 @@ far CtlMenu[]=
+@@ -153,7 +166,11 @@ far CtlMenu[]=
  #pragma warn +sus
  
  #ifndef SPEAR
@@ -3945,7 +3961,7 @@ index 4e18c49..f04a8f2 100644
  {
  #ifdef JAPAN
  #ifdef JAPDEMO
-@@ -226,7 +238,11 @@ far NewEmenu[]=
+@@ -226,7 +243,11 @@ far NewEmenu[]=
  #endif
  
  
@@ -3957,7 +3973,7 @@ index 4e18c49..f04a8f2 100644
  {
  #ifdef JAPAN
  	{1,"",0},
-@@ -241,7 +257,11 @@ far NewMenu[]=
+@@ -241,7 +262,11 @@ far NewMenu[]=
  #endif
  },
  
@@ -3969,7 +3985,7 @@ index 4e18c49..f04a8f2 100644
  {
  	{1,"",0},
  	{1,"",0},
-@@ -255,7 +275,11 @@ far LSMenu[]=
+@@ -255,7 +280,11 @@ far LSMenu[]=
  	{1,"",0}
  },
  
@@ -3981,7 +3997,7 @@ index 4e18c49..f04a8f2 100644
  {
  	{1,"",0},
  	{0,"",0},
-@@ -307,15 +331,27 @@ static byte
+@@ -307,15 +336,27 @@ static byte
  	"\x13","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?",
  	"?","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?",
  	"?","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?"
@@ -4009,7 +4025,7 @@ index 4e18c49..f04a8f2 100644
  					{
  	"Esc","BkSp","Tab","Ctrl","LShft","Space","CapsLk","F1","F2","F3","F4",
  	"F5","F6","F7","F8","F9","F10","F11","F12","ScrlLk","Enter","RShft",
-@@ -627,8 +663,12 @@ void CP_ReadThis(void)
+@@ -627,8 +668,12 @@ void CP_ReadThis(void)
  void BossKey(void)
  {
  	SD_MusicOff();
@@ -4022,7 +4038,7 @@ index 4e18c49..f04a8f2 100644
  	printf("C>");
  	while (!Keyboard[sc_Escape])
  	IN_ClearKeysDown();
-@@ -1781,8 +1821,12 @@ void CP_Control(void)
+@@ -1781,8 +1826,12 @@ void CP_Control(void)
  		{
  			case MOUSEENABLE:
  				mouseenabled^=1;
@@ -4035,7 +4051,7 @@ index 4e18c49..f04a8f2 100644
  				DrawCtlScreen();
  				CusItems.curpos=-1;
  				ShootSnd();
-@@ -2226,7 +2270,11 @@ void EnterCtrlData(int index,CustomCtrls *cust,void (*DrawRtn)(int),void (*Print
+@@ -2226,7 +2275,11 @@ void EnterCtrlData(int index,CustomCtrls *cust,void (*DrawRtn)(int),void (*Print
  	{
  	 case MOUSE:
  	   Mouse(3);
@@ -4047,7 +4063,7 @@ index 4e18c49..f04a8f2 100644
  	   switch(button)
  	   {
  	case 1: result=1; break;
-@@ -3076,8 +3124,12 @@ void SetupControlPanel(void)
+@@ -3076,8 +3129,12 @@ void SetupControlPanel(void)
  	//
  	// CENTER MOUSE
  	//
@@ -4060,7 +4076,7 @@ index 4e18c49..f04a8f2 100644
  }
  
  
-@@ -3504,38 +3556,59 @@ void ReadAnyControl(ControlInfo *ci)
+@@ -3504,38 +3561,59 @@ void ReadAnyControl(ControlInfo *ci)
  		// CHECK MOUSE BUTTONS
  
  		Mouse(3);
@@ -4120,7 +4136,7 @@ index 4e18c49..f04a8f2 100644
  			mouseactive=1;
  		}
  
-@@ -3781,7 +3854,11 @@ void StartCPMusic(int song)
+@@ -3781,7 +3859,11 @@ void StartCPMusic(int song)
  		mmerror = false;
  	else
  	{

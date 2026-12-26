@@ -73,6 +73,7 @@ def names(header):
             n = int(m.group(2))
         out[n] = m.group(1)
         n += 1
+    out.setdefault(0, "SIGNON")     # screen 0, the sign-on, drawn from no chunk (src/port/id_vl.c)
     return out
 
 
@@ -195,7 +196,7 @@ def shotcheck(name, shot, picture):
 def refcheck(name, hostout, hostdir, refdir):
     host = screens(hostout, "the host")
     ref = {}
-    i = 1
+    i = 0
     while os.path.exists(os.path.join(refdir, "SHOT%d.BIN" % i)):
         ref[i] = read(os.path.join(refdir, "SHOT%d.BIN" % i))
         i += 1

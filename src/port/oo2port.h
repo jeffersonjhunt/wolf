@@ -214,6 +214,7 @@ extern int oo2_screens, oo2_help;
 int OO2_ScreenOption (int argc, char **argv);
 int OO2_ScreenOptionsBad (void);
 void OO2_ScreenShown (void);
+void OO2_SignonShown (void);			/* FinishSignon's wait: the sign-on, screen 0 */
 /* -ookey's key, pressed for the next IN_CheckAck (src/port/input.c); SIGNON.OBJ's picture from the bundle's
    SIGNON.BIN, and its block let go; and peekb's read of the VGA's memory (src/port/id_vl.c) */
 void OO2_PressKey (unsigned scan);

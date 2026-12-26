@@ -27,7 +27,9 @@
  *
  * I from 1, CHUNK the last picture chunk VL_MemToScreen drew before it (TITLEPIC is 87: GFXV_WL6.H), PAGE a CRC-32
  * of the page shown (its 200 rows, 64,000 palette indexes) and PALETTE one of the palette as set (768 bytes), and
- * the program ends after screen N. With -ooshot I... the platform keeps screen I too (OO2_Shot): the host as
+ * the program ends after screen N. The sign-on, which is never faded in, is screen 0, label 0, shown at
+ * FinishSignon's wait for a key (OO2_SignonShown), with its bar and "Press a key", so peekb's colour is in it.
+ * With -ooshot I... (0 to 32) the platform keeps screen I too (OO2_Shot): the host as
  * SHOTi.BIN in its folder, the card on its screen for oo2-test to capture. With -ookey I K, scan code K is pressed
  * once screen I is shown (src/port/input.c: the next IN_CheckAck finds it), as id's own way into the menu is a key
  * at the title; with -oohelp the program shows id's help screens after its start-up, in place of the attract loop,
@@ -50,7 +52,8 @@ boolean		screenfaded;
 
 /* The screens' options (both builds' main), and what the screens count */
 int			oo2_screens;			/* -ooscreens N, or 0 */
-static uint32_t	shots;				/* -ooshot I...: bit I - 1, I 1 to 32 */
+static uint32_t	shots;				/* -ooshot I...: bit I - 1, I 1 to 32 (0, below) */
+static int		shotsignon;			/* -ooshot 0: the sign-on */
 static unsigned	screen, label;		/* the screens shown so far, the last picture chunk drawn */
 static unsigned	shown, shownrow;	/* the page shown and its first row */
 int			oo2_help;				/* -oohelp */
@@ -532,9 +535,12 @@ int OO2_ScreenOption (int argc, char **argv)
 		for (i = 1; i < argc && isdigit ((unsigned char)argv[i][0]); i++)
 		{
 			n = atoi (argv[i]);
-			if (n < 1 || n > 32)
+			if (n < 0 || n > 32)
 				return 0;
-			shots |= 1ul << (n - 1);
+			if (n)
+				shots |= 1ul << (n - 1);
+			else
+				shotsignon = 1;
 		}
 		return i > 1 ? i : 0;
 	}
@@ -545,8 +551,8 @@ int OO2_ScreenOption (int argc, char **argv)
    screen: id's ShowArticle then waits on LastScan itself */
 int OO2_ScreenOptionsBad (void)
 {
-	return (shots && !oo2_screens) || (oo2_screens < 32 && (shots >> oo2_screens)) || keyscreen >= (unsigned)oo2_screens
-		|| (oo2_help && oo2_screens != 1);
+	return ((shots || shotsignon) && !oo2_screens) || (oo2_screens < 32 && (shots >> oo2_screens))
+		|| keyscreen >= (unsigned)oo2_screens || (oo2_help && oo2_screens != 1);
 }
 
 /* The card's record of a screen's draw starts here when no fade-out comes before it (-oohelp) */
@@ -557,26 +563,47 @@ void OO2_ScreenTimeFrom (void)
 #endif
 }
 
+/* A screen's line: its page's and palette's CRCs */
+static const byte *ScreenLine (unsigned i, unsigned chunk)
+{
+	const byte	*p;
+
+	if (shownrow)	/* a page shown from a later row would reach past the card's bank (review V4) */
+		OO2_Stop ("id_vl: a screen shown from a row other than its page's first");
+	p = OO2_Pixels (shown);
+	printf ("wolf: screen %u %u %08lx %08lx\n", i, chunk, (unsigned long)OO2_CrcOf (p, 64000u),
+			(unsigned long)OO2_CrcOf (palette, 768));
+	return p;
+}
+
+/* FinishSignon's wait for a key (WL_MAIN.C): the sign-on, its bar and "Press a key" drawn, is screen 0, label 0
+   (screencheck's SIGNON): it is never faded in, so VL_FadeIn doesn't count it (W5, #14: the owner's decision on
+   the sign-on's check) */
+void OO2_SignonShown (void)
+{
+	const byte	*p;
+
+	if (!oo2_screens)
+		return;
+	p = ScreenLine (0, 0);
+	if (shotsignon)
+		OO2_Shot (0, p, palette);
+}
+
 /* VL_FadeIn's end: a screen is shown */
 void OO2_ScreenShown (void)
 {
 	const byte	*p;
-	uint32_t	pagecrc, palcrc;
 
 	screen++;
 	if (!oo2_screens || screen > (unsigned)oo2_screens)
 		return;
-	if (shownrow)	/* a page shown from a later row would reach past the card's bank (review V4) */
-		OO2_Stop ("id_vl: a screen shown from a row other than its page's first");
-	p = OO2_Pixels (shown) + shownrow * OO2_PITCH;
-	pagecrc = OO2_CrcOf (p, 64000u);
-	palcrc = OO2_CrcOf (palette, 768);
-	printf ("wolf: screen %u %u %08lx %08lx\n", screen, label, (unsigned long)pagecrc, (unsigned long)palcrc);
+	p = ScreenLine (screen, label);
 #ifndef OO2_HOST
 	printf ("wolf: screen %u time: drawn %lu ms, faded %lu ms\n", screen, fadein - fadedout, fadedin - fadein);
 #endif
 	if (shots >> (screen - 1) & 1)
-		OO2_Shot (screen, OO2_Pixels (shown) + shownrow * OO2_PITCH, palette);
+		OO2_Shot (screen, p, palette);
 	if (screen == keyscreen)
 		OO2_PressKey (keycode);
 	if (screen == (unsigned)oo2_screens)

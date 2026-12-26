@@ -6,8 +6,9 @@
 # test/screens.test (tools/screencheck.py list and shot). Any "wolf: FAIL" line fails the test, as does a stack
 # that overflowed.
 #
-# The screens, as the host's run shows them, by their labels (GFXV_WL6.H), which screencheck holds the lists to:
-# screens: 1 PG13PIC 2 TITLEPIC 3 C_OPTIONSPIC
+# The screens, as the host's run shows them, by their labels (GFXV_WL6.H; screen 0 is the sign-on), which
+# screencheck holds the lists to:
+# screens: 0 SIGNON 1 PG13PIC 2 TITLEPIC 3 C_OPTIONSPIC
 fail wolf: FAIL
 fail stack: overflow
 # COM1's prompt, then the screen's: the card's Startup makes WOLF: current, where WOLF3D.APP is
