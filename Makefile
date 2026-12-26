@@ -7,7 +7,8 @@
 #   make data       fetch the game data from where WOLF_DATA_URI says into private/, and check each file's size and
 #                   MD5 against tools/data.md5; fetches nothing if private/ already matches
 #   make card       build/wolf.img: the SDK's OODOS card, with WOLF.OOF mounted as WOLF: at boot and made the current
-#                   folder; on it WOLF3D.APP, the bundle (COMMAND.816, INFO, WOLFTAB.BIN and the data files)
+#                   folder; on it WOLF3D.APP, the bundle (COMMAND.816, INFO, WOLFTAB.BIN, SIGNON.BIN and the data
+#                   files)
 #   make run        boot that card in the emulator: type WOLF3D at the prompt (Ctrl-] then q to quit)
 #   make test       the card's tests, headless: test/wolf.test, id's start-up on the card, its ready line and data
 #                   sums compared with the host build's (tools/cardcheck.py, tools/sumcheck.py); then test/crc.test,
