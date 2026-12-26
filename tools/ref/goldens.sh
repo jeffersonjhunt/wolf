@@ -25,10 +25,11 @@ done
 [ "$(git cat-file -t "$REF" 2>/dev/null)" = tree ] || { echo "goldens: $REF is not a git tree in this clone" >&2; exit 1; }
 rm -rf "$OUT" && mkdir -p "$OUT"
 git archive --format=tar "$REF" > "$OUT/wolf3d.tar"
-# The image is named by its Dockerfile's hash, so worktrees with different Dockerfiles never share one. gcc-ia16's
+# The image is named by its Dockerfile's hash, so worktrees with different Dockerfiles never share one, and it is built
+# only when missing: one loaded from the saved copy (reference/README.md, "The image") is used as it is. gcc-ia16's
 # packages are amd64 only: on another host the image runs under the container runtime's emulation.
 img=wolf-ref:$(sha256sum reference/Dockerfile | cut -c1-12)
-docker build -q --platform linux/amd64 -t "$img" reference > /dev/null
+docker image inspect "$img" >/dev/null 2>&1 || docker build -q --platform linux/amd64 -t "$img" reference > /dev/null
 host () { case "$1" in "$HOME"/workspace/*) if command -v hostpath >/dev/null; then hostpath "$1"; return; fi;; esac; echo "$1"; }
 docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -e OO2REF_EXTRA="$EXTRA" -e SDL_VIDEODRIVER=dummy -e SDL_AUDIODRIVER=dummy -v "$(host "$here"):/w" -v "$(host "$data"):/data:ro" -w /w \

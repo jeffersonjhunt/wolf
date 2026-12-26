@@ -18,7 +18,7 @@
 
 #define UNCACHEGRCHUNK(chunk)	{MM_FreePtr(&grsegs[chunk]);grneeded[chunk]&=~ca_levelbit;}
 
-byte	update[UPDATEHIGH][UPDATEWIDE];
+extern	byte	update[UPDATEHIGH][UPDATEWIDE];	/* OO-2: WL_PLAY.C's (id's two definitions were one in Borland's link) */
 
 //==========================================================================
 
@@ -46,7 +46,7 @@ void VW_DrawPropString (char far *string)
 
 	font = (fontstruct far *)grsegs[STARTFONT+fontnumber];
 	height = bufferheight = font->height;
-	dest = origdest = MK_FP(SCREENSEG,bufferofs+ylookup[py]+(px>>2));
+	dest = origdest = OO2_ScreenPixel(bufferofs,px,py);	/* OO-2: the page's pixel, in rows (src/port/id_vl.c) */
 	mask = 1<<(px&3);
 
 
@@ -56,40 +56,26 @@ void VW_DrawPropString (char far *string)
 		source = ((byte far *)font)+font->location[ch];
 		while (width--)
 		{
-			VGAMAPMASK(mask);
+			{	/* OO-2: the inline asm's column, in C: each of the glyph's rows that is set, in fontcolor */
+				byte	far *s = source, far *d = dest;
+				int		n = height;
 
-asm	mov	ah,[BYTE PTR fontcolor]
-asm	mov	bx,[step]
-asm	mov	cx,[height]
-asm	mov	dx,[linewidth]
-asm	lds	si,[source]
-asm	les	di,[dest]
-
-vertloop:
-asm	mov	al,[si]
-asm	or	al,al
-asm	je	next
-asm	mov	[es:di],ah			// draw color
-
-next:
-asm	add	si,bx
-asm	add	di,dx
-asm	loop	vertloop
-asm	mov	ax,ss
-asm	mov	ds,ax
+				while (n--)
+				{
+					if (*s)
+						*d = fontcolor;
+					s += step;
+					d += OO2_PITCH;
+				}
+			}
 
 			source++;
 			px++;
-			mask <<= 1;
-			if (mask == 16)
-			{
-				mask = 1;
-				dest++;
-			}
+			dest++;	/* OO-2: a byte a pixel: the next column is the next byte */
 		}
 	}
 bufferheight = height;
-bufferwidth = ((dest+1)-origdest)*4;
+bufferwidth = (dest+1)-origdest;	/* OO-2: a byte a pixel, not four */
 }
 
 
@@ -102,7 +88,7 @@ void VW_DrawColorPropString (char far *string)
 
 	font = (fontstruct far *)grsegs[STARTFONT+fontnumber];
 	height = bufferheight = font->height;
-	dest = origdest = MK_FP(SCREENSEG,bufferofs+ylookup[py]+(px>>2));
+	dest = origdest = OO2_ScreenPixel(bufferofs,px,py);	/* OO-2: the page's pixel, in rows (src/port/id_vl.c) */
 	mask = 1<<(px&3);
 
 
@@ -112,47 +98,29 @@ void VW_DrawColorPropString (char far *string)
 		source = ((byte far *)font)+font->location[ch];
 		while (width--)
 		{
-			VGAMAPMASK(mask);
+			{	/* OO-2: the inline asm's column, in C: as VW_DrawPropString's, the colour one up after each row
+				   whose count down (height to 1) is even */
+				byte	far *s = source, far *d = dest, c = fontcolor;
+				int		n;
 
-asm	mov	ah,[BYTE PTR fontcolor]
-asm	mov	bx,[step]
-asm	mov	cx,[height]
-asm	mov	dx,[linewidth]
-asm	lds	si,[source]
-asm	les	di,[dest]
-
-vertloop:
-asm	mov	al,[si]
-asm	or	al,al
-asm	je	next
-asm	mov	[es:di],ah			// draw color
-
-next:
-asm	add	si,bx
-asm	add	di,dx
-
-asm rcr cx,1				// inc font color
-asm jc  cont
-asm	inc ah
-
-cont:
-asm rcl cx,1
-asm	loop	vertloop
-asm	mov	ax,ss
-asm	mov	ds,ax
+				for (n = height; n; n--)
+				{
+					if (*s)
+						*d = c;
+					s += step;
+					d += OO2_PITCH;
+					if (!(n & 1))
+						c++;
+				}
+			}
 
 			source++;
 			px++;
-			mask <<= 1;
-			if (mask == 16)
-			{
-				mask = 1;
-				dest++;
-			}
+			dest++;	/* OO-2: a byte a pixel: the next column is the next byte */
 		}
 	}
 bufferheight = height;
-bufferwidth = ((dest+1)-origdest)*4;
+bufferwidth = (dest+1)-origdest;	/* OO-2: a byte a pixel, not four */
 }
 
 
@@ -172,6 +140,8 @@ void VL_MungePic (byte far *source, unsigned width, unsigned height)
 	unsigned	x,y,plane,size,pwidth;
 	byte		_seg *temp, far *dest, far *srcline;
 
+	return;	/* OO-2: pictures are kept in rows, as the port's screen is (tools/mkvgaexp.py): nothing to munge */
+
 	size = width*height;
 
 	if (width&3)
@@ -180,7 +150,7 @@ void VL_MungePic (byte far *source, unsigned width, unsigned height)
 //
 // copy the pic to a temp buffer
 //
-	MM_GetPtr (&(memptr)temp,size);
+	MM_GetPtr ((memptr *)&temp,size);	/* OO-2: a cast is not an lvalue */
 	_fmemcpy (temp,source,size);
 
 //
@@ -200,7 +170,7 @@ void VL_MungePic (byte far *source, unsigned width, unsigned height)
 		}
 	}
 
-	MM_FreePtr (&(memptr)temp);
+	MM_FreePtr ((memptr *)&temp);	/* OO-2: a cast is not an lvalue */
 }
 
 void VWL_MeasureString (char far *string, word *width, word *height
@@ -476,6 +446,7 @@ boolean FizzleFade (unsigned source, unsigned dest,
 	byte 		mask,maskb[8] = {1,2,4,8};
 	unsigned	x,y,p,frame;
 	long		rndval;
+	byte		far *from, far *to;	/* OO-2: the pages' first pixels */
 
 	pagedelta = dest-source;
 	rndval = 1;
@@ -490,57 +461,41 @@ boolean FizzleFade (unsigned source, unsigned dest,
 		if (abortable && IN_CheckAck () )
 			return true;
 
-		asm	mov	es,[screenseg]
+		from = OO2_ScreenPixel(source,0,0);	/* OO-2: the two pages, in rows (src/port/id_vl.c), in place of */
+		to = OO2_ScreenPixel(dest,0,0);		/* the VGA's segment and pagedelta */
 
 		for (p=0;p<pixperframe;p++)
 		{
 			//
 			// seperate random value into x/y pair
 			//
-			asm	mov	ax,[WORD PTR rndval]
-			asm	mov	dx,[WORD PTR rndval+2]
-			asm	mov	bx,ax
-			asm	dec	bl
-			asm	mov	[BYTE PTR y],bl			// low 8 bits - 1 = y xoordinate
-			asm	mov	bx,ax
-			asm	mov	cx,dx
-			asm	mov	[BYTE PTR x],ah			// next 9 bits = x xoordinate
-			asm	mov	[BYTE PTR x+1],dl
+			/* OO-2: the inline asm, in C: y the low byte less one (in y's low byte only), x the next 16 bits */
+			y = (y & 0xff00) | (byte)((rndval & 0xff) - 1);	// low 8 bits - 1 = y xoordinate
+			x = (unsigned)(rndval >> 8);			// next 9 bits = x xoordinate
 			//
 			// advance to next random element
 			//
-			asm	shr	dx,1
-			asm	rcr	ax,1
-			asm	jnc	noxor
-			asm	xor	dx,0x0001
-			asm	xor	ax,0x2000
-noxor:
-			asm	mov	[WORD PTR rndval],ax
-			asm	mov	[WORD PTR rndval+2],dx
+			if (rndval & 1)		/* OO-2: shr dx / rcr ax, and the xor if a 1 fell out */
+				rndval = (rndval >> 1) ^ 0x00012000l;
+			else
+				rndval >>= 1;
 
 			if (x>width || y>height)
 				continue;
-			drawofs = source+ylookup[y] + (x>>2);
 
 			//
 			// copy one pixel
 			//
-			mask = x&3;
-			VGAREADMAP(mask);
-			mask = maskb[mask];
-			VGAMAPMASK(mask);
-
-			asm	mov	di,[drawofs]
-			asm	mov	al,[es:di]
-			asm add	di,[pagedelta]
-			asm	mov	[es:di],al
+			/* OO-2: a byte a pixel: x and y are its place in both pages (x past 319 is the next row's start,
+			   as on the VGA) */
+			to[(unsigned)(y*OO2_PITCH+x)] = from[(unsigned)(y*OO2_PITCH+x)];
 
 			if (rndval == 1)		// entire sequence has been completed
 				return false;
 		}
 		frame++;
 		while (TimeCount<frame)		// don't go too fast
-		;
+			pl_idle ();	/* OO-2: the virtual clock moves only while id's code waits (src/port/id_sd.c) */
 	} while (1);
 
 

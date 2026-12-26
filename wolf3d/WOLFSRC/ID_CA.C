@@ -1084,6 +1084,7 @@ void CAL_ExpandGrChunk (int chunk, byte far *source)
 	if (OO2_HuffExpandHeld (source,held,grsegs[chunk],expanded,(unsigned *)grhuffman) != expanded
 	&& !(chunk >= STARTTILE8 && chunk < STARTTILE8M))
 		Quit ("CAL_ExpandGrChunk: a chunk of VGAGRAPH is short");
+	OO2_DeplaneChunk (chunk);	/* OO-2: a picture or the tile8s put in rows, as the card's are (W5) */
 #endif
 }
 
@@ -1168,37 +1169,18 @@ void CA_CacheGrChunk (int chunk)
 
 void CA_CacheScreen (int chunk)
 {
-	long	pos,compressed,expanded;
-	memptr	bigbufferseg;
-	byte	far *source;
-	int		next;
+	boolean	cached;	/* OO-2: W5's screen is linear (src/port/id_vl.c): the picture is cached as a chunk, in */
+	byte	needed;	/* rows, and drawn by VL_MemToScreen, then let go as id's buffer was; OO2_VGAMemory is never */
+				/* given a screen (S1's note on #14) */
 
-//
-// load the chunk into a buffer
-//
-	pos = GRFILEPOS(chunk);
-	next = chunk +1;
-	while (GRFILEPOS(next) == -1)		// skip past any sparse tiles
-		next++;
-	compressed = GRFILEPOS(next)-pos;
-
-	lseek(grhandle,pos,SEEK_SET);
-
-	MM_GetPtr(&bigbufferseg,compressed);
-	MM_SetLock (&bigbufferseg,true);
-	CA_FarRead(grhandle,bigbufferseg,compressed);
-	source = bigbufferseg;
-
-	expanded = *(long far *)source;
-	source += 4;			// skip over length
-
-//
-// allocate final space, decompress it, and free bigbuffer
-// Sprites need to have shifts made and various other junk
-//
-	CAL_HuffExpand (source,OO2_VGAMemory(bufferofs),expanded,grhuffman,true);	/* OO-2: the screen's memory is the platform's */
+	cached = grsegs[chunk] != NULL;
+	needed = grneeded[chunk];
+	CA_CacheGrChunk (chunk);
+	VL_MemToScreen (grsegs[chunk],320,200,0,0);
+	if (!cached)
+		MM_FreePtr (&grsegs[chunk]);
+	grneeded[chunk] = needed;
 	VW_MarkUpdateBlock (0,0,319,199);
-	MM_FreePtr(&bigbufferseg);
 }
 
 //==========================================================================

@@ -1,7 +1,8 @@
 /*
  * main.c: the card's start (W2's second pull request, #11). It checks OODOS, finds the bundle, makes the settings
  * folder, starts OOGS (as W0 did), paints the stack, and runs id's main (OO2_Main). Once id's start-up is done
- * (OO2_Started) it prints OO2_Ready's line, shuts id's managers down and ends: in W2 the card goes no further.
+ * (OO2_Started) it prints OO2_Ready's line; with no option of the port's it then goes on into id's own attract loop
+ * (W5, #14: the owner's decision 8 on its plan), on the virtual clock, forever; with one, as below.
  *
  * - OODOS 2.14 or later (the owner's decision 3 on #11): only 2.14 tells a program its own file's full path
  *   (PROC_PATH, interface 4; review finding R6), so an older OODOS is refused, with a line that says why. SDK
@@ -17,6 +18,9 @@
  *   id's GameLoop on that level, its state at load and a tic later, which ends by OO2_Finish.
  * - Given -oodemos N (1 to 4), and -oodump D S with it (W4, #13; taken out too), it then returns to id's main, whose
  *   DemoLoop plays the first N of id's demos with the golden checksums (src/oo2/demos.c), which end by OO2_Finish.
+ * - Given -ooscreens N, and -ooshot I... with it (W5, #14; taken out too), it goes on into id's attract loop, prints
+ *   each of the first N screens it shows (src/port/id_vl.c), holds screen I on the screen for oo2-test
+ *   (src/oo2/screen.c), and ends after screen N by OO2_Finish.
  * - Given -oocrctest (W4, #13; alone), it compares the CRC's assembly with its C reference instead
  *   (src/oo2/crctest.c), in place of id's start-up, and ends.
  * - What it prints reaches COM1 (src/oo2/oosay.c). A line "wolf: FAIL" fails the card's test, after the line that
@@ -42,6 +46,18 @@ static char				path[512];	/* the program's file, then its folder: OODOS's paths 
 static void fail (const char *why)
 {
 	printf ("wolf: %s\nwolf: FAIL\n", why);
+}
+
+/* oo2port.h's: the reason and the test's marker first, then id's Quit; a second stop, inside Quit, exits at once */
+void OO2_Stop (const char *why)
+{
+	static boolean	stopping;
+
+	printf ("wolf: %s\nwolf: FAIL\n", why);
+	if (stopping)
+		exit (1);
+	stopping = true;
+	Quit ((char *)why);
 }
 
 /* WL_ASM.ASM's CheckIs386: the 65816 is no 386, but id asks only to choose its 386 code, which the port hasn't */
@@ -134,7 +150,8 @@ void OO2_Started (void)
 	}
 	if (oo2_level >= 0)
 		OO2_Level ();
-	if (oo2_demos)			/* id's DemoLoop plays them (src/oo2/demos.c) */
+	if (oo2_demos || oo2_screens || !sums)	/* id's DemoLoop plays the demos (src/oo2/demos.c), or its attract loop
+											   runs: forever, or to -ooscreens' last screen */
 		return;
 	OO2_Finish ();
 }
@@ -221,8 +238,8 @@ int main (int argc, char **argv)
 			caps.version & 0xFF, caps.os_version >> 8, caps.os_version & 0xFF, caps.flags, caps.vid_fw >> 8,
 			caps.vid_fw & 0xFF);
 
-	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums, -oolevel, -oodemos, -oodump and -oocrctest are the
-													   port's: id never sees them */
+	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums, -oolevel, -oodemos, -oodump, -ooscreens, -ooshot and
+													   -oocrctest are the port's: id never sees them */
 		if (!strcmp (argv[e], "-oodemos"))
 		{
 			oo2_demos = e + 1 < (unsigned)argc ? atoi (argv[e + 1]) : 0;
@@ -242,6 +259,13 @@ int main (int argc, char **argv)
 				return 1;
 			}
 			e += 2;
+		}
+		else if ((v = OO2_ScreenOption (argc - (int)e, argv + e)) > 0)
+			e += v - 1;
+		else if (!strcmp (argv[e], "-ooscreens") || !strcmp (argv[e], "-ooshot"))
+		{
+			fail ("-ooscreens takes N (1 to 32), -ooshot I... (each 1 to 32)");
+			return 1;
 		}
 		else if (!strcmp (argv[e], "-oosums"))
 			sums = true;
@@ -269,9 +293,19 @@ int main (int argc, char **argv)
 		fail ("-oodemos goes alone: not with -oosums or -oolevel");
 		return 1;
 	}
+	if (OO2_ScreenOptionsBad ())
+	{
+		fail ("-ooshot needs -ooscreens, past each screen it names");
+		return 1;
+	}
+	if (oo2_screens && (sums || oo2_level >= 0 || oo2_demos))
+	{
+		fail ("-ooscreens goes alone: not with -oosums, -oolevel or -oodemos");
+		return 1;
+	}
 	if (crctest)
 	{
-		if (len > 1 || sums || oo2_level >= 0 || oo2_demos)
+		if (len > 1 || sums || oo2_level >= 0 || oo2_demos || oo2_screens)
 		{
 			fail ("-oocrctest goes alone");
 			return 1;

@@ -14,6 +14,13 @@ picture straight into its block, by one fs_read, and decodes nothing (ID_CA.C, O
 - VGAXHEAD is laid out as VGAHEAD is: NUMCHUNKS + 1 three-byte offsets into VGAXGRPH, FFFFFF for a sparse chunk,
   and the last one is the file's length.
 
+- The pictures and the tile8s are stored in rows, not by plane (W5, issue 14, the owner's decision 5 on its plan): id
+  keeps a picture as its four planes one after another, each a quarter of its columns (pixels 0, 4, 8, ... then 1,
+  5, 9, ...), as VL_MemToScreen wrote them into the VGA's planes. The port's screen is linear, so each picture
+  (STARTPICS to STARTPICM, its size from the picture table, chunk STRUCTPIC) is written row by row, a byte a pixel,
+  and each 8x8 tile of the tile8 chunk the same. The host build deplanes the same chunks after id's Huffman
+  (src/port/id_vl.c's OO2_Deplane), so the sums still compare the two builds chunk for chunk.
+
 The counts and the tile chunks are id's, read from GFXV_WL6.H. The tool fails, and writes nothing, if VGAHEAD
 doesn't fit them, a chunk other than tile8 runs out before its size, a chunk is larger than one of the card's
 blocks (65,529 bytes), or VGAXGRPH would be past what three bytes can reach. The output is made from the game
@@ -27,7 +34,7 @@ import sys
 
 BLOCK, MASKBLOCK = 64, 128      # CAL_ExpandGrChunk's
 BLOCKMAX = 65529                # the card's largest block (src/port/id_mm.c)
-NAMES = ("NUMCHUNKS", "NUMTILE8", "NUMTILE8M", "STARTTILE8", "STARTTILE8M", "STARTTILE16", "STARTTILE16M",
+NAMES = ("NUMCHUNKS", "STRUCTPIC", "STARTPICS", "STARTPICM", "NUMPICS", "NUMTILE8", "NUMTILE8M", "STARTTILE8", "STARTTILE8M", "STARTTILE16", "STARTTILE16M",
          "STARTTILE32", "STARTTILE32M", "STARTEXTERNS")
 
 
@@ -84,6 +91,17 @@ def expand(src, length, nodes):
     return bytes(out)
 
 
+def deplane(src, w, h):
+    """id's planar picture, its four planes of w/4 x h one after another, in rows of w: VL_MungePic undone"""
+    q = w // 4
+    out = bytearray(w * h)
+    for p in range(4):
+        for y in range(h):
+            row = src[(p * h + y) * q:(p * h + y + 1) * q]
+            out[y * w + p:(y + 1) * w:4] = row
+    return bytes(out)
+
+
 def load(path):
     try:
         with open(path, "rb") as f:
@@ -114,7 +132,8 @@ def main(argv):
 
     xgraph = bytearray()
     xstarts = []
-    chunks = short = 0
+    chunks = short = pics = 0
+    pictable = None
     for c in range(n):
         pos = starts[c]
         if pos < 0:
@@ -132,6 +151,18 @@ def main(argv):
             body = expand(src[4:], size, nodes)
             if len(body) != size:
                 fail("chunk %d's data runs out after %d of its %d bytes" % (c, len(body), size))
+            if c == k["STRUCTPIC"]:
+                if size != 4 * k["NUMPICS"]:
+                    fail("the picture table is %d bytes, not NUMPICS %d's" % (size, k["NUMPICS"]))
+                pictable = [struct.unpack_from("<2h", body, 4 * i) for i in range(k["NUMPICS"])]
+            elif k["STARTPICS"] <= c < k["STARTPICM"]:
+                if pictable is None:
+                    fail("chunk %d is a picture before the picture table" % c)
+                w, h = pictable[c - k["STARTPICS"]]
+                if w <= 0 or w % 4 or w * h != size:
+                    fail("picture %d is %dx%d, which isn't its %d bytes in four planes" % (c, w, h, size))
+                body = deplane(body, w, h)
+                pics += 1
             stored = struct.pack("<I", size) + body
         else:
             body = expand(src, size, nodes)
@@ -141,6 +172,10 @@ def main(argv):
                          % (c, len(body), size))
                 short += 1
                 print("mkvgaexp: chunk %d holds %d of its %d bytes: the rest stays zero" % (c, len(body), size))
+            if k["STARTTILE8"] <= c < k["STARTTILE8M"]:     # the tile8s, each 8x8, as far as the chunk holds
+                if len(body) % BLOCK:
+                    fail("the tile8 chunk holds %d bytes: not whole tiles" % len(body))
+                body = b"".join(deplane(body[i:i + BLOCK], 8, 8) for i in range(0, len(body), BLOCK))
             stored = body
         if size > BLOCKMAX:
             fail("chunk %d is %d bytes: more than one of the card's blocks" % (c, size))
@@ -155,7 +190,8 @@ def main(argv):
     for name, b in (("VGAXHEAD", xhead), ("VGAXGRPH", bytes(xgraph))):
         with open(os.path.join(out, "%s.%s" % (name, ext)), "wb") as f:
             f.write(b)
-    print("mkvgaexp: %d chunks, %d bytes expanded from %d (%d held short)" % (chunks, len(xgraph), len(graph), short))
+    print("mkvgaexp: %d chunks, %d bytes expanded from %d (%d held short); %d pictures and the tile8s in rows"
+          % (chunks, len(xgraph), len(graph), short, pics))
     return 0
 
 

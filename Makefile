@@ -12,15 +12,17 @@
 #   make test       the card's tests, headless: test/wolf.test, id's start-up on the card, its ready line and data
 #                   sums compared with the host build's (tools/cardcheck.py, tools/sumcheck.py); then test/crc.test,
 #                   the CRC's 65816 assembly against its C reference on the card (-oocrctest); then
-#                   test/level.test, the level mode's state on E1M1 at load and a tic later, compared with the
+#                   test/screens.test, id's attract loop's first screens, their CRCs and two pictures compared with
+#                   the host build's (tools/screencheck.py); then test/level.test, the level mode's state on E1M1 at load and a tic later, compared with the
 #                   host build's (tools/levelcheck.py); at a milestone, -oolevel all in the test for every map too.
 #                   GATE="~/.config/sdlc/tools/gate.sh LOG" runs each card under the machine's gate lock, the first's
-#                   output in LOG, the CRC's in LOG.crc, the level's in LOG.level and the demos' in LOG.demos
+#                   output in LOG, the CRC's in LOG.crc, the screens' in LOG.screens, the level's in LOG.level and
+#                   the demos' in LOG.demos
 #   make goldens    the golden reference (reference/README.md): id's code as imported, built for DOS in a container,
 #                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
 #                   against reference/goldens.sha256. GATE as for make test
 #   make host       build/host/wolf3d: id's code with the port's changes, built on this machine with oocc's widths,
-#                   headless (docs/host.md)
+#                   with the screen in memory and the rest headless (docs/host.md, docs/BUILD.md)
 #   make timing     the reference again, built with its timing log (reference/oo2ref_timing.c), into build/timing/:
 #                   its checksums must be the goldens', and tools/ref/timing.py says whether the chaingun's sound
 #                   ends where a model in game tics puts it (docs/host.md, section 3). GATE as for make test
@@ -58,10 +60,10 @@ B      := build
 DATA   := private
 GATE   ?=
 
-# id's files both builds compile (the others, ID_MM, ID_PM, ID_VL, ID_IN, ID_VH, ID_SD, WL_SCALE and the .ASM files,
-# are the machine's, replaced: below), and the host build's folder
+# id's files both builds compile (the others, ID_MM, ID_PM, ID_VL, ID_IN, ID_SD, WL_SCALE and the .ASM files, are the
+# machine's, replaced: below; ID_VH is id's from W5, #14, with its inline assembly in C), and the host build's folder
 HOSTID := WL_MAIN WL_TEXT WL_MENU WL_INTER WL_GAME WL_PLAY WL_DEBUG WL_DRAW WL_STATE WL_AGENT WL_ACT1 WL_ACT2 \
-          ID_CA ID_US_1
+          ID_CA ID_US_1 ID_VH
 HB     := $(B)/host
 
 # The data files (tools/data.md5): CONFIG.WL6 is id's settings, kept outside the bundle (spec.md, "Saves and
@@ -100,8 +102,9 @@ $(DATA)/%.WL6:
 	@echo "no $@: run make data, or put your own copy there (docs/BUILD.md, 'The game data')"; exit 1
 
 # The card's program (W2, #11): id's files (HOSTID, below) as they are in wolf3d/, the port's shared files
-# (src/port/: the replacements for id's assembly and Borland's library, the headless devices, the memory and page
-# managers, the tables' reader) and the card's own (src/oo2/: the start, the files, printing to COM1). Each is
+# (src/port/: the replacements for id's assembly and Borland's library, the screen's seam (id_vl.c), the headless
+# devices, the memory and page managers, the tables' reader) and the card's own (src/oo2/: the start, the files,
+# printing to COM1, the screen on OOGS). Each is
 # compiled to assembly by oocc after borland.h, by a two-line wrapper, as make oocheck compiles it (oocc has no
 # -include): id's without --warnings-as-errors (the owner's decision 6 on #11; make oocheck decides which warnings
 # fail), the port's and the card's with it. Then tools/oo2link.py (DOOM's) packs the files' code into code banks,
@@ -123,7 +126,7 @@ OO2CC    := $(OO2SDK)/bin/cc65 -t oodos -O $(OO2DEFS) -DOO2_STACKSIZE=$(STACK)UL
             -I $(B)/oo/src -I $(B)/oo/shim
 OO2HDRS  := $(wildcard wolf3d/WOLFSRC/*.H src/port/*.h) $(B)/oo/shim/.done $(B)/oo/src/.done Makefile $(SDKDEP)
 OO2IDS   := $(addprefix $(OO2B)/,$(addsuffix .s,$(HOSTID)))
-OO2GEN   := $(OO2B)/rndtable.s $(OO2B)/oo2ref_states.s $(OO2B)/oo2ref_golden.s
+OO2GEN   := $(OO2B)/rndtable.s $(OO2B)/oo2ref_states.s $(OO2B)/oo2ref_golden.s $(OO2B)/gamepal.s
 OO2PORTS := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/port/*.c)))) $(OO2GEN)
 OO2OWNS  := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/oo2/*.c))))
 # The card's own 65816 assembly (W4, #13), linked as it is: OO2_CrcOf (src/oo2/crc816.s), whose C reference is
@@ -139,7 +142,7 @@ $(OO2IDS): $(OO2B)/%.s: wolf3d/WOLFSRC/%.C $(OO2HDRS) | sdk
 $(filter-out $(OO2GEN),$(OO2PORTS)): $(OO2B)/%.s: src/port/%.c $(OO2HDRS) | sdk
 	$(oo2wrap)
 	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
-$(OO2B)/rndtable.s: $(OO2B)/%.s: $(HB)/gen/rndtable.c $(OO2HDRS) | sdk
+$(OO2B)/rndtable.s $(OO2B)/gamepal.s: $(OO2B)/%.s: $(HB)/gen/%.c $(OO2HDRS) | sdk
 	$(oo2wrap)
 	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
 # id's states by name (the goldens' numbering), which the level mode writes a state as (W3, #12)
@@ -181,13 +184,14 @@ $(B)/WOLF.OOF: $(B)/$(NAME).816 $(B)/WOLFTAB.BIN src/oo2/INFO $(CARDDATA) $(CONF
 	$(OO2SDK)/bin/oofs $@ flags :WOLF3D.APP +bundle
 
 # VGAGRAPH's chunks expanded at build time (S3's decision on #11), which the card reads with no Huffman: id's two
-# files with the Huffman taken out (tools/mkvgaexp.py). From the game data, checked first: build/ only.
+# files with the Huffman taken out, and the pictures and tile8s in rows, not by plane (W5, #14: the owner's
+# decision 5 on its plan) (tools/mkvgaexp.py). From the game data, checked first: build/ only.
 $(VGAXGRAPH) &: tools/mkvgaexp.py wolf3d/WOLFSRC/GFXV_WL6.H $(VGADATA) tools/data.md5 | $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	python3 -I tools/mkvgaexp.py wolf3d/WOLFSRC/GFXV_WL6.H $(DATA) $(B)
 
 # id's settings in SYSTEM:/Data/WOLF3D/, outside the bundle (spec.md, "Saves and settings")
-$(B)/wolf.img: $(B)/WOLF.OOF $(CONFIG) Makefile $(SDKDEP) | sdk
+$(B)/wolf.img: $(B)/WOLF.OOF $(B)/SIGNON.BIN $(CONFIG) Makefile $(SDKDEP) | sdk
 	$(OO2SDK)/bin/oo2-mkcard --file WOLF.OOF=$(B)/WOLF.OOF --put Data/WOLF3D/CONFIG.WL6=$(CONFIG) \
 		--run 'MOUNT WOLF: WOLF.OOF -RO' --run 'CD WOLF:' $@
 
@@ -225,25 +229,46 @@ LEVELTIMEOUT := $(if $(filter all,$(LEVEL)),900,300)
 # .demos after it.
 DEMOS     := $(shell sed -n 's/^usb WOLF3D -oodemos \([1-4]\)\\r$$/\1/p' test/demos.test)
 DEMOTIMEOUT := $(if $(filter 4,$(DEMOS)),3600,600)
+# W5 (#14, the owner's decision 9 on its plan): the card runs id's attract loop with no input and prints each of the
+# first screens it shows, and holds two on its screen for test/screens.test's pictures (-ooscreens N -ooshot I...:
+# src/port/id_vl.c); the host build does the same with what the test types, in a run folder of its own, writing
+# SHOTi.BIN for each shot. tools/screencheck.py compares the two lists of screens, then each picture with the
+# host's shot in every pixel (each 640 x 480 PPM from oo2-test's screen step, in build/, made from the game data).
+# The card's whole run is one step of oo2-test's after the OOGS line; 600 s is a bound with room, not a measure. Its
+# log, under the gate, is GATE's with .screens after it.
+SCREENS   := $(shell sed -n 's/^usb WOLF3D \(-ooscreens .*\)\\r$$/\1/p' test/screens.test)
+SHOTS     := $(shell sed -n 's/^usb WOLF3D -ooscreens .* -ooshot \([0-9 ]*\)\\r$$/\1/p' test/screens.test)
 HOSTREADY := $(HB)/ready
 HOSTLEVEL := $(HB)/level
 HOSTDEMOS := $(HB)/demos
-test: $(B)/wolf.img test/wolf.test test/crc.test test/level.test test/demos.test $(HB)/wolf3d $(B)/WOLFTAB.BIN tools/cardcheck.py \
-		tools/sumcheck.py tools/levelcheck.py tools/democheck.py tools/ref/golddiff.py
+HOSTSCREENS := $(HB)/screens
+test: $(B)/wolf.img test/wolf.test test/crc.test test/screens.test test/level.test test/demos.test $(HB)/wolf3d $(B)/WOLFTAB.BIN \
+		tools/cardcheck.py tools/sumcheck.py tools/screencheck.py tools/levelcheck.py tools/democheck.py tools/ref/golddiff.py
 	test -n "$(LEVEL)" || { echo "test: test/level.test types no 'WOLF3D -oolevel ...'"; exit 1; }
 	test -n "$(DEMOS)" || { echo "test: test/demos.test types no 'WOLF3D -oodemos N' (1 to 4)"; exit 1; }
-	rm -f $(B)/test.log $(B)/crc.log $(B)/level.log $(B)/demos.log $(HOSTREADY)/ready.txt $(HOSTLEVEL)/level.txt \
-		$(HOSTDEMOS)/GOLDEN.TXT $(HOSTDEMOS)/GOLDEN.BIN $(B)/demos.txt
-	for d in $(HOSTREADY) $(HOSTLEVEL) $(HOSTDEMOS); do mkdir -p $$d && \
+	test -n "$(SCREENS)" -a -n "$(SHOTS)" || \
+		{ echo "test: test/screens.test types no 'WOLF3D -ooscreens N -ooshot I...'"; exit 1; }
+	rm -f $(B)/test.log $(B)/crc.log $(B)/screens.log $(B)/level.log $(B)/demos.log $(HOSTREADY)/ready.txt \
+		$(HOSTLEVEL)/level.txt $(HOSTDEMOS)/GOLDEN.TXT $(HOSTDEMOS)/GOLDEN.BIN $(B)/demos.txt $(HOSTSCREENS)/SHOT*.BIN \
+		$(B)/shot*.ppm
+	for d in $(HOSTREADY) $(HOSTLEVEL) $(HOSTDEMOS) $(HOSTSCREENS); do mkdir -p $$d && \
 		for f in $(APPDATA) $(B)/WOLFTAB.BIN; do ln -sf $(CURDIR)/$$f $$d/ || exit 1; done && \
 		cp --remove-destination $(CONFIG) $$d/CONFIG.WL6 || exit 1; done
 	cd $(HOSTREADY) && ../wolf3d -oosums > ready.txt
 	cd $(HOSTLEVEL) && ../wolf3d -oolevel $(LEVEL) > level.txt
 	cd $(HOSTDEMOS) && ../wolf3d -oodemos $(DEMOS) > out.txt
+	cd $(HOSTSCREENS) && ../wolf3d $(SCREENS) > screens.txt
 	$(GATE) $(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
 	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
 	python3 -I tools/sumcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
 	$(if $(GATE),$(GATE).crc) $(OO2SDK)/bin/oo2-test --timeout 300 --transcript $(B)/crc.log $(B)/wolf.img test/crc.test
+	$(if $(GATE),$(GATE).screens) $(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/screens.log $(B)/wolf.img \
+		test/screens.test
+	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/screens.log
+	python3 -I tools/screencheck.py list wolf3d/WOLFSRC/GFXV_WL6.H test/screens.test $(HOSTSCREENS)/screens.txt \
+		$(B)/screens.log
+	for i in $(SHOTS); do python3 -I tools/screencheck.py shot "screen $$i" $(HOSTSCREENS)/SHOT$$i.BIN $(B)/shot$$i.ppm \
+		|| exit 1; done
 	$(if $(GATE),$(GATE).level) $(OO2SDK)/bin/oo2-test --timeout $(LEVELTIMEOUT) --transcript $(B)/level.log $(B)/wolf.img \
 		test/level.test
 	python3 -I tools/cardcheck.py $(HOSTLEVEL)/level.txt $(B)/level.log
@@ -268,8 +293,8 @@ $(GOLDENS)/GOLDEN.TXT: $(filter-out reference/README.md reference/goldens.sha256
 
 # The host build (docs/host.md): id's files, rewritten at build time to oocc's widths (tools/host16.py,
 # checked by its own test as it runs), with oocc's plain char and enums, and the port's replacements for id's
-# assembly and Borland's library, and the headless devices, shared with the card (src/port/), and the host's start
-# and folder (src/host/). Built from wolf3d/ as it is in the worktree, with the port's changes: id's files HOSTID
+# assembly and Borland's library, the screen's seam and the headless devices, shared with the card (src/port/), and
+# the host's start, folder and screen in memory (src/host/: the pictures deplaned after id's Huffman). Built from wolf3d/ as it is in the worktree, with the port's changes: id's files HOSTID
 # (above).
 HOSTCC     ?= cc
 HOSTPORT   := $(wildcard src/port/*.c)
@@ -314,10 +339,17 @@ $(HB)/gen/tables.c: $(HB)/mktables
 $(HB)/gen/rndtable.c: wolf3d/WOLFSRC/ID_US_A.ASM tools/mkrndtable.py | $(B)
 	mkdir -p $(HB)/gen
 	python3 -I tools/mkrndtable.py $< $@
+# id's palette, GAMEPAL.OBJ's 768 bytes, as C for both builds (W5, #14: the owner's decision 7), and the sign-on
+# screen's 64,000 from SIGNON.OBJ, for W5's second pull request to draw (tools/omfdata.py)
+$(HB)/gen/gamepal.c: wolf3d/WOLFSRC/OBJ/GAMEPAL.OBJ tools/omfdata.py | $(B)
+	mkdir -p $(HB)/gen
+	python3 -I tools/omfdata.py $< $@
+$(B)/SIGNON.BIN: wolf3d/WOLFSRC/OBJ/SIGNON.OBJ tools/omfdata.py | $(B)
+	python3 -I tools/omfdata.py $< $@
 $(HB)/gen/atan.c: tools/mkatan.py | $(B)
 	mkdir -p $(HB)/gen
 	python3 -I tools/mkatan.py $@
-HOSTGEN    := $(HB)/gen/rndtable.c $(HB)/oo2ref_states.c
+HOSTGEN    := $(HB)/gen/rndtable.c $(HB)/oo2ref_states.c $(HB)/gen/gamepal.c
 
 # WOLFTAB.BIN: the float tables and the atan2's separators, as one file that both builds read at start into a block,
 # off the card's data bank (the owner's decision 2 on #11; tools/mktabfile.c, src/port/tables.c). Made from the
@@ -456,7 +488,7 @@ OOFLAGS := -t oodos -O -W +port32 $(OO2DEFS) -DOO2_STACKSIZE=$(STACK)UL -I src/p
            -I $(OOB)/shim
 OOIDSRC := $(addprefix wolf3d/WOLFSRC/,$(addsuffix .C,$(HOSTID)))
 OOID    := $(addprefix $(OOB)/src/,$(addsuffix .C,$(HOSTID)))
-OOPORT  := $(HOSTPORT) $(HB)/gen/rndtable.c $(HB)/oo2ref_states.c reference/oo2ref_golden.c $(wildcard src/oo2/*.c)
+OOPORT  := $(HOSTPORT) $(HB)/gen/rndtable.c $(HB)/gen/gamepal.c $(HB)/oo2ref_states.c reference/oo2ref_golden.c $(wildcard src/oo2/*.c)
 
 # id's files, by links in a folder of their own, and each header by its lower-case name too where the file system
 # minds case (WL_MENU.C includes "wl_def.h"); the port's files find id's headers here too. oocc looks for a quoted

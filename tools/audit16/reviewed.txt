@@ -214,3 +214,15 @@ WOLFSRC/ID_US_1.C	&& (len < MaxString - 1)	sign: '<' unsigned on the card, signe
 WOLFSRC/ID_US_1.C	&& ((!maxchars) || (len < maxchars))	sign: '<' unsigned on the card, signed here	# same: string lengths and widths, non-negative
 WOLFSRC/ID_US_1.C	&& ((!maxwidth) || (w < maxwidth))	sign: '<' unsigned on the card, signed here	# same: string lengths and widths, non-negative
 WOLFSRC/ID_US_1.C	s[i] = s[i - 1];	wide: '-' of 16-bit values on the card, 32-bit here, then used as an index	# fits: a small index plus or minus one
+WOLFSRC/ID_VH.C	font = (fontstruct far *)grsegs[STARTFONT+fontnumber];	wide: '+' of 16-bit values on the card, 32-bit here, then used as an index	# fits: a font's chunk, STARTFONT (1) plus 0 or 1
+WOLFSRC/ID_VH.C	*dest++ = *(srcline+x*4+plane);	wide: '*' of 16-bit values on the card, 32-bit here, then used by '+'	# fits: never run (VL_MungePic returns at once, W5); x*4 is under the picture's width, 320
+WOLFSRC/ID_VH.C	VWL_MeasureString(string,width,height,(fontstruct _seg *)grsegs[STARTFONT+fontnumber]);	wide: '+' of 16-bit values on the card, 32-bit here, then used as an index	# fits: a font's chunk, STARTFONT (1) plus 0 or 1
+WOLFSRC/ID_VH.C	VWL_MeasureString(string,width,height,(fontstruct _seg *)grsegs[STARTFONTM+fontnumber]);	wide: '+' of 16-bit values on the card, 32-bit here, then used as an index	# fits: never called in WL6 (NUMFONTM 0); 3 plus 0 or 1
+WOLFSRC/ID_VH.C	VL_MemToScreen (((byte far *)grsegs[STARTTILE8M])+tile*64,8,8,x,y);	wide: '*' of 16-bit values on the card, 32-bit here, then used by '+'	# fits: a masked tile8's number, under NUMTILE8M (0 in WL6), times 64
+WOLFSRC/ID_VH.C	wide = pictable[picnum-STARTPICS].width;	wide: '-' of 16-bit values on the card, 32-bit here, then used as an index	# fits: a chunk or menu index: a small number plus a chunk's start (under 700)
+WOLFSRC/ID_VH.C	height = pictable[picnum-STARTPICS].height;	wide: '-' of 16-bit values on the card, 32-bit here, then used as an index	# fits: a chunk or menu index: a small number plus a chunk's start (under 700)
+WOLFSRC/ID_VH.C	source = latchpics[2+picnum-LATCHPICS_LUMP_START];	wide: '-' of 16-bit values on the card, 32-bit here, then used as an index	# fits: a chunk or menu index: a small number plus a chunk's start (under 700)
+WOLFSRC/ID_VH.C	latchpics[2+i-start] = destoff;	wide: '-' of 16-bit values on the card, 32-bit here, then used as an index	# fits: a chunk or menu index: a small number plus a chunk's start (under 700)
+WOLFSRC/ID_VH.C	width = pictable[i-STARTPICS].width;	wide: '-' of 16-bit values on the card, 32-bit here, then used as an index	# fits: a chunk or menu index: a small number plus a chunk's start (under 700)
+WOLFSRC/ID_VH.C	height = pictable[i-STARTPICS].height;	wide: '-' of 16-bit values on the card, 32-bit here, then used as an index	# fits: a chunk or menu index: a small number plus a chunk's start (under 700)
+WOLFSRC/ID_VH.C	for (p=0;p<pixperframe;p++)	sign: '<' unsigned on the card, signed here	# same: pixperframe is 64000 / frames, 914 to 3,200 for id's frames (20 to 70): positive, and p counts from 0

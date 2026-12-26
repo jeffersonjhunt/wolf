@@ -676,8 +676,11 @@ void SignonScreen (void)                        // VGA version
 	if (!virtualreality)
 	{
 		VW_SetScreen(0x8000,0);
+#if 0	/* OO-2: the sign-on picture is W5's second pull request (#14: from SIGNON.OBJ, in a file of the bundle);
+		   until then FinishSignon's lines are drawn over black */
 		VL_MungePic (&introscn,320,200);
 		VL_MemToScreen (&introscn,320,200,0,0);
+#endif
 		VW_SetScreen(0,0);
 	}
 
