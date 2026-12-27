@@ -105,6 +105,16 @@ void OO2_CastRays (uint16_t first, uint16_t end);
 /* On the card, OO2_CastRays is src/oo2/cast816.s's assembly, and this is raycast.c's C, its reference
    (src/oo2/casttest.c) */
 void OO2_CastRaysC (uint16_t first, uint16_t end);
+/* The routes the card's C reference takes, counted (raycast.c): each kind of hit in each quadrant (QUAD: xtilestep
+   > 0 times 2, plus ytilestep > 0), a door passed because its half step leaves the tile or because it is open past
+   the point, a push wall passed, and the angle's two wraps */
+enum
+{
+	OO2_ROUTE_VWALL = 0, OO2_ROUTE_HWALL = 4, OO2_ROUTE_VDOOR = 8, OO2_ROUTE_HDOOR = 12, OO2_ROUTE_VPWALL = 16,
+	OO2_ROUTE_HPWALL = 20, OO2_ROUTE_VDOOROUT = 24, OO2_ROUTE_VDOOROPEN, OO2_ROUTE_HDOOROUT, OO2_ROUTE_HDOOROPEN,
+	OO2_ROUTE_VPWALLPASS, OO2_ROUTE_HPWALLPASS, OO2_ROUTE_WRAPNEG, OO2_ROUTE_WRAP360, OO2_ROUTES
+};
+extern unsigned long oo2_castroutes[OO2_ROUTES];
 /* The card's -oocasttest: the two compared over S1's views (src/oo2/casttest.c); 0 if they always agree */
 int OO2_CastTest (void);
 /* The card's 3D view's posts, to the cast's test as OO2_DrawPost is given them, while it is set (src/oo2/view.c) */

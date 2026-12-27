@@ -27,8 +27,11 @@
  * Before each cast, the globals the cast writes are set to a pattern, so a store the assembly misses can't pass by
  * holding what the column before left. The state carried from frame to frame goes on from view to view, as in play:
  * each view starts from the C's.
- * The compare fails if nothing is compared, or if the C's results don't vary: every quadrant, walls, doors and the
- * push wall must be hit, a wide post drawn, and spotvis marked.
+ * The compare fails if nothing is compared, or if the C's results don't reach every route (review F2 on #15): the
+ * C reference counts them (raycast.c's oo2_castroutes): each kind of hit (a vertical or horizontal wall, door or
+ * push wall) in each quadrant, a door passed because its half step leaves the tile and because it is open past the
+ * point (each way), a push wall passed (each way), and the angle's wraps below 0 and from 3600. It fails too if no
+ * wide post is drawn, spotvis is never marked, or fewer than half the views' results change.
  */
 #include <stdio.h>
 #include <string.h>
@@ -91,7 +94,7 @@ static uint32_t			rs;
 static fixed			vpx, vpy;
 static int16_t			pangle;
 static unsigned long	differ, compared, ncols, nposted, ncells;
-static unsigned long	walls, doors, pwalls, wide, quadrant[4];
+static unsigned long	wide;
 static unsigned long	ms[2][NWIDTHS], frames[NWIDTHS];
 static uint32_t			last;
 static uint16_t			changed;
@@ -370,22 +373,10 @@ static void compareview (const char *how)
 /* The C's results, which must vary */
 static void count (void)
 {
-	uint16_t		x, i, cells = 0;
-	const struct col	*c;
+	uint16_t		i, cells = 0;
 	struct oo2_crc	crc;
 	uint32_t		v;
 
-	for (x = 0; x < viewwidth; x++)
-	{
-		c = &colc[x];
-		if ((c->tilehit & 0xc0) == 0xc0)
-			pwalls++;
-		else if (c->tilehit & 0x80)
-			doors++;
-		else
-			walls++;
-		quadrant[(c->xtilestep > 0) * 2 + (c->ytilestep > 0)]++;
-	}
 	for (i = 0; i < npostc; i++)
 		if (postc[i].w > 1)
 			wide++;
@@ -466,6 +457,26 @@ static void tenths (const char *what, unsigned long n, unsigned long d)
 	printf ("%s%lu.%lu", what, v / 10, v % 10);
 }
 
+/* A route's name (oo2port.h's OO2_ROUTE_...): a hit's in its quadrant, by the angles the quadrant's rays have */
+static const char *routename (uint16_t k)
+{
+	static const char	*const hits[6] = {"a vertical wall", "a horizontal wall", "a vertical door",
+							"a horizontal door", "a vertical push wall", "a horizontal push wall"};
+	static const char	*const quads[4] = {"90 to 180", "180 to 270", "0 to 90", "270 to 360"};
+	static const char	*const others[OO2_ROUTES - OO2_ROUTE_VDOOROUT] = {
+							"a vertical door passed, its half step out of the tile",
+							"a vertical door passed, open past the point",
+							"a horizontal door passed, its half step out of the tile",
+							"a horizontal door passed, open past the point", "a vertical push wall passed",
+							"a horizontal push wall passed", "an angle below 0", "an angle of 3600 or more"};
+	static char			name[64];
+
+	if (k >= OO2_ROUTE_VDOOROUT)
+		return others[k - OO2_ROUTE_VDOOROUT];
+	sprintf (name, "%s hit, at angles %s", hits[k / 4], quads[k % 4]);
+	return name;
+}
+
 /* 0 if every view gave the same results from both */
 int OO2_CastTest (void)
 {
@@ -485,6 +496,7 @@ int OO2_CastTest (void)
 		return 1;
 	}
 	makemap ();
+	memset (oo2_castroutes, 0, sizeof oo2_castroutes);
 	rs = SEED;
 	oo2_posthook = posthook;
 	for (view = 0; view < NVIEWS; view++)
@@ -526,13 +538,20 @@ int OO2_CastTest (void)
 		printf ("wolf: casttest: nothing compared\n");
 		ok = false;
 	}
-	else if (!walls || !doors || !pwalls || !wide || !quadrant[0] || !quadrant[1] || !quadrant[2] || !quadrant[3]
-			 || changed < NVIEWS / 2)
+	else
 	{
-		printf ("wolf: casttest: the C's results don't vary enough to compare: %lu walls, %lu doors, %lu push walls "
-				"hit, %lu wide posts, quadrants %lu %lu %lu %lu, %u views of %u changed\n", walls, doors, pwalls,
-				wide, quadrant[0], quadrant[1], quadrant[2], quadrant[3], changed, NVIEWS);
-		ok = false;
+		for (k = 0; k < OO2_ROUTES; k++)
+			if (!oo2_castroutes[k])
+			{
+				printf ("wolf: casttest: the C never took the route of %s\n", routename (k));
+				ok = false;
+			}
+		if (!wide || changed < NVIEWS / 2)
+		{
+			printf ("wolf: casttest: the C's results don't vary enough to compare: %lu wide posts, %u views of %u "
+					"changed\n", wide, changed, NVIEWS);
+			ok = false;
+		}
 	}
 	if (overflow)
 	{
@@ -549,9 +568,11 @@ int OO2_CastTest (void)
 		printf ("wolf: FAIL\n");
 		return 1;
 	}
-	printf ("wolf: casttest hits: %lu walls, %lu doors, %lu push walls; %lu wide posts; quadrants %lu %lu %lu %lu; "
-			"%u views of %u changed; the last view's C %08lx\n", walls, doors, pwalls, wide, quadrant[0], quadrant[1],
-			quadrant[2], quadrant[3], changed, NVIEWS, (unsigned long)last);
+	printf ("wolf: casttest routes:");
+	for (k = 0; k < OO2_ROUTES; k++)
+		printf (" %lu", oo2_castroutes[k]);
+	printf ("; %lu wide posts; %u views of %u changed; the last view's C %08lx\n", wide, changed, NVIEWS,
+			(unsigned long)last);
 	for (k = 0; k < NWIDTHS; k++)
 	{
 		printf ("wolf: casttest time: width %u: the assembly ", widths[k]);
