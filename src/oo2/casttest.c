@@ -24,7 +24,9 @@
  *   height and texture column), spotvis, and wallheight across the view;
  * - and for one view in sixteen (64 views, 16 at each width), the whole view in one call, the C's and the
  *   assembly's, each timed and each compared with the columns' results as above.
- * The state carried from frame to frame goes on from view to view, as in play: each view starts from the C's.
+ * Before each cast, the globals the cast writes are set to a pattern, so a store the assembly misses can't pass by
+ * holding what the column before left. The state carried from frame to frame goes on from view to view, as in play:
+ * each view starts from the C's.
  * The compare fails if nothing is compared, or if the C's results don't vary: every quadrant, walls, doors and the
  * push wall must be hit, a wide post drawn, and spotvis marked.
  */
@@ -402,6 +404,16 @@ static void count (void)
 	last = v;
 }
 
+/* Before each cast: every global the cast writes set to a pattern no cast leaves, so a store the assembly misses
+   differs from the C's whatever the column before left (review F1 on #15) */
+static void poison (void)
+{
+	pixx = 0x5a5au;
+	angle = xtile = ytile = xtilestep = ytilestep = (int16_t)0x5a5a;
+	tilehit = 0x5a5au;
+	xintercept = yintercept = xstep = ystep = (int32_t)0xa5a5a5a5ul;
+}
+
 /* The view column by column, by the C or the assembly, from the view's start */
 static void bycolumn (boolean byasm)
 {
@@ -414,12 +426,14 @@ static void bycolumn (boolean byasm)
 	for (x = 0; x < viewwidth; x++)
 		if (byasm)
 		{
+			poison ();
 			OO2_CastRays (x, x + 1);
 			record (&a, x);
 			comparecol (&a, &colc[x], x);
 		}
 		else
 		{
+			poison ();
 			OO2_CastRaysC (x, x + 1);
 			record (&colc[x], x);
 		}
@@ -434,6 +448,7 @@ static unsigned long whole (boolean byasm)
 	restore (start);
 	memset (spotvis, 0, sizeof spotvis);
 	lastside = -1;
+	poison ();
 	t = tm_ms ();
 	if (byasm)
 		OO2_CastRays (0, viewwidth);
