@@ -104,6 +104,16 @@ includes `<gs.h>` and names `oogs.lib` after its sources, as `os.lib` is named (
   (the owner's decision 2 on issue 11): `actorat`, `objlist` and `statobjlist` are blocks InitGame allocates, and
   `redshifts` and `whiteshifts` blocks InitRedShifts allocates, each reached by a pointer, with id's indexing
   unchanged; `make oocheck` fails on a bare `sizeof` of any of them. `tilemap` and `spotvis` stay.
+- **The card tests' text is off it** (W6, issue 15: the owner's decisions on the plan in comment 10200). oocc puts
+  every string literal in RODATA, and 1.14 has no way to place constant data in another bank (`__far` on an object is
+  refused; `#pragma rodata-name`'s data is still read through DBR). So `tools/oo2link.py --fartext` moves the
+  literals of the files the Makefile's `OO2FARTEXT` names (`casttest`, `drawtest` and `crctest`: 3,700 bytes on SDK
+  0.9.0) from RODATA to the end of each file's code, in its code bank, at the link; the C is unchanged. A literal
+  moves only if every use of it and of its aliases is a 24-bit address (`ldx #^(S)` beside `lda #.loword(S)`, or a
+  `.faraddr`), as printf and every library call takes it; any other use, a read through DBR, fails the link, by the
+  file and its line. A bank that holds moved text keeps its last byte free (oocc's ABI 9.3). `make hostunit` tests
+  the step (`test/host/oo2linktest.py`). The data bank had 375 bytes free on 0.9.0 before the move and has 4,075
+  after it (a record, not pinned).
 - **`WOLFTAB.BIN`,** in the bundle: the tables id made with float and double (BuildTables' `finetangent` and
   `sintable`, CalcProjection's results for every view width) and the port's atan2's separators. `tools/mktables.c`
   and `tools/mkatan.py` make them as C, which the unit tests test, and `tools/mktabfile.c`, linked with that C, puts

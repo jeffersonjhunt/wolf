@@ -109,9 +109,10 @@ problem it has already solved.
   - `src/host/`: `hosttest test`. `src/oo2/`: `oocheck test`.
   - `test/host/`, `tools/mkatan.py`, `tools/mktables.c`, `tools/mkrndtable.py`: `hostunit`.
   - `test/*.test`, the card's compare tools (`tools/cardcheck.py`, `sumcheck.py`, `levelcheck.py`, `democheck.py`),
-    `tools/oo2link.py`, `tools/mkvgaexp.py`, `tools/wl6data.py`: `test`. `tools/omfdata.py` (the palette both
-    builds compile, and SIGNON.BIN): `hosttest oocheck test`. The screens' tests (`test/screens.test`, `menu.test`,
-    `help.test`): `refshots hosttest test`; `tools/screencheck.py`: `hosttest test`; `tools/framecheck.py`: `hosttest`.
+    `tools/mkvgaexp.py`, `tools/wl6data.py`: `test`. `tools/oo2link.py`: `hostunit test` (its `--fartext` has host
+    tests, `test/host/oo2linktest.py`). `tools/omfdata.py` (the palette both builds compile, and SIGNON.BIN): `hosttest
+    oocheck test`. The screens' tests (`test/screens.test`, `menu.test`, `help.test`): `refshots hosttest test`;
+    `tools/screencheck.py`: `hosttest test`; `tools/framecheck.py`: `hosttest`.
   - `tools/host16.py`: `hosttest enumcheck audit16 test`. `tools/audit16*`: `audit16`. `tools/oocheck*`: `oocheck`.
     `tools/enumcheck.py`: `enumcheck`. `tools/ref/golddiff.py`, `tools/ref/tables.py`: `hosttest`.
   - `Makefile`, or a new SDK: the gate. Documents only: nothing.
