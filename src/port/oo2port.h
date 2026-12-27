@@ -98,6 +98,19 @@ uint32_t OO2_CrcOfC (const void *p, uint16_t n);
 int OO2_CrcTest (void);
 #endif
 
+/* WL_DR_A.ASM's AsmRefresh, which is OO2_CastRays (0, viewwidth): the ray cast over columns first to end - 1, id's
+   Hit routines called for each (src/port/raycast.c) */
+void OO2_CastRays (uint16_t first, uint16_t end);
+#ifdef __OOCC__
+/* On the card, OO2_CastRays is src/oo2/cast816.s's assembly, and this is raycast.c's C, its reference
+   (src/oo2/casttest.c) */
+void OO2_CastRaysC (uint16_t first, uint16_t end);
+/* The card's -oocasttest: the two compared over S1's views (src/oo2/casttest.c); 0 if they always agree */
+int OO2_CastTest (void);
+/* The card's 3D view's posts, to the cast's test as OO2_DrawPost is given them, while it is set (src/oo2/view.c) */
+extern void (*oo2_posthook) (int16_t x, uint16_t w, uint16_t h, const uint8_t *column);
+#endif
+
 /* The level mode (W3, #12; src/port/level.c). The platform's main gives OO2_LevelOption what follows "-oolevel" on
    the command line: "E M" (the episode, 0 to 5, and the map in it, 0 to 9) or "all". It returns how many of those
    arguments it took, or 0 if they are neither. Then OO2_Started calls OO2_Level, which starts a game as the menu

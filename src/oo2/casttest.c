@@ -1,0 +1,553 @@
+/*
+ * casttest.c: the card's ray cast in 65816 assembly (src/oo2/cast816.s) against its C reference
+ * (src/port/raycast.c's, named OO2_CastRaysC on the card), on the card (W6, #15: the owner's decision 2 on its plan,
+ * comment 9432). -oocasttest runs it once id's start-up is done (the page manager and the walls are id's, as in
+ * play; the map, the doors and the view are the test's), then the program ends:
+ *
+ *     wolf: casttest N views, C columns, P posts, S cells, 0 differ: pass
+ *     wolf: casttest time: width W: the assembly A ms a frame, the C B ms a frame, ...      a record, never compared
+ *
+ * or, on any difference (the first few named, by the view and the column), on a compare of nothing, or on values
+ * that never vary, a reason, then "wolf: FAIL", which fails test/cast.test.
+ *
+ * The views are S1's (spikes/raycast/main.c), from its seed: its map, a 4 x 4 grid of rooms with 40 wall types,
+ * pillars, a push wall, and an opening in each wall between rooms, a gap or one of id's doors (every lock type),
+ * with id's door-side flag beside each; then 1,000 views, each with every door closed, open or part open at random,
+ * the push wall at a random pwallpos, and the player in a random empty tile at a random angle (one in eight
+ * anywhere in a tile, often on its edge or centre). The views take turns at widths 320, 256, 240 (id's default) and
+ * 160. id's WallRefresh's set-up comes first, as in play; then for each view:
+ * - the C, then the assembly, column by column (first to first + 1), from the same state: after each column,
+ *   everything the cast and id's Hit routines leave is compared: pixx, angle, the tile steps, the steps, the tiles,
+ *   the intercepts, tilehit, the column's wallheight, the post being built (postx, postwidth, postsource) and the
+ *   state carried to the next column and frame (lastside, lastintercept, lasttilehit);
+ * - then, after WallRefresh's last ScalePost, the posts (each as OO2_DrawPost is given it: its column, width,
+ *   height and texture column), spotvis, and wallheight across the view;
+ * - and for one view in sixteen (64 views, 16 at each width), the whole view in one call, the C's and the
+ *   assembly's, each timed and each compared with the columns' results as above.
+ * The state carried from frame to frame goes on from view to view, as in play: each view starts from the C's.
+ * The compare fails if nothing is compared, or if the C's results don't vary: every quadrant, walls, doors and the
+ * push wall must be hit, a wide post drawn, and spotvis marked.
+ */
+#include <stdio.h>
+#include <string.h>
+#include <os.h>
+#include "WL_DEF.H"
+
+/* What WL_DRAW.C declares for the cast, as raycast.c does */
+extern int16_t	midangle,angle,focaltx,focalty,viewtx,viewty,lastside,lasttilehit;
+extern int32_t	lastintercept;
+extern uint16_t	xpartialup,xpartialdown,ypartialup,ypartialdown;
+extern uint16_t	tilehit,pixx;
+extern int16_t	xtile,ytile,xtilestep,ytilestep;
+extern int32_t	xintercept,yintercept,xstep,ystep;
+fixed FixedByFrac (fixed a, fixed b);
+
+#define NVIEWS	1000u
+#define SEED	0x5317A11Dul
+#define NWIDTHS	4
+#define PWALLX	40
+#define PWALLY	24
+#define KHZ		10230ul			/* the machine's cycles a millisecond */
+#define NSHOW	5				/* the differences named */
+
+static const uint16_t	widths[NWIDTHS] = {320, 256, 240, 160};
+
+/* What one column leaves */
+struct col
+{
+	int32_t		xintercept, yintercept, xstep, ystep, postsource, lastintercept;
+	uint16_t	pixx, tilehit, wallheight, postx, postwidth;
+	int16_t		angle, xtile, ytile, xtilestep, ytilestep, lastside, lasttilehit;
+};
+
+/* A post, as OO2_DrawPost is given it */
+struct post
+{
+	int16_t			x;
+	uint16_t		w, h;
+	const uint8_t	*column;
+};
+
+/* What is carried from frame to frame */
+struct carried
+{
+	int32_t		lastintercept, postsource;
+	int16_t		lasttilehit;
+	uint16_t	postx, postwidth;
+	uint16_t	wallheight[MAXVIEWWIDTH];
+};
+
+#define MAXPOSTS	(MAXVIEWWIDTH + 2)
+
+static struct col		*colc;				/* the C's columns, then the whole view's end */
+static struct post		*postc, *posta, *posts;	/* the C's posts, the assembly's, and where the hook puts them */
+static uint16_t			npostc, nposta, *nposts, overflow;
+static byte				*visc;				/* the C's spotvis */
+static struct carried	*start, *endc;		/* the view's start, and the C's end */
+static uint16_t			ndoors;
+static uint32_t			rs;
+static fixed			vpx, vpy;
+static int16_t			pangle;
+static unsigned long	differ, compared, ncols, nposted, ncells;
+static unsigned long	walls, doors, pwalls, wide, quadrant[4];
+static unsigned long	ms[2][NWIDTHS], frames[NWIDTHS];
+static uint32_t			last;
+static uint16_t			changed;
+static uint16_t			view;
+
+/* xorshift32: S1's, the same sequence */
+static uint32_t rnd (void)
+{
+	rs ^= rs << 13;
+	rs ^= rs >> 17;
+	rs ^= rs << 5;
+	return rs;
+}
+
+/* S1's map (spikes/raycast/main.c), with id's doors' locks in doorobjlist */
+static void wall (int16_t x, int16_t y)
+{
+	tilemap[x][y] = (byte)(1 + (x * 7 + y * 13) % 40);
+}
+
+static void spawndoor (int16_t x, int16_t y, boolean vertical)
+{
+	doorposition[ndoors] = 0;
+	doorobjlist[ndoors].lock = (byte)(ndoors % 6);
+	tilemap[x][y] = (byte)(ndoors | 0x80);
+	if (vertical)
+	{
+		tilemap[x][y - 1] |= 0x40;
+		tilemap[x][y + 1] |= 0x40;
+	}
+	else
+	{
+		tilemap[x - 1][y] |= 0x40;
+		tilemap[x + 1][y] |= 0x40;
+	}
+	ndoors++;
+}
+
+static void makemap (void)
+{
+	int16_t	x, y, k, r;
+
+	memset (tilemap, 0, sizeof tilemap);
+	for (x = 0; x < MAPSIZE; x++)
+		for (y = 0; y < MAPSIZE; y++)
+			if (x == 0 || y == 0 || x == MAPSIZE - 1 || y == MAPSIZE - 1 || x % 16 == 0 || y % 16 == 0)
+				wall (x, y);
+	for (k = 1; k <= 3; k++)
+		for (r = 0; r < 4; r++)
+		{
+			if ((k + r) % 3 == 0)
+				tilemap[16 * k][16 * r + 8] = 0;
+			else
+				spawndoor (16 * k, 16 * r + 8, true);
+			if ((k + r) % 3 == 1)
+				tilemap[16 * r + 8][16 * k] = 0;
+			else
+				spawndoor (16 * r + 8, 16 * k, false);
+		}
+	for (x = 0; x < 4; x++)
+		for (y = 0; y < 4; y++)
+		{
+			wall (16 * x + 5, 16 * y + 5);
+			wall (16 * x + 11, 16 * y + 10);
+		}
+	tilemap[PWALLX][PWALLY] = 0xc0 | 5;
+}
+
+static boolean open8 (int16_t x, int16_t y)
+{
+	int16_t	dx, dy;
+
+	for (dx = -1; dx <= 1; dx++)
+		for (dy = -1; dy <= 1; dy++)
+			if (tilemap[x + dx][y + dy])
+				return false;
+	return true;
+}
+
+static uint16_t frac16 (boolean any)
+{
+	uint32_t	r = rnd ();
+
+	if (!any)
+		return (uint16_t)(0x5800u + (uint16_t)(r % 0x5001u));
+	switch ((uint16_t)(r & 3))
+	{
+	case 0:
+		return 0;
+	case 1:
+		return 0x8000u;
+	default:
+		return (uint16_t)(r >> 8);
+	}
+}
+
+/* S1's PickView */
+static void pickview (void)
+{
+	int16_t		x, y;
+	uint16_t	d;
+	boolean		any = (rnd () & 7) == 0;
+
+	for (d = 0; d < ndoors; d++)
+		switch ((uint16_t)(rnd () & 3))
+		{
+		case 0:
+			doorposition[d] = 0;
+			break;
+		case 1:
+			doorposition[d] = 0xffffu;
+			break;
+		default:
+			doorposition[d] = (uint16_t)(rnd () >> 8);
+			break;
+		}
+	pwallpos = (uint16_t)(rnd () & 63);
+	do
+	{
+		x = (int16_t)(1 + rnd () % (MAPSIZE - 2));
+		y = (int16_t)(1 + rnd () % (MAPSIZE - 2));
+	} while (tilemap[x][y] || (any && !open8 (x, y)));
+	vpx = (fixed)((uint32_t)(uint16_t)x << 16 | frac16 (any));
+	vpy = (fixed)((uint32_t)(uint16_t)y << 16 | frac16 (any));
+	if (any && (rnd () & 1))
+		pangle = (int16_t)((rnd () % 8) * 45);
+	else
+		pangle = (int16_t)(rnd () % ANGLES);
+}
+
+/* id's WallRefresh's set-up, from the view's player (WL_DRAW.C) */
+static void setup (void)
+{
+	viewangle = pangle;
+	midangle = viewangle * (FINEANGLES / ANGLES);
+	viewsin = sintable[viewangle];
+	viewcos = costable[viewangle];
+	viewx = vpx - FixedByFrac (focallength, viewcos);
+	viewy = vpy + FixedByFrac (focallength, viewsin);
+	focaltx = (int16_t)(viewx >> TILESHIFT);
+	focalty = (int16_t)(viewy >> TILESHIFT);
+	viewtx = (int16_t)(vpx >> TILESHIFT);
+	viewty = (int16_t)(vpy >> TILESHIFT);
+	xpartialdown = (uint16_t)(viewx & (TILEGLOBAL - 1));
+	xpartialup = (uint16_t)(TILEGLOBAL - xpartialdown);
+	ypartialdown = (uint16_t)(viewy & (TILEGLOBAL - 1));
+	ypartialup = (uint16_t)(TILEGLOBAL - ypartialdown);
+}
+
+static void keep (struct carried *c)
+{
+	c->lastintercept = lastintercept;
+	c->postsource = postsource;
+	c->lasttilehit = lasttilehit;
+	c->postx = postx;
+	c->postwidth = postwidth;
+	memcpy (c->wallheight, wallheight, sizeof c->wallheight);
+}
+
+static void restore (const struct carried *c)
+{
+	lastintercept = c->lastintercept;
+	postsource = c->postsource;
+	lasttilehit = c->lasttilehit;
+	postx = c->postx;
+	postwidth = c->postwidth;
+	memcpy (wallheight, c->wallheight, sizeof c->wallheight);
+}
+
+static void record (struct col *c, uint16_t x)
+{
+	memset (c, 0, sizeof *c);
+	c->xintercept = xintercept;
+	c->yintercept = yintercept;
+	c->xstep = xstep;
+	c->ystep = ystep;
+	c->postsource = postsource;
+	c->lastintercept = lastintercept;
+	c->pixx = pixx;
+	c->tilehit = tilehit;
+	c->wallheight = wallheight[x];
+	c->postx = postx;
+	c->postwidth = postwidth;
+	c->angle = angle;
+	c->xtile = xtile;
+	c->ytile = ytile;
+	c->xtilestep = xtilestep;
+	c->ytilestep = ytilestep;
+	c->lastside = lastside;
+	c->lasttilehit = lasttilehit;
+}
+
+static void posthook (int16_t x, uint16_t w, uint16_t h, const uint8_t *column)
+{
+	struct post	*p;
+
+	if (*nposts >= MAXPOSTS)
+	{
+		overflow++;
+		return;
+	}
+	p = &posts[(*nposts)++];
+	p->x = x;
+	p->w = w;
+	p->h = h;
+	p->column = column;
+}
+
+static void diff (const char *what, uint16_t x, unsigned long a, unsigned long c)
+{
+	if (differ++ < NSHOW)
+		printf ("wolf: casttest: view %u width %u %s %u: the assembly's %08lx, the C's %08lx\n", view, viewwidth,
+				what, x, a, c);
+}
+
+/* A column's results against the C's */
+static void comparecol (const struct col *a, const struct col *c, uint16_t x)
+{
+	compared++;
+	if (!memcmp (a, c, sizeof *a))
+		return;
+	if (a->tilehit != c->tilehit)
+		diff ("tilehit, column", x, a->tilehit, c->tilehit);
+	else if (a->xintercept != c->xintercept)
+		diff ("xintercept, column", x, (unsigned long)a->xintercept, (unsigned long)c->xintercept);
+	else if (a->yintercept != c->yintercept)
+		diff ("yintercept, column", x, (unsigned long)a->yintercept, (unsigned long)c->yintercept);
+	else if (a->wallheight != c->wallheight)
+		diff ("wallheight, column", x, a->wallheight, c->wallheight);
+	else if (a->postsource != c->postsource)
+		diff ("postsource, column", x, (unsigned long)a->postsource, (unsigned long)c->postsource);
+	else if ((uint16_t)a->xtile != (uint16_t)c->xtile || (uint16_t)a->ytile != (uint16_t)c->ytile)
+		diff ("xtile and ytile, column", x, (unsigned long)(uint16_t)a->xtile << 16 | (uint16_t)a->ytile,
+			  (unsigned long)(uint16_t)c->xtile << 16 | (uint16_t)c->ytile);
+	else if (a->xstep != c->xstep || a->ystep != c->ystep)
+		diff ("xstep (or ystep), column", x, (unsigned long)a->xstep, (unsigned long)c->xstep);
+	else
+		diff ("state (pixx, angle, the tile steps, the post or the last), column", x,
+			  (unsigned long)a->pixx << 16 | (uint16_t)a->angle, (unsigned long)c->pixx << 16 | (uint16_t)c->angle);
+}
+
+/* After the view's last ScalePost: the posts, spotvis and wallheight against the C's; last the columns' end */
+static void compareview (const char *how)
+{
+	uint16_t	i;
+	struct col	a;
+
+	compared++;
+	if (nposta != npostc)
+		diff (how, nposta, nposta, npostc);
+	else
+		for (i = 0; i < npostc; i++)
+			if (posta[i].x != postc[i].x || posta[i].w != postc[i].w || posta[i].h != postc[i].h ||
+				posta[i].column != postc[i].column)
+			{
+				diff ("post", i, (unsigned long)(uint16_t)posta[i].x << 16 | posta[i].w,
+					  (unsigned long)(uint16_t)postc[i].x << 16 | postc[i].w);
+				break;
+			}
+	for (i = 0; i < MAPSIZE * MAPSIZE; i++)
+		if ((&spotvis[0][0])[i] != visc[i])
+		{
+			diff ("spotvis, cell", i, (&spotvis[0][0])[i], visc[i]);
+			break;
+		}
+	for (i = 0; i < viewwidth; i++)
+		if (wallheight[i] != endc->wallheight[i])
+		{
+			diff ("wallheight across the view, column", i, wallheight[i], endc->wallheight[i]);
+			break;
+		}
+	record (&a, viewwidth - 1);
+	comparecol (&a, &colc[MAXVIEWWIDTH], viewwidth);
+}
+
+/* The C's results, which must vary */
+static void count (void)
+{
+	uint16_t		x, i, cells = 0;
+	const struct col	*c;
+	struct oo2_crc	crc;
+	uint32_t		v;
+
+	for (x = 0; x < viewwidth; x++)
+	{
+		c = &colc[x];
+		if ((c->tilehit & 0xc0) == 0xc0)
+			pwalls++;
+		else if (c->tilehit & 0x80)
+			doors++;
+		else
+			walls++;
+		quadrant[(c->xtilestep > 0) * 2 + (c->ytilestep > 0)]++;
+	}
+	for (i = 0; i < npostc; i++)
+		if (postc[i].w > 1)
+			wide++;
+	for (i = 0; i < MAPSIZE * MAPSIZE; i++)
+		cells += visc[i] != 0;
+	ncols += viewwidth;
+	nposted += npostc;
+	ncells += cells;
+	OO2_CrcStart (&crc);
+	OO2_CrcBytes (&crc, colc, viewwidth * sizeof *colc);
+	OO2_CrcBytes (&crc, postc, npostc * sizeof *postc);
+	OO2_CrcBytes (&crc, visc, MAPSIZE * MAPSIZE);
+	v = OO2_CrcEnd (&crc);
+	if (view && v != last)
+		changed++;
+	last = v;
+}
+
+/* The view column by column, by the C or the assembly, from the view's start */
+static void bycolumn (boolean byasm)
+{
+	uint16_t	x;
+	struct col	a;
+
+	restore (start);
+	memset (spotvis, 0, sizeof spotvis);	/* ThreeDRefresh clears it each frame */
+	lastside = -1;
+	for (x = 0; x < viewwidth; x++)
+		if (byasm)
+		{
+			OO2_CastRays (x, x + 1);
+			record (&a, x);
+			comparecol (&a, &colc[x], x);
+		}
+		else
+		{
+			OO2_CastRaysC (x, x + 1);
+			record (&colc[x], x);
+		}
+	FarScalePost ();	/* WallRefresh's: the last post */
+}
+
+/* The whole view in one call, timed */
+static unsigned long whole (boolean byasm)
+{
+	unsigned long	t;
+
+	restore (start);
+	memset (spotvis, 0, sizeof spotvis);
+	lastside = -1;
+	t = tm_ms ();
+	if (byasm)
+		OO2_CastRays (0, viewwidth);
+	else
+		OO2_CastRaysC (0, viewwidth);
+	FarScalePost ();
+	return tm_ms () - t;
+}
+
+/* Tenths of a unit */
+static void tenths (const char *what, unsigned long n, unsigned long d)
+{
+	unsigned long	v = d ? (n * 10 + d / 2) / d : 0;
+
+	printf ("%s%lu.%lu", what, v / 10, v % 10);
+}
+
+/* 0 if every view gave the same results from both */
+int OO2_CastTest (void)
+{
+	uint16_t		w, k;
+	boolean			ok = true;
+	unsigned long	t = tm_ms ();
+
+	colc = malloc ((MAXVIEWWIDTH + 1) * sizeof *colc);
+	postc = malloc (MAXPOSTS * sizeof *postc);
+	posta = malloc (MAXPOSTS * sizeof *posta);
+	visc = malloc (MAPSIZE * MAPSIZE);
+	start = malloc (sizeof *start);
+	endc = malloc (sizeof *endc);
+	if (!colc || !postc || !posta || !visc || !start || !endc)
+	{
+		printf ("wolf: casttest: no memory for its records\nwolf: FAIL\n");
+		return 1;
+	}
+	makemap ();
+	rs = SEED;
+	oo2_posthook = posthook;
+	for (view = 0; view < NVIEWS; view++)
+	{
+		w = view % NWIDTHS;
+		viewwidth = widths[w];
+		CalcProjection (focallength);
+		pickview ();
+		setup ();
+		keep (start);
+
+		posts = postc, nposts = &npostc, npostc = 0;
+		bycolumn (false);
+		record (&colc[MAXVIEWWIDTH], viewwidth - 1);
+		memcpy (visc, spotvis, MAPSIZE * MAPSIZE);
+		keep (endc);
+		count ();
+
+		posts = posta, nposts = &nposta, nposta = 0;
+		bycolumn (true);
+		compareview ("posts, the assembly's columns'");
+
+		if (view / NWIDTHS % 16 == 0)
+		{
+			posts = posta, nposts = &nposta, nposta = 0;
+			ms[0][w] += whole (true);
+			compareview ("posts, the assembly's whole view's");
+			posts = posta, nposts = &nposta, nposta = 0;
+			ms[1][w] += whole (false);
+			compareview ("posts, the C's whole view's");
+			frames[w]++;
+		}
+		restore (endc);
+	}
+	oo2_posthook = NULL;
+
+	if (!compared || !ncols || !nposted || !ncells)
+	{
+		printf ("wolf: casttest: nothing compared\n");
+		ok = false;
+	}
+	else if (!walls || !doors || !pwalls || !wide || !quadrant[0] || !quadrant[1] || !quadrant[2] || !quadrant[3]
+			 || changed < NVIEWS / 2)
+	{
+		printf ("wolf: casttest: the C's results don't vary enough to compare: %lu walls, %lu doors, %lu push walls "
+				"hit, %lu wide posts, quadrants %lu %lu %lu %lu, %u views of %u changed\n", walls, doors, pwalls,
+				wide, quadrant[0], quadrant[1], quadrant[2], quadrant[3], changed, NVIEWS);
+		ok = false;
+	}
+	if (overflow)
+	{
+		printf ("wolf: casttest: %u posts past the record's %u\n", overflow, MAXPOSTS);
+		ok = false;
+	}
+	if (differ)
+	{
+		printf ("wolf: casttest: %lu compares, %lu differ\n", compared, differ);
+		ok = false;
+	}
+	if (!ok)
+	{
+		printf ("wolf: FAIL\n");
+		return 1;
+	}
+	printf ("wolf: casttest hits: %lu walls, %lu doors, %lu push walls; %lu wide posts; quadrants %lu %lu %lu %lu; "
+			"%u views of %u changed; the last view's C %08lx\n", walls, doors, pwalls, wide, quadrant[0], quadrant[1],
+			quadrant[2], quadrant[3], changed, NVIEWS, (unsigned long)last);
+	for (k = 0; k < NWIDTHS; k++)
+	{
+		printf ("wolf: casttest time: width %u: the assembly ", widths[k]);
+		tenths ("", ms[0][k], frames[k]);
+		tenths (" ms a frame, the C ", ms[1][k], frames[k]);
+		tenths (" ms; cycles a ray: the assembly ", ms[0][k] * KHZ, frames[k] * widths[k]);
+		tenths (", the C ", ms[1][k] * KHZ, frames[k] * widths[k]);
+		printf (", over %lu frames\n", frames[k]);
+	}
+	printf ("wolf: casttest time: the whole test %lu ms\n", tm_ms () - t);
+	printf ("wolf: casttest %u views, %lu columns, %lu posts, %lu cells, 0 differ: pass\n", NVIEWS, ncols, nposted,
+			ncells);
+	return 0;
+}

@@ -16,7 +16,7 @@ branch's end: its command, and where it runs, are in [../CLAUDE.md](../CLAUDE.md
 | `make data` | fetches the game data into `private/` and checks it (below); fetches nothing if `private/` already matches |
 | `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
-| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then the screens' tests, `test/screens.test`, `test/menu.test` and `test/help.test` (transcripts in `build/screens.log`, `build/menu.log` and `build/help.log`), and compares each card's screens with the host build's, by their CRCs and pictures in every pixel (`tools/screencheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
+| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then `test/cast.test` (transcript in `build/cast.log`), the ray cast's 65816 assembly against its C reference on the card (below); then the screens' tests, `test/screens.test`, `test/menu.test` and `test/help.test` (transcripts in `build/screens.log`, `build/menu.log` and `build/help.log`), and compares each card's screens with the host build's, by their CRCs and pictures in every pixel (`tools/screencheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
 | `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
 | `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([host.md](host.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos"); `hosttest` also holds the host's screens to the reference's (below, "The reference's screens") |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
@@ -237,6 +237,19 @@ its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). 
   longest 65,535 bytes. It prints `wolf: crctest N cases, B bytes, 0 differ: pass`, or each difference and
   `wolf: FAIL`; it fails too on a compare of nothing or on CRCs that never vary. Then, a record never compared,
   each one's time a byte. `test/crc.test` runs it, in `make test`.
+- **The ray cast,** id's `WL_DR_A.ASM`'s `AsmRefresh`, is 65816 assembly on the card (`src/oo2/cast816.s`; W6, the
+  owner's decision 2 on its plan, issue 15): it traces each column's ray through `tilemap`, marks `spotvis`, and
+  calls id's own C Hit routines (`WL_DRAW.C`), which work out the height and the post. `src/port/raycast.c`, S1's
+  C, is its reference, named `OO2_CastRaysC` on the card, and the host build runs the C. `WOLF3D -oocasttest`
+  (`src/oo2/casttest.c`) compares the two on the card, once id's start-up is done, over S1's 1,000 random views
+  (its map and its seed, `spikes/raycast/`) at widths 320, 256, 240 and 160: column by column, everything the cast
+  and the Hit routines leave (the steps, the tiles, the intercepts, `tilehit`, the height, the post being built and
+  the state carried to the next column and frame), then each view's posts as `OO2_DrawPost` is given them,
+  `spotvis` and `wallheight`; and one view in sixteen in one call too, each build's timed. It prints
+  `wolf: casttest N views, C columns, P posts, S cells, 0 differ: pass`, or each difference and `wolf: FAIL`; it
+  fails too on a compare of nothing, or if the C's results don't vary (every quadrant, walls, doors and the push
+  wall hit, a wide post, `spotvis` marked). Then, a record never compared, what it hit and each width's time a
+  frame by the assembly and by the C. `test/cast.test` runs it, in `make test`.
 
 ## The card
 

@@ -7,6 +7,10 @@
  * id's code was 16-bit: every value the 8086 kept in a 16-bit register is stored in a 16-bit type here before it
  * is used again, so the result is the same at any int width. See S1's README for how each of the asm's tricks is
  * kept (MulPartial's truncation toward zero, the door's half step as SAR, the patched compares).
+ *
+ * On the card the cast is 65816 assembly (src/oo2/cast816.s: W6, #15, the owner's decision 2 on its plan), and this
+ * one is its C reference, OO2_CastRaysC, which the card's -oocasttest compares it with (src/oo2/casttest.c). The
+ * host runs this one.
  */
 #include "WL_DEF.H"
 
@@ -58,7 +62,12 @@ static int32_t MulPartial(int32_t step, uint16_t partial)
 /* AsmRefresh. The 8086 code keeps xtile in BX, ytile in BP, the intercepts' high words (the tiles they are in) in
  * CX and DX, and the two map offsets in SI and DI; those are the locals here. It patches its two compares for the
  * quadrant (JLE or JGE); here they are tests of the step's sign. */
-static void CastRays(uint16_t first, uint16_t end)
+#ifdef __OOCC__
+#define CastRays OO2_CastRaysC
+#else
+#define CastRays OO2_CastRays
+#endif
+void CastRays(uint16_t first, uint16_t end)
 {
     uint16_t xpartial, ypartial;
     uint16_t xspot, yspot;          /* SI, DI: (tile << 6) + tile, 16 bits */
@@ -221,5 +230,5 @@ vertpushwall:
 
 void AsmRefresh (void)
 {
-    CastRays (0, viewwidth);
+    OO2_CastRays (0, viewwidth);
 }

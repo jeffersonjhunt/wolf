@@ -101,7 +101,8 @@ shared by the host and the card where the code is the same, and split only at th
   - **The ray cast** (AsmRefresh, WL_DR_A): S1's C (`spikes/raycast/ray.c`), taken into the port. S1 matched the card
     against the host; now it is also matched against id's asm, through the goldens (FL_VISABLE, the pickups) and,
     for a sharper check, a per-step CRC of `spotvis` and `wallheight` that the reference writes under a define, as
-    TABLES.BIN is written.
+    TABLES.BIN is written. On the card it is 65816 assembly from W6 (`src/oo2/cast816.s`), with this C as its
+    reference (`-oocasttest`: [BUILD.md](BUILD.md)); the host runs the C.
   - **The arithmetic in WL_DRAW.C's asm:** FixedByFrac (sign and magnitude), TransformActor's `idiv` with its
     quotient and remainder, CalcHeight's divide. The reference patch already has each one in C (S4) and the goldens
     pass with them, so they are the starting point.
