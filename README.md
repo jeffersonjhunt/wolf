@@ -23,7 +23,7 @@ workloads"): the OO-AP casts the rays, the video card draws the scaled columns, 
 
 The work is tracked as issues in this repository, on the OOCS board.
 
-Builds with the **OO-2 SDK 0.7.0** (OODOS 2.14's card, oocc 1.13.0, kit oo2/0.15), and the OOGS it carries.
+Builds with the **OO-2 SDK 0.9.0** (OODOS 2.14.1's card, oocc 1.14.0, kit oo2/0.15), and the OOGS it carries.
 
 ## The game data
 
