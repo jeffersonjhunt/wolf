@@ -115,11 +115,14 @@ problem it has already solved.
   - `hosttest` runs `hostunit` first; `hostunit`, `hosttest` and `test` need `build/goldens/` and `hosttest`
     `build/golddump/`, `build/refshots/` and `build/refframes/`, and fail if they are missing or older than their inputs.
 - **Long card runs are done by hand, at milestones,** and `make test` keeps the short case (E1M1 at load and a tic,
-  and demo 0): every map (`-oolevel all` in `test/level.test`) and all four demos (`-oodemos 4` in
-  `test/demos.test`), each a small change to the test file that is not committed, with its result reported on the milestone
-  ([docs/BUILD.md](docs/BUILD.md#the-test) says how). The owner, 2026-12-24, on issue 12, to the builder's
-  recommendation to keep E1M1 in `make test` and run every map by hand at milestones: "as recommended". And on
-  issue 13, to W4's plan, whose decision 4 is the same for the demos: "as recommended, start W4".
+  demo 0, and the cast test's first 250 random views and its push-wall views): every map (`-oolevel all` in
+  `test/level.test`), all four demos (`-oodemos 4` in `test/demos.test`) and all 1,000 of the cast test's random
+  views (`-oocasttest 1000` in `test/cast.test`), each a small change to the test file that is not committed, with its
+  result reported on the milestone ([docs/BUILD.md](docs/BUILD.md#the-test) says how). The owner, 2026-12-24, on
+  issue 12, to the builder's recommendation to keep E1M1 in `make test` and run every map by hand at milestones: "as
+  recommended". And on issue 13, to W4's plan, whose decision 4 is the same for the demos: "as recommended, start
+  W4". And on issue 15, 2026-12-26, to review F3 on W6's second pull request: "as recommended, add the fixed push-wall
+  views".
 - **Missing game data fails the test.** It never skips. A worktree has no `private/`, so link it with one directory
   symlink.
 - **On any test failure: stop,** write down what failed and the fix you propose, and ask before changing code or

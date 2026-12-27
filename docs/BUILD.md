@@ -240,16 +240,18 @@ its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). 
 - **The ray cast,** id's `WL_DR_A.ASM`'s `AsmRefresh`, is 65816 assembly on the card (`src/oo2/cast816.s`; W6, the
   owner's decision 2 on its plan, issue 15): it traces each column's ray through `tilemap`, marks `spotvis`, and
   calls id's own C Hit routines (`WL_DRAW.C`), which work out the height and the post. `src/port/raycast.c`, S1's
-  C, is its reference, named `OO2_CastRaysC` on the card, and the host build runs the C. `WOLF3D -oocasttest`
-  (`src/oo2/casttest.c`) compares the two on the card, once id's start-up is done, over S1's 1,000 random views
-  (its map and its seed, `spikes/raycast/`) at widths 320, 256, 240 and 160: column by column, everything the cast
+  C, is its reference, named `OO2_CastRaysC` on the card, and the host build runs the C. `WOLF3D -oocasttest N`
+  (`src/oo2/casttest.c`) compares the two on the card, once id's start-up is done, over the first N of S1's 1,000
+  random views (its map and its seed, `spikes/raycast/`) at widths 320, 256, 240 and 160, then 8 fixed views of its
+  push wall from each side, which the random views reach only after 984: column by column, everything the cast
   and the Hit routines leave (the steps, the tiles, the intercepts, `tilehit`, the height, the post being built and
   the state carried to the next column and frame), then each view's posts as `OO2_DrawPost` is given them,
   `spotvis` and `wallheight`; and one view in sixteen in one call too, each build's timed. It prints
   `wolf: casttest N views, C columns, P posts, S cells, 0 differ: pass`, or each difference and `wolf: FAIL`; it
-  fails too on a compare of nothing, or if the C's results don't vary (every quadrant, walls, doors and the push
-  wall hit, a wide post, `spotvis` marked). Then, a record never compared, what it hit and each width's time a
-  frame by the assembly and by the C. `test/cast.test` runs it, in `make test`.
+  fails too on a compare of nothing, or if the C's results don't vary: each of the C's 32 routes taken (each kind of
+  hit in each quadrant, the doors and the push wall passed, the angle's wraps), a wide post, `spotvis` marked. Then,
+  a record never compared, the routes' counts and each width's time a frame by the assembly and by the C.
+  `test/cast.test` runs it, in `make test`, with N 250: about 6 minutes of the card's time.
 
 ## The card
 
@@ -401,6 +403,11 @@ report the result on the milestone.
 card's bound goes from 300 s to 900 s. The card then sets up each of the other 59 maps after E1M1 and prints each
 at load: about 4 minutes of the card's time, which is why it isn't in `make test` itself. Put the change back
 afterwards, and report the result on the milestone.
+
+**All 1,000 of the cast test's random views, at a milestone** (the owner's decision on review F3 on issue 15):
+change `-oocasttest 250` in `test/cast.test` to `-oocasttest 1000` and run `make test`. The card's bound goes from
+1,200 s to 3,900 s: the run is about 22 minutes of the card's time. Put the change back afterwards, and report the
+result on the milestone.
 
 ## The game data
 

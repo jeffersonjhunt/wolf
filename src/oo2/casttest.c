@@ -1,7 +1,7 @@
 /*
  * casttest.c: the card's ray cast in 65816 assembly (src/oo2/cast816.s) against its C reference
  * (src/port/raycast.c's, named OO2_CastRaysC on the card), on the card (W6, #15: the owner's decision 2 on its plan,
- * comment 9432). -oocasttest runs it once id's start-up is done (the page manager and the walls are id's, as in
+ * comment 9432). -oocasttest N runs it once id's start-up is done (the page manager and the walls are id's, as in
  * play; the map, the doors and the view are the test's), then the program ends:
  *
  *     wolf: casttest N views, C columns, P posts, S cells, 0 differ: pass
@@ -12,18 +12,23 @@
  *
  * The views are S1's (spikes/raycast/main.c), from its seed: its map, a 4 x 4 grid of rooms with 40 wall types,
  * pillars, a push wall, and an opening in each wall between rooms, a gap or one of id's doors (every lock type),
- * with id's door-side flag beside each; then 1,000 views, each with every door closed, open or part open at random,
+ * with id's door-side flag beside each; then N of its 1,000 random views (N is 1 to 1,000: make test's
+ * test/cast.test gives 250, and all 1,000 are run by hand at milestones, the owner's decision on review F3 on #15),
+ * each with every door closed, open or part open at random,
  * the push wall at a random pwallpos, and the player in a random empty tile at a random angle (one in eight
  * anywhere in a tile, often on its edge or centre). The views take turns at widths 320, 256, 240 (id's default) and
- * 160. id's WallRefresh's set-up comes first, as in play; then for each view:
+ * 160. After them come 8 fixed views of the push wall, made here (fixedview): the player 3 tiles south, north, west
+ * and east of it, facing it 10 degrees to either side of square, at pwallpos 16 and 48, every door shut, so that its
+ * two faces are hit in all four quadrants and some rays pass it, which the first 250 random views don't reach. id's
+ * WallRefresh's set-up comes first, as in play; then for each view:
  * - the C, then the assembly, column by column (first to first + 1), from the same state: after each column,
  *   everything the cast and id's Hit routines leave is compared: pixx, angle, the tile steps, the steps, the tiles,
  *   the intercepts, tilehit, the column's wallheight, the post being built (postx, postwidth, postsource) and the
  *   state carried to the next column and frame (lastside, lastintercept, lasttilehit);
  * - then, after WallRefresh's last ScalePost, the posts (each as OO2_DrawPost is given it: its column, width,
  *   height and texture column), spotvis, and wallheight across the view;
- * - and for one view in sixteen (64 views, 16 at each width), the whole view in one call, the C's and the
- *   assembly's, each timed and each compared with the columns' results as above.
+ * - and for the views of one group of four in sixteen (18 of make test's 258 views, 64 of 1,008), the whole view in one
+ *   call, the C's and the assembly's, each timed and each compared with the columns' results as above.
  * Before each cast, the globals the cast writes are set to a pattern, so a store the assembly misses can't pass by
  * holding what the column before left. The state carried from frame to frame goes on from view to view, as in play:
  * each view starts from the C's.
@@ -47,7 +52,8 @@ extern int16_t	xtile,ytile,xtilestep,ytilestep;
 extern int32_t	xintercept,yintercept,xstep,ystep;
 fixed FixedByFrac (fixed a, fixed b);
 
-#define NVIEWS	1000u
+#define MAXVIEWS	1000u	/* S1's random views: make test runs the first CASTVIEWS of them (test/cast.test) */
+#define NFIXED	8		/* the push wall's views, after them */
 #define SEED	0x5317A11Dul
 #define NWIDTHS	4
 #define PWALLX	40
@@ -98,7 +104,7 @@ static unsigned long	wide;
 static unsigned long	ms[2][NWIDTHS], frames[NWIDTHS];
 static uint32_t			last;
 static uint16_t			changed;
-static uint16_t			view;
+static uint16_t			view, nviews;
 
 /* xorshift32: S1's, the same sequence */
 static uint32_t rnd (void)
@@ -223,6 +229,25 @@ static void pickview (void)
 		pangle = (int16_t)((rnd () % 8) * 45);
 	else
 		pangle = (int16_t)(rnd () % ANGLES);
+}
+
+/* The push wall's views (the owner's decision on review F3, #15): the player 3 tiles from S1's push wall, south of it,
+   north, west and east, facing it 10 degrees to either side of square, so that its rays meet each face in both of
+   that face's quadrants, at pwallpos 16 and 48, so that some rays pass the moving wall; every door shut. At random
+   views alone, the horizontal faces' hits in three quadrants come only after 984 views. */
+static void fixedview (uint16_t k)
+{
+	static const int16_t	fx[4] = {PWALLX, PWALLX, PWALLX - 4, PWALLX + 4};
+	static const int16_t	fy[4] = {PWALLY + 3, PWALLY - 4, PWALLY, PWALLY};
+	static const int16_t	fa[4] = {90, 270, 0, 180};
+	uint16_t				f = k / 2, d;
+
+	for (d = 0; d < ndoors; d++)
+		doorposition[d] = 0;
+	pwallpos = k & 1 ? 48 : 16;
+	vpx = (fixed)((uint32_t)(uint16_t)fx[f] << 16 | 0x8000u);
+	vpy = (fixed)((uint32_t)(uint16_t)fy[f] << 16 | 0x8000u);
+	pangle = (int16_t)((fa[f] + (k & 1 ? 10 : 350)) % ANGLES);
 }
 
 /* id's WallRefresh's set-up, from the view's player (WL_DRAW.C) */
@@ -478,7 +503,7 @@ static const char *routename (uint16_t k)
 }
 
 /* 0 if every view gave the same results from both */
-int OO2_CastTest (void)
+int OO2_CastTest (uint16_t nrandom)
 {
 	uint16_t		w, k;
 	boolean			ok = true;
@@ -499,12 +524,16 @@ int OO2_CastTest (void)
 	memset (oo2_castroutes, 0, sizeof oo2_castroutes);
 	rs = SEED;
 	oo2_posthook = posthook;
-	for (view = 0; view < NVIEWS; view++)
+	nviews = nrandom + NFIXED;
+	for (view = 0; view < nviews; view++)
 	{
 		w = view % NWIDTHS;
 		viewwidth = widths[w];
 		CalcProjection (focallength);
-		pickview ();
+		if (view < nrandom)
+			pickview ();
+		else
+			fixedview (view - nrandom);
 		setup ();
 		keep (start);
 
@@ -546,10 +575,10 @@ int OO2_CastTest (void)
 				printf ("wolf: casttest: the C never took the route of %s\n", routename (k));
 				ok = false;
 			}
-		if (!wide || changed < NVIEWS / 2)
+		if (!wide || changed < nviews / 2)
 		{
 			printf ("wolf: casttest: the C's results don't vary enough to compare: %lu wide posts, %u views of %u "
-					"changed\n", wide, changed, NVIEWS);
+					"changed\n", wide, changed, nviews);
 			ok = false;
 		}
 	}
@@ -571,7 +600,7 @@ int OO2_CastTest (void)
 	printf ("wolf: casttest routes:");
 	for (k = 0; k < OO2_ROUTES; k++)
 		printf (" %lu", oo2_castroutes[k]);
-	printf ("; %lu wide posts; %u views of %u changed; the last view's C %08lx\n", wide, changed, NVIEWS,
+	printf ("; %lu wide posts; %u views of %u changed; the last view's C %08lx\n", wide, changed, nviews,
 			(unsigned long)last);
 	for (k = 0; k < NWIDTHS; k++)
 	{
@@ -583,7 +612,7 @@ int OO2_CastTest (void)
 		printf (", over %lu frames\n", frames[k]);
 	}
 	printf ("wolf: casttest time: the whole test %lu ms\n", tm_ms () - t);
-	printf ("wolf: casttest %u views, %lu columns, %lu posts, %lu cells, 0 differ: pass\n", NVIEWS, ncols, nposted,
+	printf ("wolf: casttest %u views, %lu columns, %lu posts, %lu cells, 0 differ: pass\n", nviews, ncols, nposted,
 			ncells);
 	return 0;
 }

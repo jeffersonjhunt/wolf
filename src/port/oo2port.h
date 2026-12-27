@@ -115,8 +115,9 @@ enum
 	OO2_ROUTE_VPWALLPASS, OO2_ROUTE_HPWALLPASS, OO2_ROUTE_WRAPNEG, OO2_ROUTE_WRAP360, OO2_ROUTES
 };
 extern unsigned long oo2_castroutes[OO2_ROUTES];
-/* The card's -oocasttest: the two compared over S1's views (src/oo2/casttest.c); 0 if they always agree */
-int OO2_CastTest (void);
+/* The card's -oocasttest N: the two compared over N of S1's random views (1 to 1,000) and the push wall's fixed
+   views (src/oo2/casttest.c); 0 if they always agree */
+int OO2_CastTest (uint16_t nrandom);
 /* The card's 3D view's posts, to the cast's test as OO2_DrawPost is given them, while it is set (src/oo2/view.c) */
 extern void (*oo2_posthook) (int16_t x, uint16_t w, uint16_t h, const uint8_t *column);
 #endif

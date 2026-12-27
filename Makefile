@@ -13,7 +13,8 @@
 #   make test       the card's tests, headless: test/wolf.test, id's start-up on the card, its ready line and data
 #                   sums compared with the host build's (tools/cardcheck.py, tools/sumcheck.py); then test/crc.test,
 #                   the CRC's 65816 assembly against its C reference on the card (-oocrctest); then
-#                   test/cast.test, the ray cast's 65816 assembly against its C reference (-oocasttest); then the
+#                   test/cast.test, the ray cast's 65816 assembly against its C reference (-oocasttest N: 250 random
+#                   views and the push wall's 8); then the
 #                   screens' tests, test/screens.test (id's attract loop's first screens), test/menu.test (the main menu) and
 #                   test/help.test (the help's first page), their CRCs and pictures compared with the host build's
 #                   (tools/screencheck.py); then test/level.test, the level mode's state on E1M1 at load and a tic
@@ -222,12 +223,14 @@ run: $(B)/wolf.img
 # (-oocrctest: src/oo2/crctest.c), in place of id's start-up, and test/crc.test waits for its pass line. About 13 s
 # of this computer's, with the boot; 300 s is a bound with room for a slower or busier machine, not a measure.
 # W6 (#15, the owner's decision 2 on its plan): the card compares the ray cast's 65816 assembly (src/oo2/cast816.s)
-# with its C reference, src/port/raycast.c (-oocasttest: src/oo2/casttest.c), over S1's 1,000 views once id's
-# start-up is done, and test/cast.test waits for its pass line. The views are one step of oo2-test's: 1,307 s of
-# the card's time at W6's second pull request (its time line says), and about 9 minutes of a gate host's. CASTTIMEOUT
-# is a bound with room for a slower or busier machine, not a measure. Its log, under the gate, is GATE's with .cast
-# after it.
-CASTTIMEOUT := 3600
+# with its C reference, src/port/raycast.c (-oocasttest N: src/oo2/casttest.c), once id's start-up is done, over N
+# of S1's random views and 8 fixed views of the push wall, and test/cast.test waits for its pass line. test/cast.test
+# gives N 250 (the owner's decision on review F3 on #15): 339 s of the card's time, about 3 minutes of a gate
+# host's. At a milestone, by hand, with "-oocasttest 250" changed to "-oocasttest 1000", all 1,000 random views: 1,303
+# s of the card's time. CASTTIMEOUT is a bound with room for a slower or busier machine, not a measure. Its log, under
+# the gate, is GATE's with .cast after it.
+CASTVIEWS   := $(shell sed -n 's/^usb WOLF3D -oocasttest \([0-9]*\)\\r$$/\1/p' test/cast.test)
+CASTTIMEOUT := $(if $(filter 1000,$(CASTVIEWS)),3900,1200)
 # W3 (#12): the card runs the level mode (-oolevel 0 0: src/port/level.c), E1M1 at load and a tic later, a CRC
 # line for each piece of the level's state and each record; the host build does the same in a run folder of its
 # own, and tools/levelcheck.py compares the two entry by entry (with the ready lines, by cardcheck). The card's
@@ -269,6 +272,7 @@ test: $(B)/wolf.img test/wolf.test test/crc.test test/cast.test $(addprefix test
 		tools/cardcheck.py tools/sumcheck.py tools/screencheck.py tools/levelcheck.py tools/democheck.py tools/ref/golddiff.py
 	test -n "$(LEVEL)" || { echo "test: test/level.test types no 'WOLF3D -oolevel ...'"; exit 1; }
 	test -n "$(DEMOS)" || { echo "test: test/demos.test types no 'WOLF3D -oodemos N' (1 to 4)"; exit 1; }
+	test -n "$(CASTVIEWS)" || { echo "test: test/cast.test types no 'WOLF3D -oocasttest N' (1 to 1000)"; exit 1; }
 	for r in $(SHOTRUNS); do $(call testargs,$$r) | grep -q -- '-ooscreens .*-ooshot [0-9]' || \
 		{ echo "test: test/$$r.test types no 'WOLF3D ... -ooscreens N -ooshot I...'"; exit 1; }; done
 	rm -f $(B)/test.log $(B)/crc.log $(B)/cast.log $(addprefix $(B)/,$(addsuffix .log,$(SHOTRUNS))) $(B)/level.log $(B)/demos.log \

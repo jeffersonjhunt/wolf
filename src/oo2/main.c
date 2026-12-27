@@ -25,8 +25,9 @@
  *   OO2_Finish. With -oohelp and -ooscreens 1 it shows id's help screens instead, and ends at their first page.
  * - Given -oocrctest (W4, #13; alone), it compares the CRC's assembly with its C reference instead
  *   (src/oo2/crctest.c), in place of id's start-up, and ends.
- * - Given -oocasttest (W6, #15; alone), once id's start-up is done it compares the ray cast's assembly with its C
- *   reference (src/oo2/casttest.c), and ends.
+ * - Given -oocasttest N (W6, #15; alone), once id's start-up is done it compares the ray cast's assembly with its C
+ *   reference over N of S1's random views, 1 to 1,000, and the push wall's fixed views (src/oo2/casttest.c), and
+ *   ends.
  * - What it prints reaches COM1 (src/oo2/oosay.c). A line "wolf: FAIL" fails the card's test, after the line that
  *   says why (oo2-test stops at the marker's first characters, so a reason after it would be lost); an end before
  *   the ready line fails it too.
@@ -43,7 +44,8 @@
 #define NEEDMINOR	14
 
 static struct gs_caps	caps;
-static boolean			ready, sums, crctest, casttest;
+static boolean			ready, sums, crctest;
+static unsigned			casttest;	/* -oocasttest's N, or 0 */
 static char				path[512];	/* the program's file, then its folder: OODOS's paths are 511 characters at most */
 
 /* the reason, then the marker the card's test fails on */
@@ -154,7 +156,7 @@ void OO2_Started (void)
 	}
 	if (casttest)	/* it says FAIL itself */
 	{
-		OO2_CastTest ();
+		OO2_CastTest ((uint16_t)casttest);
 		OO2_Finish ();
 	}
 	if (oo2_level >= 0)
@@ -288,7 +290,15 @@ int main (int argc, char **argv)
 		else if (!strcmp (argv[e], "-oocrctest"))
 			crctest = true;
 		else if (!strcmp (argv[e], "-oocasttest"))
-			casttest = true;
+		{
+			casttest = e + 1 < (unsigned)argc ? (unsigned)atoi (argv[e + 1]) : 0;
+			if (casttest < 1 || casttest > 1000)
+			{
+				fail ("-oocasttest takes N, 1 to 1000: the random views");
+				return 1;
+			}
+			e++;
+		}
 		else if (!strcmp (argv[e], "-oolevel"))
 		{
 			v = OO2_LevelOption (argc - (int)e - 1, argv + e + 1);
