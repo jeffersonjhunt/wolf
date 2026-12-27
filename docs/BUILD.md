@@ -251,18 +251,25 @@ its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). 
   fails too on a compare of nothing, or if the C's results don't vary: each of the C's 32 routes taken (each kind of
   hit in each quadrant, the doors and the push wall passed, the angle's wraps), a wide post, `spotvis` marked. Then,
   a record never compared, the routes' counts and each width's time a frame by the assembly and by the C.
-  `test/cast.test` runs it, in `make test`, with N 250: about 6 minutes of the card's time.
+  `test/cast.test` runs it, in `make test`, with N 250: 258 views in 369 s of the card's time, the arithmetic
+  section below included (W6's `CalcHeight` pull request's gate).
 - **`CalcHeight`, `FixedByFrac` and the 8086's divide** (`OO2_IDiv`) are 65816 assembly on the card too, in
   `src/oo2/cast816.s` (W6's `CalcHeight` pull request, issue 15: the owner's decisions on its plan, comment 9752).
   id's Hit routines call the assembly `CalcHeight`, and every caller of `FixedByFrac` and `OO2_IDiv` (the view's
   set-up, `TransformActor`, `TransformTile`, and the game's own movement and sound) the assembly's. Their C
   references are on the card as `CalcHeightC` (`WL_DRAW.C`) and `FixedByFracC` and `OO2_IDivC`
-  (`src/port/fixed.c`); the host runs the C. `-oocasttest` compares them: first its arithmetic section, each pair
-  of a set of edge values and 10,000 random cases of `FixedByFrac` and of the divide, then of `CalcHeight` at each
-  width (`mindist`'s edges, negative and far `nx`, any 32 bits of a sine), then in each view, after each of the
-  assembly's columns, `CalcHeight` against `CalcHeightC` from what the column left. It fails if the divides don't
-  take both the assembly's own path and the C's, if no `CalcHeight` is clamped or every one is, or if a kind's
-  results never vary, and it prints `wolf: casttest arithmetic: ...` with the counts.
+  (`src/port/fixed.c`); the host runs the C. On the card `CalcHeightC` calls the assembly `FixedByFrac` and
+  `OO2_IDiv`, which are compared on their own, so its compare checks `CalcHeight`'s own steps around them (the
+  differences, the `mindist` clamp, `nx >> 8`, the divide's hand-over). `-oocasttest` compares them: first its
+  arithmetic section, each pair of a set of edge values and 10,000 random cases of `FixedByFrac` and of the divide,
+  then of `CalcHeight` at each width (`mindist`'s edges, negative and far `nx`, `nx >> 8` negative as an int, each
+  with the width's `heightnumerator` and with one too big for the assembly's divide, and 2,500 random views, one in
+  eight with a random `heightnumerator`), then in each view, after each of the assembly's columns, `CalcHeight`
+  against `CalcHeightC` from what the column left. The assembly counts its own paths (`OO2_IDiv`'s divide and its
+  hand-over to the C, `CalcHeight`'s calls, clamp and divides handed to the C): in the arithmetic each count must
+  be what the inputs mean, and each path must be taken, both sides where both must occur; in the views
+  `CalcHeight` must be clamped sometimes, not always. It fails too if a kind's results never vary, and it prints
+  `wolf: casttest arithmetic: ...` with the counts.
 
 ## The card
 

@@ -39,6 +39,7 @@
         .smart  off
 
         .export _OO2_CastRays, _CalcHeight, _FixedByFrac, _OO2_IDiv
+        .export _oo2_divfast, _oo2_divc, _oo2_hcalls, _oo2_hclamp, _oo2_hcdiv
 
         .import _midangle, _angle, _pixelangle, _finetangent
         .import _xpartialup, _xpartialdown, _ypartialup, _ypartialdown
@@ -100,6 +101,13 @@ ch_yl:  .res    2               ;   gyt
 ch_yh:  .res    2
 dv_d:   .res    2               ; the divide: the divisor
 dv_q:   .res    2               ;   the quotient, built a bit at a time
+; What the paths were, counted here, 32 bits each, for -oocasttest (casttest.c): OO2_IDiv's own divide and its
+; hand-over to the C; CalcHeight's calls, its mindist clamp, and its divides handed to the C
+_oo2_divfast:   .res    4
+_oo2_divc:      .res    4
+_oo2_hcalls:    .res    4
+_oo2_hclamp:    .res    4
+_oo2_hcdiv:     .res    4
 
         .segment "CODE"
 
@@ -658,7 +666,16 @@ pushstep:
 
 ; CalcHeight: gx = xintercept - viewx, gy = yintercept - viewy, nx = FixedByFrac (gx, viewcos) - FixedByFrac (gy,
 ; viewsin), at least mindist, then heightnumerator / (int)(nx >> 8): the quotient's low word.
+.macro  COUNT   c               ; c's 32 bits, one more: A and X kept
+        .local  done
+        inc     a:c
+        bne     done
+        inc     a:c+2
+done:
+.endmacro
+
 _CalcHeight:
+        COUNT   _oo2_hcalls
         lda     a:_viewcos+2
         sta     fb_bh
         lda     a:_xintercept   ; gx
@@ -701,6 +718,7 @@ _CalcHeight:
         bvc     :+
         eor     #$8000
 :       bpl     chdiv
+        COUNT   _oo2_hclamp
         lda     a:_mindist
         sta     ch_l
         lda     a:_mindist+2
@@ -712,7 +730,8 @@ chdiv:  lda     ch_l+1          ; (int)(nx >> 8): bits 8 to 23
         jsr     idiv
         bcc     :+
         rtl                     ; the quotient, in A
-:       lda     dv_d            ; the C's, for the rest
+:       COUNT   _oo2_hcdiv
+        lda     dv_d            ; the C's, for the rest
         pha
         lda     a:_heightnumerator
         ldx     a:_heightnumerator+2
@@ -739,8 +758,10 @@ _OO2_IDiv:
         pla
         jsr     idiv
         bcc     :+
+        COUNT   _oo2_divfast
         rtl
-:       jml     f:_OO2_IDivC    ; num still in A and X, div at 4,s: the C answers the caller
+:       COUNT   _oo2_divc
+        jml     f:_OO2_IDivC    ; num still in A and X, div at 4,s: the C answers the caller
 
 ; fbf: FixedByFrac (a, b), a in A (low) and X (high), b's fraction in Y and its high word in fb_bh. Returns it in A
 ; and X.
