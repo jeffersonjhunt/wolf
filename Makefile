@@ -223,10 +223,11 @@ run: $(B)/wolf.img
 # of this computer's, with the boot; 300 s is a bound with room for a slower or busier machine, not a measure.
 # W6 (#15, the owner's decision 2 on its plan): the card compares the ray cast's 65816 assembly (src/oo2/cast816.s)
 # with its C reference, src/port/raycast.c (-oocasttest: src/oo2/casttest.c), over S1's 1,000 views once id's
-# start-up is done, and test/cast.test waits for its pass line. The views are one step of oo2-test's: about 530 s
-# of the card's time (its last line says how much), and no more of this computer's. CASTTIMEOUT is a bound with
-# room, by the demos' rule (about three times), not a measure. Its log, under the gate, is GATE's with .cast after it.
-CASTTIMEOUT := 1800
+# start-up is done, and test/cast.test waits for its pass line. The views are one step of oo2-test's: 1,307 s of
+# the card's time at W6's second pull request (its time line says), and about 9 minutes of a gate host's. CASTTIMEOUT
+# is a bound with room for a slower or busier machine, not a measure. Its log, under the gate, is GATE's with .cast
+# after it.
+CASTTIMEOUT := 3600
 # W3 (#12): the card runs the level mode (-oolevel 0 0: src/port/level.c), E1M1 at load and a tic later, a CRC
 # line for each piece of the level's state and each record; the host build does the same in a run folder of its
 # own, and tools/levelcheck.py compares the two entry by entry (with the ready lines, by cardcheck). The card's
