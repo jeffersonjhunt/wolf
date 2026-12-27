@@ -971,7 +971,8 @@ m16short:                       ; p0 + aL*bH << 8
 ; / (int)(nx >> 8), the quotient's low word, by idiv, or the C's (OO2_IDivC) for what idiv refuses, as CalcHeight does.
 ; It returns 1.
 ; OO2_SeenNear: spotvis at spotloc, or at a neighbour whose tilemap is 0, in id's order: -1, +1, -65, -64, -63, +65,
-; +64 and +63; the bytes are read in the data bank at spotloc's offsets, as the C reads them.
+; +64 and +63; the bytes are read in the data bank at spotloc's offsets, as the C reads them. First the nine cells'
+; spotvis by six words (each row's three by two that overlap): if all are 0, as for most actors, the answer is 0.
 ; OO2_NextStatic: from statptr up to laststatobj, the first whose shapenum is not -1 and whose *visspot is not 0, or
 ; laststatobj; statobjlist is a block off the data bank, read through the pointer in r0, visspot's through r1.
 ; OO2_Farthest: the first of vislist to visptr whose viewheight is less than all before it and than 32000, signed, as
@@ -989,7 +990,8 @@ _oo2_xneg:      .res    4       ;   a negative product,
 _oo2_xzero:     .res    4       ;   a quotient of 0 (|product| < nx),
 _oo2_xbig:      .res    4       ;   scale's high word not 0,
 _oo2_xcdiv:     .res    4       ;   the height by the C's divide
-_oo2_near:      .res    40      ; OO2_SeenNear's answers: seen by the tile itself, by each neighbour in id's order, or not
+_oo2_near:      .res    44      ; OO2_SeenNear's answers: seen by the tile itself, by each neighbour in id's order,
+                                ;   not (a seen neighbour a wall), or none of the nine seen
 _oo2_sfound:    .res    4       ; OO2_NextStatic's: a static returned,
 _oo2_sdel:      .res    4       ;   a deleted one passed,
 _oo2_sunseen:   .res    4       ;   an unseen one passed,
@@ -1223,7 +1225,20 @@ no:
 
 _OO2_SeenNear:
         tax
-        sep     #$20
+        lda     a:.loword(_spotvis-1),x ; the nine cells' spotvis, a word at a time: all 0, unseen
+        ora     a:.loword(_spotvis),x
+        ora     a:.loword(_spotvis-65),x
+        ora     a:.loword(_spotvis-64),x
+        ora     a:.loword(_spotvis+63),x
+        ora     a:.loword(_spotvis+64),x
+        bne     :+
+        ldx     #10*4
+        inc     a:_oo2_near,x
+        bne     snno
+        inc     a:_oo2_near+2,x
+snno:   lda     #0
+        rtl
+:       sep     #$20
         .a8
         lda     a:_spotvis,x
         beq     :+

@@ -63,6 +63,11 @@
  *     wolf: casttest arithmetic: F FixedByFrac, D divides (A by the assembly's, C by the C's), H CalcHeight (K
  *           clamped, L by the C's divide), and N columns' CalcHeight, against the C's; the assembly's own counts
  *           the same; in the views CalcHeight V, clamped W, by the C's divide X
+ *
+ * DrawScaleds's steps and ThreeDRefresh's clear are cast816.s's too (OO2_Transform, OO2_SeenNear, OO2_NextStatic,
+ * OO2_Farthest and OO2_ClearSpotvis: the owner's decisions on the plan in comment 9959 on #15). Their sections are
+ * src/oo2/drawtest.c's, in this run: before the map is made, then after the C's cast of each view, from its spotvis;
+ * their check fails this test too, and their record is the "wolf: casttest draw: ..." line.
  */
 #include <stdio.h>
 #include <string.h>

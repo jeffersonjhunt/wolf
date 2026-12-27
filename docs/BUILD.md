@@ -251,8 +251,9 @@ its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). 
   fails too on a compare of nothing, or if the C's results don't vary: each of the C's 32 routes taken (each kind of
   hit in each quadrant, the doors and the push wall passed, the angle's wraps), a wide post, `spotvis` marked. Then,
   a record never compared, the routes' counts and each width's time a frame by the assembly and by the C.
-  `test/cast.test` runs it, in `make test`, with N 250: 258 views in 370 s of the card's time, the arithmetic
-  section below included (W6's `CalcHeight` pull request's gate).
+  `test/cast.test` runs it, in `make test`, with N 250: 258 views in 487 s of the card's time, the arithmetic
+  section and `DrawScaleds`'s sections below included, which take 49 s before the views and 68 s in them (W6's
+  `DrawScaleds` pull request, a card run at its last commit; 370 s before those sections).
 - **`CalcHeight`, `FixedByFrac` and the 8086's divide** (`OO2_IDiv`) are 65816 assembly on the card too, in
   `src/oo2/cast816.s` (W6's `CalcHeight` pull request, issue 15: the owner's decisions on its plan, comment 9752).
   id's Hit routines call the assembly `CalcHeight`, and every caller of `FixedByFrac` and `OO2_IDiv` (the view's
@@ -271,6 +272,24 @@ its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). 
   are a record: S1's views never clamp `CalcHeight` nor hand its divide to the C, so only the arithmetic's edges
   take those paths. It fails too if a kind's results never vary, and it prints `wolf: casttest arithmetic: ...`
   with the counts.
+- **`DrawScaleds`'s steps and `ThreeDRefresh`'s clear** are 65816 assembly on the card too, in `src/oo2/cast816.s`
+  (W6, issue 15: the owner's decisions on the plan in comment 9959). Each is a function of id's lines in
+  `WL_DRAW.C`, which id's C calls, and on the card that function, named with a `C` after it, is the assembly's
+  reference; the host runs the C. `OO2_Transform` is `TransformActor`'s and `TransformTile`'s shared arithmetic
+  (newx, newy, the screen x and the height, from the point less the view and the object's size); `OO2_SeenNear` the
+  actors' test of their tile and its eight neighbours; `OO2_NextStatic` the statics' loop's skips of the deleted and
+  the unseen; `OO2_Farthest` the sort's search for the farthest object not yet drawn, id's `<` keeping the first of
+  equal heights; and `OO2_ClearSpotvis` the `memset` of `spotvis`, with 16-bit stores (the host keeps the
+  `memset`). `-oocasttest` compares them in sections of its own (`src/oo2/drawtest.c`), before its views and then in
+  each: `OO2_Transform` at `mindist`'s edges, 64 tiles away and at the edges of 32 bits, at both sizes and each
+  width, then 10,000 random cases (one in eight with a random `scale`, `centerx` or `heightnumerator`), then at
+  every tile each view's `spotvis` marks; `OO2_SeenNear` at every tile with all its neighbours in the map, over
+  random patterns and over one group of four views in sixteen; `OO2_NextStatic` through random lists of up to 400
+  statics, a quarter deleted; `OO2_Farthest` through id's whole sort of lists of 0 to 50 objects, with ties, equal
+  heights, and heights past 32000 and negative; and the clear, every byte and the bytes beside. The assembly counts
+  its paths (`oo2_dpaths`): each count must be the test's own reckoning from the inputs and none may be 0. It fails
+  too on a compare of nothing or results that never vary, and it prints `wolf: casttest draw: ...` with the counts
+  and, a record, its time before the views and in them.
 
 ## The card
 
@@ -425,7 +444,8 @@ afterwards, and report the result on the milestone.
 
 **All 1,000 of the cast test's random views, at a milestone** (the owner's decision on review F3 on issue 15):
 change `-oocasttest 250` in `test/cast.test` to `-oocasttest 1000` and run `make test`. The card's bound goes from
-1,200 s to 3,900 s: the run is about 22 minutes of the card's time. Put the change back afterwards, and report the
+1,200 s to 3,900 s: the run was about 22 minutes of the card's time before `DrawScaleds`'s sections, whose part
+in the views grows with the views (68 s in 258), so about 26 minutes now, an estimate until the next milestone's run. Put the change back afterwards, and report the
 result on the milestone.
 
 ## The game data
