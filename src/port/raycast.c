@@ -7,6 +7,10 @@
  * id's code was 16-bit: every value the 8086 kept in a 16-bit register is stored in a 16-bit type here before it
  * is used again, so the result is the same at any int width. See S1's README for how each of the asm's tricks is
  * kept (MulPartial's truncation toward zero, the door's half step as SAR, the patched compares).
+ *
+ * On the card the cast is 65816 assembly (src/oo2/cast816.s: W6, #15, the owner's decision 2 on its plan), and this
+ * one is its C reference, OO2_CastRaysC, which the card's -oocasttest compares it with (src/oo2/casttest.c). The
+ * host runs this one.
  */
 #include "WL_DEF.H"
 
@@ -58,7 +62,18 @@ static int32_t MulPartial(int32_t step, uint16_t partial)
 /* AsmRefresh. The 8086 code keeps xtile in BX, ytile in BP, the intercepts' high words (the tiles they are in) in
  * CX and DX, and the two map offsets in SI and DI; those are the locals here. It patches its two compares for the
  * quadrant (JLE or JGE); here they are tests of the step's sign. */
-static void CastRays(uint16_t first, uint16_t end)
+#ifdef __OOCC__
+#define CastRays OO2_CastRaysC
+/* The card's C reference counts the routes it takes, for -oocasttest's check that its views reach each (review F2 on
+   #15); the host's cast and the reference's are as they were */
+unsigned long oo2_castroutes[OO2_ROUTES];
+#define ROUTE(r)    (oo2_castroutes[r]++)
+#define QUAD        (((xtilestep > 0) << 1) | (ytilestep > 0))
+#else
+#define CastRays OO2_CastRays
+#define ROUTE(r)    ((void)0)
+#endif
+void CastRays(uint16_t first, uint16_t end)
 {
     uint16_t xpartial, ypartial;
     uint16_t xspot, yspot;          /* SI, DI: (tile << 6) + tile, 16 bits */
@@ -73,6 +88,7 @@ static void CastRays(uint16_t first, uint16_t end)
         /* The angle of this column's ray, and its quadrant's steps */
         angle = (int16_t)(midangle + pixelangle[pixx]);   /* the 8086 keeps it in angle, too */
         if (angle < 0) {
+            ROUTE (OO2_ROUTE_WRAPNEG);
             angle += FINEANGLES;            /* -90..-1 is 270..359 */
             goto entry360;
         }
@@ -105,6 +121,7 @@ entry360:   xtilestep = 1;
             xpartial = xpartialup;
             ypartial = ypartialup;
         } else {
+            ROUTE (OO2_ROUTE_WRAP360);
             angle -= FINEANGLES;            /* 360..449 is 0..89 */
             goto entry90;
         }
@@ -156,6 +173,7 @@ hitvert:
             goto vertdoor;
         xintercept = MKL(xtile, 0);
         ytile = yinttile;
+        ROUTE (OO2_ROUTE_VWALL + QUAD);
         HitVertWall();
         continue;
 
@@ -165,6 +183,7 @@ hithoriz:
             goto horizdoor;
         xtile = xinttile;
         yintercept = MKL(ytile, 0);
+        ROUTE (OO2_ROUTE_HWALL + QUAD);
         HitHorizWall();
         continue;
 
@@ -176,10 +195,15 @@ horizdoor:
             goto horizpushwall;
         doornum = tile & 0x7f;
         t = ADDL(xintercept, sar(xstep, 1));
-        if (HIW(t) != xinttile)
+        if (HIW(t) != xinttile) {
+            ROUTE (OO2_ROUTE_HDOOROUT);
             goto passhoriz;
-        if (LOW(t) < doorposition[doornum])
+        }
+        if (LOW(t) < doorposition[doornum]) {
+            ROUTE (OO2_ROUTE_HDOOROPEN);
             goto passhoriz;
+        }
+        ROUTE (OO2_ROUTE_HDOOR + QUAD);
         xintercept = t;
         yintercept = MKL(ytile, 0x8000u);
         HitHorizDoor();
@@ -187,8 +211,11 @@ horizdoor:
 
 horizpushwall:
         t = ADDL(xintercept, sar((int32_t)((uint32_t)xstep * pwallpos), 6));
-        if (HIW(t) != xinttile)
+        if (HIW(t) != xinttile) {
+            ROUTE (OO2_ROUTE_HPWALLPASS);
             goto passhoriz;
+        }
+        ROUTE (OO2_ROUTE_HPWALL + QUAD);
         xintercept = t;
         yintercept = MKL(ytile, 0);
         HitHorizPWall();
@@ -199,10 +226,15 @@ vertdoor:
             goto vertpushwall;
         doornum = tile & 0x7f;
         t = ADDL(yintercept, sar(ystep, 1));
-        if (HIW(t) != yinttile)
+        if (HIW(t) != yinttile) {
+            ROUTE (OO2_ROUTE_VDOOROUT);
             goto passvert;
-        if (LOW(t) < doorposition[doornum])
+        }
+        if (LOW(t) < doorposition[doornum]) {
+            ROUTE (OO2_ROUTE_VDOOROPEN);
             goto passvert;
+        }
+        ROUTE (OO2_ROUTE_VDOOR + QUAD);
         yintercept = t;
         xintercept = MKL(xtile, 0x8000u);
         HitVertDoor();
@@ -210,8 +242,11 @@ vertdoor:
 
 vertpushwall:
         t = ADDL(yintercept, sar((int32_t)((uint32_t)ystep * pwallpos), 6));
-        if (HIW(t) != yinttile)
+        if (HIW(t) != yinttile) {
+            ROUTE (OO2_ROUTE_VPWALLPASS);
             goto passvert;
+        }
+        ROUTE (OO2_ROUTE_VPWALL + QUAD);
         yintercept = t;
         xintercept = MKL(xtile, 0);
         HitVertPWall();
@@ -221,5 +256,5 @@ vertpushwall:
 
 void AsmRefresh (void)
 {
-    CastRays (0, viewwidth);
+    OO2_CastRays (0, viewwidth);
 }

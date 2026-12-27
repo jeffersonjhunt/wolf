@@ -25,6 +25,9 @@
  *   OO2_Finish. With -oohelp and -ooscreens 1 it shows id's help screens instead, and ends at their first page.
  * - Given -oocrctest (W4, #13; alone), it compares the CRC's assembly with its C reference instead
  *   (src/oo2/crctest.c), in place of id's start-up, and ends.
+ * - Given -oocasttest N (W6, #15; alone), once id's start-up is done it compares the ray cast's assembly with its C
+ *   reference over N of S1's random views, 1 to 1,000, and the push wall's fixed views (src/oo2/casttest.c), and
+ *   ends.
  * - What it prints reaches COM1 (src/oo2/oosay.c). A line "wolf: FAIL" fails the card's test, after the line that
  *   says why (oo2-test stops at the marker's first characters, so a reason after it would be lost); an end before
  *   the ready line fails it too.
@@ -42,6 +45,7 @@
 
 static struct gs_caps	caps;
 static boolean			ready, sums, crctest;
+static unsigned			casttest;	/* -oocasttest's N, or 0 */
 static char				path[512];	/* the program's file, then its folder: OODOS's paths are 511 characters at most */
 
 /* the reason, then the marker the card's test fails on */
@@ -150,6 +154,11 @@ void OO2_Started (void)
 				"the page manager's %u banks; %u pages free\n", t, m.blocks, m.bpages, oo2_pagebanks * OO2_BANKSLOTS * 16,
 				oo2_pagebanks, m.free);
 	}
+	if (casttest)	/* it says FAIL itself */
+	{
+		OO2_CastTest ((uint16_t)casttest);
+		OO2_Finish ();
+	}
 	if (oo2_level >= 0)
 		OO2_Level ();
 	if (oo2_help)	/* -oohelp: id's help screens; -ooscreens 1 ends at their first page */
@@ -247,8 +256,8 @@ int main (int argc, char **argv)
 			caps.vid_fw & 0xFF);
 
 	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums, -oolevel, -oodemos, -oodump, -ooscreens, -ooshot,
-													   -ookey, -oohelp and -oocrctest are the port's: id never
-													   sees them */
+													   -ookey, -oohelp, -oocrctest and -oocasttest are the
+													   port's: id never sees them */
 		if (!strcmp (argv[e], "-oodemos"))
 		{
 			oo2_demos = e + 1 < (unsigned)argc ? atoi (argv[e + 1]) : 0;
@@ -280,6 +289,16 @@ int main (int argc, char **argv)
 			sums = true;
 		else if (!strcmp (argv[e], "-oocrctest"))
 			crctest = true;
+		else if (!strcmp (argv[e], "-oocasttest"))
+		{
+			casttest = e + 1 < (unsigned)argc ? (unsigned)atoi (argv[e + 1]) : 0;
+			if (casttest < 1 || casttest > 1000)
+			{
+				fail ("-oocasttest takes N, 1 to 1000: the random views");
+				return 1;
+			}
+			e++;
+		}
 		else if (!strcmp (argv[e], "-oolevel"))
 		{
 			v = OO2_LevelOption (argc - (int)e - 1, argv + e + 1);
@@ -310,6 +329,11 @@ int main (int argc, char **argv)
 	if (oo2_screens && (sums || oo2_level >= 0 || oo2_demos))
 	{
 		fail ("-ooscreens goes alone: not with -oosums, -oolevel or -oodemos");
+		return 1;
+	}
+	if (casttest && (len > 1 || sums || oo2_level >= 0 || oo2_demos || oo2_screens || crctest))
+	{
+		fail ("-oocasttest goes alone");
 		return 1;
 	}
 	if (crctest)
