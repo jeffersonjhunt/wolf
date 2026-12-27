@@ -56,8 +56,9 @@
  * The assembly counts its own paths (cast816.s's oo2_divfast and the others): OO2_IDiv's own divide and its
  * hand-over to the C, and CalcHeight's calls, its clamp and its divides handed to the C. In the arithmetic each
  * count must be what the inputs mean (the test's own reckoning of each case), each path must be taken and, where
- * both sides must occur, not always; in the views CalcHeight must be clamped sometimes, not always. It fails too if
- * a kind's results never vary:
+ * both sides must occur, not always. In the views the counts are a record: S1's views never bring the player within
+ * mindist of a wall, nor a divide the assembly hands to the C, so only the arithmetic's edges take those. It fails
+ * too if a kind's results never vary:
  *
  *     wolf: casttest arithmetic: F FixedByFrac, D divides (A by the assembly's, C by the C's), H CalcHeight (K
  *           clamped, L by the C's divide), and N columns' CalcHeight, against the C's; the assembly's own counts
@@ -810,7 +811,7 @@ int OO2_CastTest (uint16_t nrandom)
 			ok = false;
 		}
 		if (!adivfast || !adivc || !ahcalls || !ahclamp || ahclamp == ahcalls || !ahcdiv || ahcdiv == ahcalls
-				|| !oo2_hclamp || oo2_hclamp == oo2_hcalls || !nfbf || !ncolheights)
+				|| !oo2_hcalls || !nfbf || !ncolheights)
 		{
 			printf ("wolf: casttest: the assembly took too few of its paths: OO2_IDiv's divide %lu and hand-over %lu; "
 					"CalcHeight %lu, clamped %lu, by the C's divide %lu; in the views CalcHeight %lu, clamped %lu\n",

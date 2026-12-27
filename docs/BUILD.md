@@ -267,9 +267,10 @@ its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). 
   eight with a random `heightnumerator`), then in each view, after each of the assembly's columns, `CalcHeight`
   against `CalcHeightC` from what the column left. The assembly counts its own paths (`OO2_IDiv`'s divide and its
   hand-over to the C, `CalcHeight`'s calls, clamp and divides handed to the C): in the arithmetic each count must
-  be what the inputs mean, and each path must be taken, both sides where both must occur; in the views
-  `CalcHeight` must be clamped sometimes, not always. It fails too if a kind's results never vary, and it prints
-  `wolf: casttest arithmetic: ...` with the counts.
+  be what the inputs mean, and each path must be taken, both sides where both must occur. In the views the counts
+  are a record: S1's views never clamp `CalcHeight` nor hand its divide to the C, so only the arithmetic's edges
+  take those paths. It fails too if a kind's results never vary, and it prints `wolf: casttest arithmetic: ...`
+  with the counts.
 
 ## The card
 
