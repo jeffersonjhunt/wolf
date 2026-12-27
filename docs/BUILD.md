@@ -251,7 +251,7 @@ its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). 
   fails too on a compare of nothing, or if the C's results don't vary: each of the C's 32 routes taken (each kind of
   hit in each quadrant, the doors and the push wall passed, the angle's wraps), a wide post, `spotvis` marked. Then,
   a record never compared, the routes' counts and each width's time a frame by the assembly and by the C.
-  `test/cast.test` runs it, in `make test`, with N 250: 258 views in 369 s of the card's time, the arithmetic
+  `test/cast.test` runs it, in `make test`, with N 250: 258 views in 370 s of the card's time, the arithmetic
   section below included (W6's `CalcHeight` pull request's gate).
 - **`CalcHeight`, `FixedByFrac` and the 8086's divide** (`OO2_IDiv`) are 65816 assembly on the card too, in
   `src/oo2/cast816.s` (W6's `CalcHeight` pull request, issue 15: the owner's decisions on its plan, comment 9752).
