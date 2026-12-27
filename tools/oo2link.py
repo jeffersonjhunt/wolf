@@ -12,7 +12,7 @@ first, into the first bank with room), renames each file's CODE segment to its b
 with cl65. Each file is worked on in WORKDIR by its base name, so two files of one name fail, by name. A file's
 code is never split: a file bigger than a bank fails, by name. The first bank keeps room for
 crt0's STARTUP and for all the CODE of the libraries named (os.lib's OODOS wrappers link into CODE, as many as are
-used; oodos.lib and OOGS are in LIBCODE). Prints each bank's fill and the data segment's size, from the map.
+used; oodos.lib is in LIBCODE, OOGS in LIBCODE2). Prints each bank's fill and the data segment's size, from the map.
 
 DOOM's files each carry an RCS version string, `static const char rcsid[]`, that nothing reads; oocc still puts it
 in RODATA, in the one 64 KB data bank. Each is left out (DOOM's D10), the label and its bytes, only where the file
@@ -60,7 +60,7 @@ def codesize(sdk, obj):
 
 def libcode(sdk, lib, work):
     """The CODE bytes of every module in an SDK library: os.lib's OODOS wrappers link into CODE, as many as are used,
-    so the first bank keeps room for all of them. A library with none (OOGS's is in LIBCODE) keeps none."""
+    so the first bank keeps room for all of them. A library with none (OOGS's is in LIBCODE2) keeps none."""
     ar65 = os.path.join(sdk, "bin", "ar65")
     path = os.path.join(sdk, "lib", lib)
     mods = run([ar65, "t", path]).split()

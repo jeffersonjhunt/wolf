@@ -1,7 +1,7 @@
 # Building
 
 ```
-export OO2SDK=~/oo2-sdk/oo2-sdk-0.7.0-linux-arm64    # the SDK, below
+export OO2SDK=~/oo2-sdk/oo2-sdk-0.9.0-linux-arm64    # the SDK, below
 make data                                            # the game data into private/, checked (below)
 make goldens                                         # the reference's checksums, which the demos' test needs (Docker)
 make test                                            # build, make the card, and run its tests headless
@@ -44,14 +44,15 @@ nothing is installed on the host. It takes the gate lock as `make test` does: `m
 
 ## The OO-2 SDK
 
-- **Version 0.7.0** (OODOS 2.14's card, oocc 1.13.0, kit `oo2/0.15`), pinned in [../README.md](../README.md) (issue
-  53, the owner's "as recommended", 2026-12-26; 0.4.0 before it, the owner, 2026-12-23). Nothing is built from the
+- **Version 0.9.0** (OODOS 2.14.1's card, oocc 1.14.0, kit `oo2/0.15`), pinned in [../README.md](../README.md) (issue
+  63, the owner's "as recommended on all four, pin SDK 0.9.0 first", 2026-12-27; 0.7.0 before it, issue 53, the
+  owner's "as recommended", 2026-12-26; 0.4.0 before that, the owner, 2026-12-23). Nothing is built from the
   OOCS repos' sources. The gate's hosts are x86_64, so the gate runs with the `linux-x86_64` build of the same
   version (CLAUDE.md, "How work is run").
 - Install it outside the repo, as DOOM and stax do:
   ```
   mkdir -p ~/oo2-sdk && cd ~/oo2-sdk
-  V=0.7.0 P=linux-arm64          # or linux-x86_64, macos-universal
+  V=0.9.0 P=linux-arm64          # or linux-x86_64, macos-universal
   U=https://assets.oneoffendeavors.com/oo-2/sdk/$V
   curl -fLO $U/oo2-sdk-$V-$P.tar.gz && curl -fLO $U/oo2-sdk-$V-$P.tar.gz.sha256
   sha256sum -c oo2-sdk-$V-$P.tar.gz.sha256 && tar -xzf oo2-sdk-$V-$P.tar.gz
@@ -69,10 +70,11 @@ The port links OOGS, the OO-2's graphics, sound, input and timing library, as th
 the SDK ships `include/gs.h` with `include/gs/*.h` and `lib/oogs.lib`, built from the oogs commit its `VERSION.txt`
 names. 0.4.0 had oogs `99c1a668`: G1 the core and G2 drawing. 0.7.0 has oogs `2c82d69f`, which adds G3 (transfers by
 DMA: `gst_upload` moves a large rectangle by OODOS's `VID_WRITE`, and `gst_fload` loads a surface from a file), G4
-(sound, `gs/gsn.h`) and G5 (scaled columns and sprite runs, `gs/gsr.h`). The port doesn't build oogs and pins no
-oogs commit of its own: a newer OOGS comes with a newer SDK. A program includes `<gs.h>` and names `oogs.lib` after
-its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). OOGS's calls are in oogs's
-`docs/reference.md`, `docs/drawing.md` and `docs/transfers.md`.
+(sound, `gs/gsn.h`) and G5 (scaled columns and sprite runs, `gs/gsr.h`). 0.9.0 has oogs `6310c63c`, whose code is
+in a library bank of its own, `LIBCODE2` (oogs issue 21), so that OOGS and oocc's C library no longer share one 64 KB
+bank. The port doesn't build oogs and pins no oogs commit of its own: a newer OOGS comes with a newer SDK. A program
+includes `<gs.h>` and names `oogs.lib` after its sources, as `os.lib` is named (oocs `docs/oo2-development.md`,
+"Building"). OOGS's calls are in oogs's `docs/reference.md`, `docs/drawing.md` and `docs/transfers.md`.
 
 ## The program
 
@@ -96,8 +98,8 @@ its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). 
   `printf` and `puts` copied to COM1 (`oosay.c`, DOOM's), and the screen on OOGS (`screen.c`, below). Built with
   `--warnings-as-errors`.
 - **The code banks:** `tools/oo2link.py` (DOOM's, with the libraries as an argument) packs the files' code into
-  `CODE` to `CODE14`, largest first, keeping room in the first bank for crt0 and `os.lib`'s code; OOGS and oodos.lib
-  are in `LIBCODE`. It prints each bank's fill and the data's size.
+  `CODE` to `CODE14`, largest first, keeping room in the first bank for crt0 and `os.lib`'s code; oodos.lib is in
+  `LIBCODE` and, from SDK 0.9.0, OOGS in `LIBCODE2`. It prints each bank's fill and the data's size.
 - **The data bank** (RODATA, DATA and BSS, at most 65,535 bytes) keeps id's small arrays. The large ones are off it
   (the owner's decision 2 on issue 11): `actorat`, `objlist` and `statobjlist` are blocks InitGame allocates, and
   `redshifts` and `whiteshifts` blocks InitRedShifts allocates, each reached by a pointer, with id's indexing
