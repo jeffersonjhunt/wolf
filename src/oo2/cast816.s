@@ -1211,26 +1211,33 @@ txsum:  lda     tx_q            ; oo2_vx = centerx + the quotient's low word, it
         lda     #1
         rtl
 
-; NEAR o, k: seen if spotvis at spotloc + o is not 0 and tilemap there is, the answer counted as k's
+; NEAR o, k: seen if spotvis at spotloc + o is not 0 and tilemap there is, the answer counted as k's. X holds
+; spotloc - 65, so o + 65 is 0 to 130
 .macro  NEAR    o, k
         .local  no
-        lda     a:.loword(_spotvis+(o)),x
+        lda     a:.loword(_spotvis+(65+(o))),x
         beq     no
-        lda     a:.loword(_tilemap+(o)),x
+        lda     a:.loword(_tilemap+(65+(o))),x
         bne     no
         ldx     #k*4
         jmp     seen
 no:
 .endmacro
 
+; X is spotloc - 65, the first of the nine cells, and every displacement is 0 to 130 from it: absolute,X adds X to a
+; 16-bit base with a carry into the bank, so a negative displacement from spotvis or tilemap would leave the data
+; bank if either array sat below offset 65 of it, where the C's pointer arithmetic stays in the bank. An actor is
+; never on the map's edge (spotloc is 65 to 4,030, as -oocasttest gives it), so X is never negative.
 _OO2_SeenNear:
+        sec
+        sbc     #65
         tax
-        lda     a:.loword(_spotvis-1),x ; the nine cells' spotvis, a word at a time: all 0, unseen
-        ora     a:.loword(_spotvis),x
-        ora     a:.loword(_spotvis-65),x
-        ora     a:.loword(_spotvis-64),x
-        ora     a:.loword(_spotvis+63),x
-        ora     a:.loword(_spotvis+64),x
+        lda     a:_spotvis+64,x ; the nine cells' spotvis, a word at a time: all 0, unseen
+        ora     a:_spotvis+65,x
+        ora     a:_spotvis+0,x
+        ora     a:_spotvis+1,x
+        ora     a:_spotvis+128,x
+        ora     a:_spotvis+129,x
         bne     :+
         ldx     #10*4
         inc     a:_oo2_near,x
@@ -1240,7 +1247,7 @@ snno:   lda     #0
         rtl
 :       sep     #$20
         .a8
-        lda     a:_spotvis,x
+        lda     a:_spotvis+65,x
         beq     :+
         ldx     #0
         jmp     seen

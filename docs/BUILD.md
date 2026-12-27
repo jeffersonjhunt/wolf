@@ -445,7 +445,7 @@ afterwards, and report the result on the milestone.
 **All 1,000 of the cast test's random views, at a milestone** (the owner's decision on review F3 on issue 15):
 change `-oocasttest 250` in `test/cast.test` to `-oocasttest 1000` and run `make test`. The card's bound goes from
 1,200 s to 3,900 s: the run was about 22 minutes of the card's time before `DrawScaleds`'s sections, whose part
-in the views grows with the views (68 s in 258), so about 26 minutes now, an estimate until the next milestone's run. Put the change back afterwards, and report the
+in the views grows with the views (68 s in 258), so about 27 minutes now, an estimate until the next milestone's run. Put the change back afterwards, and report the
 result on the milestone.
 
 ## The game data
