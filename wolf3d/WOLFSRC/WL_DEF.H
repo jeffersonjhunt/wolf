@@ -1017,6 +1017,21 @@ void	CalcTics (void);
 void	FixOfs (void);
 void	ThreeDRefresh (void);
 void  FarScalePost (void);
+/* OO-2: DrawScaleds's work and ThreeDRefresh's clear, in functions of id's lines (WL_DRAW.C), which on the card are
+   65816 assembly (src/oo2/cast816.s, W6, #15); there these are named ...C and are their references (-oocasttest) */
+extern	fixed	oo2_nx,oo2_ny;
+extern	int		oo2_vx,oo2_vh;
+int		OO2_Transform (fixed gx, fixed gy, fixed size);
+int		OO2_SeenNear (unsigned spotloc);
+statobj_t	*OO2_NextStatic (statobj_t *statptr);
+void	OO2_Farthest (void);
+#ifdef __OOCC__
+int		OO2_TransformC (fixed gx, fixed gy, fixed size);
+int		OO2_SeenNearC (unsigned spotloc);
+statobj_t	*OO2_NextStaticC (statobj_t *statptr);
+void	OO2_FarthestC (void);
+void	OO2_ClearSpotvis (void);
+#endif
 
 /*
 =============================================================================

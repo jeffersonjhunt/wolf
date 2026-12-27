@@ -63,6 +63,11 @@
  *     wolf: casttest arithmetic: F FixedByFrac, D divides (A by the assembly's, C by the C's), H CalcHeight (K
  *           clamped, L by the C's divide), and N columns' CalcHeight, against the C's; the assembly's own counts
  *           the same; in the views CalcHeight V, clamped W, by the C's divide X
+ *
+ * DrawScaleds's steps and ThreeDRefresh's clear are cast816.s's too (OO2_Transform, OO2_SeenNear, OO2_NextStatic,
+ * OO2_Farthest and OO2_ClearSpotvis: the owner's decisions on the plan in comment 9959 on #15). Their sections are
+ * src/oo2/drawtest.c's, in this run: before the map is made, then after the C's cast of each view, from its spotvis;
+ * their check fails this test too, and their record is the "wolf: casttest draw: ..." line.
  */
 #include <stdio.h>
 #include <string.h>
@@ -747,6 +752,7 @@ int OO2_CastTest (uint16_t nrandom)
 		return 1;
 	}
 	arith ();
+	OO2_DrawTestArith ();	/* DrawScaleds's steps and the clear (src/oo2/drawtest.c), before the map */
 	makemap ();
 	memset (oo2_castroutes, 0, sizeof oo2_castroutes);
 	oo2_hcalls = oo2_hclamp = oo2_hcdiv = 0;	/* now the views': the Hit routines' and colheight's */
@@ -771,6 +777,7 @@ int OO2_CastTest (uint16_t nrandom)
 		memcpy (visc, spotvis, MAPSIZE * MAPSIZE);
 		keep (endc);
 		count ();
+		OO2_DrawTestView (view);
 
 		posts = posta, nposts = &nposta, nposta = 0;
 		bycolumn (true);
@@ -831,6 +838,8 @@ int OO2_CastTest (uint16_t nrandom)
 					" by column %d\n", fbfvary, divvary, heightvary, colvary);
 			ok = false;
 		}
+		if (OO2_DrawTestCheck ())
+			ok = false;
 		if (!wide || changed < nviews / 2)
 		{
 			printf ("wolf: casttest: the C's results don't vary enough to compare: %lu wide posts, %u views of %u "
@@ -858,6 +867,7 @@ int OO2_CastTest (uint16_t nrandom)
 			"the assembly's own counts the same; in the views CalcHeight %lu, clamped %lu, by the C's divide %lu\n",
 			nfbf, nfast + nslow, nfast, nslow, nheight, nclamped, nhcdiv, ncolheights, oo2_hcalls, oo2_hclamp,
 			oo2_hcdiv);
+	OO2_DrawTestReport ();
 	printf ("wolf: casttest routes:");
 	for (k = 0; k < OO2_ROUTES; k++)
 		printf (" %lu", oo2_castroutes[k]);

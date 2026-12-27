@@ -40,6 +40,8 @@
 
         .export _OO2_CastRays, _CalcHeight, _FixedByFrac, _OO2_IDiv
         .export _oo2_divfast, _oo2_divc, _oo2_hcalls, _oo2_hclamp, _oo2_hcdiv
+        .export _OO2_Transform, _OO2_SeenNear, _OO2_NextStatic, _OO2_Farthest, _OO2_ClearSpotvis
+        .export _oo2_dpaths
 
         .import _midangle, _angle, _pixelangle, _finetangent
         .import _xpartialup, _xpartialdown, _ypartialup, _ypartialdown
@@ -48,6 +50,8 @@
         .import _tilehit, _pixx, _tilemap, _spotvis, _doorposition, _pwallpos
         .import _HitVertWall, _HitHorizWall, _HitVertDoor, _HitHorizDoor, _HitVertPWall, _HitHorizPWall
         .import _viewcos, _viewsin, _mindist, _heightnumerator, _OO2_IDivC
+        .import _oo2_nx, _oo2_ny, _oo2_vx, _oo2_vh, _scale, _centerx, _laststatobj
+        .import _vislist, _visptr, _visstep, _farthest
 
         .include "oocc816.inc"
         .forceimport __oocc_model_large ; LARGE only: refused at link beside another model (oocc spec 9.1)
@@ -945,6 +949,447 @@ m16short:                       ; p0 + aL*bH << 8
         tax
         tya
         rts
+
+; --- DrawScaleds's steps and ThreeDRefresh's clear (W6, #15: the owner's decisions on the plan in comment 9959) ---
+; Each gives exactly what its C reference gives: the functions of id's lines in WL_DRAW.C, named OO2_TransformC,
+; OO2_SeenNearC, OO2_NextStaticC and OO2_FarthestC on the card, and for the clear id's memset; -oocasttest compares
+; them. id's C calls these: TransformActor and TransformTile OO2_Transform, DrawScaleds the other three, and
+; ThreeDRefresh OO2_ClearSpotvis.
+;
+;   int OO2_Transform(fixed gx, fixed gy, fixed size);   gx in A and X, gy at 4,s, size at 8,s; 0 if too close
+;   int OO2_SeenNear(unsigned spotloc);                  spotloc in A: 1 if seen, else 0
+;   statobj_t *OO2_NextStatic(statobj_t *statptr);       the pointer in A (low) and X (high), and back the same
+;   void OO2_Farthest(void);                             over vislist to visptr: sets farthest and visstep
+;   void OO2_ClearSpotvis(void);                         spotvis's 4,096 bytes to 0
+;
+; OO2_Transform: nx = FixedByFrac (gx, viewcos) - FixedByFrac (gy, viewsin) - size and ny = FixedByFrac (gy, viewcos)
+; + FixedByFrac (gx, viewsin), by fbf, into oo2_nx and oo2_ny. If nx < mindist, signed, the height oo2_vh is 0 and it
+; returns 0, oo2_vx untouched. Else oo2_vx = centerx + ny * scale / nx, as C's longs give it: the product's low 32
+; bits (|ny| times scale by mul16, the low word's product and the high word's low 16 bits, then the sign put back),
+; then divided by nx truncating toward zero: the magnitude's quotient, as many bits as it has, then the sign. nx is
+; at least mindist, positive in id's game (0x5800); the divide takes nx as unsigned. Then oo2_vh is heightnumerator
+; / (int)(nx >> 8), the quotient's low word, by idiv, or the C's (OO2_IDivC) for what idiv refuses, as CalcHeight does.
+; It returns 1.
+; OO2_SeenNear: spotvis at spotloc, or at a neighbour whose tilemap is 0, in id's order: -1, +1, -65, -64, -63, +65,
+; +64 and +63; the bytes are read in the data bank at spotloc's offsets, as the C reads them. First the nine cells'
+; spotvis by six words (each row's three by two that overlap): if all are 0, as for most actors, the answer is 0.
+; OO2_NextStatic: from statptr up to laststatobj, the first whose shapenum is not -1 and whose *visspot is not 0, or
+; laststatobj; statobjlist is a block off the data bank, read through the pointer in r0, visspot's through r1.
+; OO2_Farthest: the first of vislist to visptr whose viewheight is less than all before it and than 32000, signed, as
+; id's least; vislist is in the data bank, walked by its offset in X.
+; Each counts its paths, 32 bits each, for -oocasttest.
+
+        .segment "BSS"
+tx_p:   .res    4               ; OO2_Transform: gyt, then the product, its magnitude, then the remainder
+tx_s:   .res    2               ;   ny's sign, then the product's
+tx_t:   .res    2               ;   twice the divisor's high word
+_oo2_dpaths:                    ; the paths, in this order (drawtest.c's names)
+_oo2_xcalls:    .res    4       ; OO2_Transform's calls,
+_oo2_xclose:    .res    4       ;   too close,
+_oo2_xneg:      .res    4       ;   a negative product,
+_oo2_xzero:     .res    4       ;   a quotient of 0 (|product| < nx),
+_oo2_xbig:      .res    4       ;   scale's high word not 0,
+_oo2_xcdiv:     .res    4       ;   the height by the C's divide
+_oo2_near:      .res    44      ; OO2_SeenNear's answers: seen by the tile itself, by each neighbour in id's order,
+                                ;   not (a seen neighbour a wall), or none of the nine seen
+_oo2_sfound:    .res    4       ; OO2_NextStatic's: a static returned,
+_oo2_sdel:      .res    4       ;   a deleted one passed,
+_oo2_sunseen:   .res    4       ;   an unseen one passed,
+_oo2_send:      .res    4       ;   laststatobj returned
+_oo2_fcalls:    .res    4       ; OO2_Farthest's calls,
+_oo2_fnew:      .res    4       ;   each new least,
+_oo2_fnone:     .res    4       ;   none below 32000: farthest kept
+_oo2_clears:    .res    4       ; OO2_ClearSpotvis's calls
+
+; In the direct page's scratch registers, which a call to C may change: OO2_Transform's gx, gy, size and a product
+; kept, until ny is made; then |ny|, the divisor shifted and the quotient. OO2_Farthest's least, farthest and found.
+tx_gx   = r0
+tx_gy   = r1
+tx_sz   = r2
+tx_a    = r3
+tx_d    = r0
+tx_q    = r1
+tx_m    = r2
+fr_l    = r0
+fr_f    = r0+2
+fr_n    = r1
+
+        .segment "CODE"
+
+; NEG32 v: v = 0 - v, 32 bits
+.macro  NEG32   v
+        lda     #0
+        sec
+        sbc     v
+        sta     v
+        lda     #0
+        sbc     v+2
+        sta     v+2
+.endmacro
+
+_OO2_Transform:
+        COUNT   _oo2_xcalls
+        sta     tx_gx
+        stx     tx_gx+2
+        lda     4,s
+        sta     tx_gy
+        lda     6,s
+        sta     tx_gy+2
+        lda     8,s
+        sta     tx_sz
+        lda     10,s
+        sta     tx_sz+2
+        lda     a:_viewcos+2    ; gxt = FixedByFrac (gx, viewcos)
+        sta     fb_bh
+        ldy     a:_viewcos
+        lda     tx_gx
+        ldx     tx_gx+2
+        jsr     fbf
+        sta     tx_a
+        stx     tx_a+2
+        lda     a:_viewsin+2    ; gyt = FixedByFrac (gy, viewsin)
+        sta     fb_bh
+        ldy     a:_viewsin
+        lda     tx_gy
+        ldx     tx_gy+2
+        jsr     fbf
+        sta     tx_p
+        stx     tx_p+2
+        lda     tx_a            ; nx = gxt - gyt - size
+        sec
+        sbc     tx_p
+        tay
+        lda     tx_a+2
+        sbc     tx_p+2
+        tax
+        tya
+        sec
+        sbc     tx_sz
+        sta     a:_oo2_nx
+        txa
+        sbc     tx_sz+2
+        sta     a:_oo2_nx+2
+        lda     a:_viewsin+2    ; gxt = FixedByFrac (gx, viewsin)
+        sta     fb_bh
+        ldy     a:_viewsin
+        lda     tx_gx
+        ldx     tx_gx+2
+        jsr     fbf
+        sta     tx_a
+        stx     tx_a+2
+        lda     a:_viewcos+2    ; gyt = FixedByFrac (gy, viewcos)
+        sta     fb_bh
+        ldy     a:_viewcos
+        lda     tx_gy
+        ldx     tx_gy+2
+        jsr     fbf
+        clc                     ; ny = gyt + gxt
+        adc     tx_a
+        sta     a:_oo2_ny
+        txa
+        adc     tx_a+2
+        sta     a:_oo2_ny+2
+        lda     a:_oo2_nx       ; nx < mindist, signed
+        cmp     a:_mindist
+        lda     a:_oo2_nx+2
+        sbc     a:_mindist+2
+        bvc     :+
+        eor     #$8000
+:       bpl     txfar
+        COUNT   _oo2_xclose
+        stz     a:_oo2_vh
+        lda     #0
+        rtl
+txfar:  lda     a:_oo2_ny+2     ; |ny|, its sign kept
+        sta     tx_s
+        sta     tx_m+2
+        lda     a:_oo2_ny
+        sta     tx_m
+        lda     tx_s
+        bpl     :+
+        NEG32   tx_m
+:       lda     tx_m            ; the product's low 32 bits: |ny|'s low word * scale's low word,
+        ldx     a:_scale
+        jsr     mul16
+        sta     tx_p
+        stx     tx_p+2
+        ldx     tx_m+2          ;   + its high word * scale's low word << 16,
+        beq     :+
+        lda     a:_scale
+        jsr     mul16
+        clc
+        adc     tx_p+2
+        sta     tx_p+2
+:       lda     a:_scale+2      ;   + |ny|'s low word * scale's high word << 16
+        beq     :+
+        COUNT   _oo2_xbig
+        ldx     tx_m
+        jsr     mul16
+        clc
+        adc     tx_p+2
+        sta     tx_p+2
+:       lda     tx_s            ; ny's sign back: the product ny * scale as C's longs give it
+        bpl     :+
+        NEG32   tx_p
+:       lda     tx_p+2          ; its sign, kept for the quotient's, and its magnitude
+        sta     tx_s
+        bpl     :+
+        COUNT   _oo2_xneg
+        NEG32   tx_p
+:       stz     tx_q
+        stz     tx_q+2
+        lda     tx_p            ; |product| < nx: the quotient is 0
+        cmp     a:_oo2_nx
+        lda     tx_p+2
+        sbc     a:_oo2_nx+2
+        bcs     :+
+        COUNT   _oo2_xzero
+        bra     txsum
+:       lda     a:_oo2_nx       ; the divisor shifted up while twice it is still no more than |product|
+        sta     tx_d
+        lda     a:_oo2_nx+2
+        sta     tx_d+2
+        ldx     #1              ; the quotient's bits
+txal:   lda     tx_d+2
+        bmi     txdiv           ; twice it would not fit 32 bits
+        lda     tx_d            ; twice it, in Y and tx_t
+        asl     a
+        tay
+        lda     tx_d+2
+        rol     a
+        sta     tx_t
+        sty     tx_a
+        lda     tx_p            ; |product| < twice it: shifted far enough
+        sec
+        sbc     tx_a
+        lda     tx_p+2
+        sbc     tx_t
+        bcc     txdiv
+        sty     tx_d
+        lda     tx_t
+        sta     tx_d+2
+        inx
+        bra     txal
+txdiv:  asl     tx_q            ; a bit at a time: the quotient's next bit is 1 if the remainder holds the divisor
+        rol     tx_q+2
+        lda     tx_p
+        sec
+        sbc     tx_d
+        tay
+        lda     tx_p+2
+        sbc     tx_d+2
+        bcc     :+
+        sta     tx_p+2
+        sty     tx_p
+        inc     tx_q
+:       lsr     tx_d+2
+        ror     tx_d
+        dex
+        bne     txdiv
+txsum:  lda     tx_q            ; oo2_vx = centerx + the quotient's low word, its sign the product's
+        ldx     tx_s
+        bpl     :+
+        eor     #$FFFF
+        inc     a
+:       clc
+        adc     a:_centerx
+        sta     a:_oo2_vx
+        lda     a:_oo2_nx+1     ; oo2_vh = heightnumerator / (int)(nx >> 8): bits 8 to 23
+        sta     dv_d
+        lda     a:_heightnumerator
+        ldx     a:_heightnumerator+2
+        jsr     idiv
+        bcs     :+
+        COUNT   _oo2_xcdiv
+        lda     dv_d            ; the C's, for the rest
+        pha
+        lda     a:_heightnumerator
+        ldx     a:_heightnumerator+2
+        jsl     f:_OO2_IDivC
+        ply
+:       sta     a:_oo2_vh
+        lda     #1
+        rtl
+
+; NEAR o, k: seen if spotvis at spotloc + o is not 0 and tilemap there is, the answer counted as k's. X holds
+; spotloc - 65, so o + 65 is 0 to 130
+.macro  NEAR    o, k
+        .local  no
+        lda     a:.loword(_spotvis+(65+(o))),x
+        beq     no
+        lda     a:.loword(_tilemap+(65+(o))),x
+        bne     no
+        ldx     #k*4
+        jmp     seen
+no:
+.endmacro
+
+; X is spotloc - 65, the first of the nine cells, and every displacement is 0 to 130 from it: absolute,X adds X to a
+; 16-bit base with a carry into the bank, so a negative displacement from spotvis or tilemap would leave the data
+; bank if either array sat below offset 65 of it, where the C's pointer arithmetic stays in the bank. An actor is
+; never on the map's edge (spotloc is 65 to 4,030, as -oocasttest gives it), so X is never negative.
+_OO2_SeenNear:
+        sec
+        sbc     #65
+        tax
+        lda     a:_spotvis+64,x ; the nine cells' spotvis, a word at a time: all 0, unseen
+        ora     a:_spotvis+65,x
+        ora     a:_spotvis+0,x
+        ora     a:_spotvis+1,x
+        ora     a:_spotvis+128,x
+        ora     a:_spotvis+129,x
+        bne     :+
+        ldx     #10*4
+        inc     a:_oo2_near,x
+        bne     snno
+        inc     a:_oo2_near+2,x
+snno:   lda     #0
+        rtl
+:       sep     #$20
+        .a8
+        lda     a:_spotvis+65,x
+        beq     :+
+        ldx     #0
+        jmp     seen
+:       NEAR    -1, 1
+        NEAR    1, 2
+        NEAR    -65, 3
+        NEAR    -64, 4
+        NEAR    -63, 5
+        NEAR    65, 6
+        NEAR    64, 7
+        NEAR    63, 8
+        rep     #$20
+        .a16
+        ldx     #9*4
+        inc     a:_oo2_near,x
+        bne     :+
+        inc     a:_oo2_near+2,x
+:       lda     #0
+        rtl
+seen:   rep     #$20
+        .a16
+        inc     a:_oo2_near,x
+        bne     :+
+        inc     a:_oo2_near+2,x
+:       lda     #1
+        rtl
+
+; statobj_t: tilex and tiley (2 bytes), visspot (a 4-byte pointer), shapenum, flags and itemnumber: 10 bytes
+ST_VIS  = 2
+ST_SHAPE = 6
+ST_SIZE = 10
+
+_OO2_NextStatic:
+        sta     r0
+        stx     r0+2
+nsnext: lda     r0              ; statptr != laststatobj
+        cmp     a:_laststatobj
+        bne     :+
+        lda     r0+2
+        cmp     a:_laststatobj+2
+        beq     nsend
+:       ldy     #ST_SHAPE
+        lda     [r0],y
+        cmp     #$FFFF
+        beq     nsdel           ; deleted
+        ldy     #ST_VIS
+        lda     [r0],y
+        sta     r1
+        iny
+        iny
+        lda     [r0],y
+        sta     r1+2
+        lda     [r1]
+        and     #$00FF
+        beq     nsunseen        ; not seen
+        COUNT   _oo2_sfound
+        lda     r0
+        ldx     r0+2
+        rtl
+nsdel:  COUNT   _oo2_sdel
+        bra     nsstep
+nsunseen:
+        COUNT   _oo2_sunseen
+nsstep: lda     r0              ; statptr++
+        clc
+        adc     #ST_SIZE
+        sta     r0
+        bcc     nsnext
+        inc     r0+2
+        bra     nsnext
+nsend:  COUNT   _oo2_send
+        lda     r0
+        ldx     r0+2
+        rtl
+
+; visobj_t: viewx, viewheight and shapenum: 6 bytes
+VO_HEIGHT = 2
+VO_SIZE = 6
+
+_OO2_Farthest:
+        COUNT   _oo2_fcalls
+        lda     #32000          ; least
+        sta     fr_l
+        stz     fr_n
+        ldx     #.loword(_vislist)
+        bra     frtest
+frloop: lda     a:VO_HEIGHT,x   ; height < least, signed
+        sec
+        sbc     fr_l
+        bvc     :+
+        eor     #$8000
+:       bpl     frstep
+        COUNT   _oo2_fnew
+        lda     a:VO_HEIGHT,x
+        sta     fr_l
+        stx     fr_f
+        inc     fr_n
+frstep: txa
+        clc
+        adc     #VO_SIZE
+        tax
+frtest: cpx     a:_visptr       ; visstep < visptr: both in vislist, in the data bank
+        bcc     frloop
+        stx     a:_visstep
+        lda     #^_vislist
+        sta     a:_visstep+2
+        lda     fr_n
+        bne     :+
+        COUNT   _oo2_fnone
+        rtl
+:       lda     fr_f
+        sta     a:_farthest
+        lda     #^_vislist
+        sta     a:_farthest+2
+        rtl
+
+; OO2_ClearSpotvis: 32 bytes a pass, from the top
+_OO2_ClearSpotvis:
+        COUNT   _oo2_clears
+        ldx     #64*64-32
+:       stz     a:_spotvis,x
+        stz     a:_spotvis+2,x
+        stz     a:_spotvis+4,x
+        stz     a:_spotvis+6,x
+        stz     a:_spotvis+8,x
+        stz     a:_spotvis+10,x
+        stz     a:_spotvis+12,x
+        stz     a:_spotvis+14,x
+        stz     a:_spotvis+16,x
+        stz     a:_spotvis+18,x
+        stz     a:_spotvis+20,x
+        stz     a:_spotvis+22,x
+        stz     a:_spotvis+24,x
+        stz     a:_spotvis+26,x
+        stz     a:_spotvis+28,x
+        stz     a:_spotvis+30,x
+        txa
+        sec
+        sbc     #32
+        tax
+        bpl     :-
+        rtl
 
 ; q(n) = floor(n * n / 4) for n from 0 to 510: x * y = q(x + y) - q(|x - y|) for x and y from 0 to 255
 QSQ:

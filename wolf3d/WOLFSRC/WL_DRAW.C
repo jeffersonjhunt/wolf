@@ -166,29 +166,28 @@ void AsmRefresh (void);			// in WL_DR_A.ASM
 */
 
 
-//
-// transform actor
-//
-void TransformActor (objtype *ob)
-{
-	int ratio;
-	fixed gx,gy,gxt,gyt,nx,ny;
-	long	temp;
+/* OO-2: TransformActor's and TransformTile's arithmetic, the same in both, as one function of their lines: from the
+   point less the view (gx, gy) and the object's size, newx and newy (oo2_nx and oo2_ny), and unless the point is too
+   close (false), the screen x and the height (oo2_vx and oo2_vh); too close, the height 0 and oo2_vx as it was. On
+   the card it is 65816 assembly (src/oo2/cast816.s, W6, #15), and this is its C reference */
+fixed	oo2_nx,oo2_ny;
+int		oo2_vx,oo2_vh;
 
-//
-// translate point to view centered coordinates
-//
-	gx = ob->x-viewx;
-	gy = ob->y-viewy;
+#ifdef __OOCC__
+int	OO2_TransformC (fixed gx, fixed gy, fixed size)
+#else
+int	OO2_Transform (fixed gx, fixed gy, fixed size)
+#endif
+{
+	fixed gxt,gyt,nx,ny;
+	long	temp;
 
 //
 // calculate newx
 //
 	gxt = FixedByFrac(gx,viewcos);
 	gyt = FixedByFrac(gy,viewsin);
-	nx = gxt-gyt-ACTORSIZE;		// fudge the shape forward a bit, because
-								// the midpoint could put parts of the shape
-								// into an adjacent wall
+	nx = gxt-gyt-size;
 
 //
 // calculate newy
@@ -200,16 +199,16 @@ void TransformActor (objtype *ob)
 //
 // calculate perspective ratio
 //
-	ob->transx = nx;
-	ob->transy = ny;
+	oo2_nx = nx;
+	oo2_ny = ny;
 
 	if (nx<mindist)			// too close, don't overflow the divide
 	{
-	  ob->viewheight = 0;
-	  return;
+		oo2_vh = 0;
+		return false;
 	}
 
-	ob->viewx = centerx + ny*scale/nx;	// DEBUG: use assembly divide
+	oo2_vx = centerx + ny*scale/nx;	// DEBUG: use assembly divide
 
 //
 // calculate height (heightnumerator/(nx>>8))
@@ -217,7 +216,39 @@ void TransformActor (objtype *ob)
 	temp = OO2_IDiv (heightnumerator,(int)(nx>>8));	/* OO-2: idiv [WORD PTR nx+1] in C (src/port/fixed.c):
 								   the quotient in temp's low word, the remainder in its high */
 
-	ob->viewheight = temp;
+	oo2_vh = temp;
+	return true;
+}
+
+//
+// transform actor
+//
+void TransformActor (objtype *ob)
+{
+	fixed gx,gy;	/* OO-2: the rest are OO2_Transform's */
+	int	seen;
+
+//
+// translate point to view centered coordinates
+//
+	gx = ob->x-viewx;
+	gy = ob->y-viewy;
+
+	seen = OO2_Transform (gx,gy,ACTORSIZE);	/* OO-2: newx, newy and the ratio, above */
+								// fudge the shape forward a bit, because
+								// the midpoint could put parts of the shape
+								// into an adjacent wall
+	ob->transx = oo2_nx;
+	ob->transy = oo2_ny;
+
+	if (!seen)			// too close, don't overflow the divide
+	{
+	  ob->viewheight = 0;
+	  return;
+	}
+
+	ob->viewx = oo2_vx;
+	ob->viewheight = oo2_vh;
 }
 
 //==========================================================================
@@ -245,9 +276,7 @@ void TransformActor (objtype *ob)
 
 boolean TransformTile (int tx, int ty, int *dispx, int *dispheight)
 {
-	int ratio;
-	fixed gx,gy,gxt,gyt,nx,ny;
-	long	temp;
+	fixed gx,gy,nx,ny;	/* OO-2: the rest are OO2_Transform's */
 
 //
 // translate point to view centered coordinates
@@ -255,39 +284,15 @@ boolean TransformTile (int tx, int ty, int *dispx, int *dispheight)
 	gx = ((long)tx<<TILESHIFT)+0x8000-viewx;
 	gy = ((long)ty<<TILESHIFT)+0x8000-viewy;
 
-//
-// calculate newx
-//
-	gxt = FixedByFrac(gx,viewcos);
-	gyt = FixedByFrac(gy,viewsin);
-	nx = gxt-gyt-0x2000;		// 0x2000 is size of object
-
-//
-// calculate newy
-//
-	gxt = FixedByFrac(gx,viewsin);
-	gyt = FixedByFrac(gy,viewcos);
-	ny = gyt+gxt;
-
-
-//
-// calculate perspective ratio
-//
-	if (nx<mindist)			// too close, don't overflow the divide
+	if (!OO2_Transform (gx,gy,0x2000))	// 0x2000 is size of object	/* OO-2: newx, newy and the ratio, above */
 	{
 		*dispheight = 0;
 		return false;
 	}
-
-	*dispx = centerx + ny*scale/nx;	// DEBUG: use assembly divide
-
-//
-// calculate height (heightnumerator/(nx>>8))
-//
-	temp = OO2_IDiv (heightnumerator,(int)(nx>>8));	/* OO-2: idiv [WORD PTR nx+1] in C (src/port/fixed.c):
-								   the quotient in temp's low word, the remainder in its high */
-
-	*dispheight = temp;
+	nx = oo2_nx;
+	ny = oo2_ny;
+	*dispx = oo2_vx;
+	*dispheight = oo2_vh;
 
 //
 // see if it should be grabbed
@@ -941,12 +946,79 @@ typedef struct
 
 visobj_t	vislist[MAXVISABLE],*visptr,*visstep,*farthest;
 
+/* OO-2: three of DrawScaleds's steps as functions of its lines: the next static that is neither deleted nor unseen
+   (or laststatobj), whether an actor's tile or an open one of its eight neighbours is seen, and the farthest of
+   vislist's objects not yet drawn (farthest as it was if none is nearer than 32000). On the card they are 65816
+   assembly (src/oo2/cast816.s, W6, #15), and these are their C references */
+#ifdef __OOCC__
+statobj_t	*OO2_NextStaticC (statobj_t *statptr)
+#else
+statobj_t	*OO2_NextStatic (statobj_t *statptr)
+#endif
+{
+	for ( ; statptr !=laststatobj ; statptr++)
+	{
+		if (statptr->shapenum == -1)
+			continue;						// object has been deleted
+
+		if (!*statptr->visspot)
+			continue;						// not visable
+
+		break;
+	}
+	return statptr;
+}
+
+#ifdef __OOCC__
+int	OO2_SeenNearC (unsigned spotloc)
+#else
+int	OO2_SeenNear (unsigned spotloc)
+#endif
+{
+	byte		*tilespot,*visspot;
+
+		visspot = &spotvis[0][0]+spotloc;
+		tilespot = &tilemap[0][0]+spotloc;
+
+		//
+		// could be in any of the nine surrounding tiles
+		//
+		return *visspot
+		|| ( *(visspot-1) && !*(tilespot-1) )
+		|| ( *(visspot+1) && !*(tilespot+1) )
+		|| ( *(visspot-65) && !*(tilespot-65) )
+		|| ( *(visspot-64) && !*(tilespot-64) )
+		|| ( *(visspot-63) && !*(tilespot-63) )
+		|| ( *(visspot+65) && !*(tilespot+65) )
+		|| ( *(visspot+64) && !*(tilespot+64) )
+		|| ( *(visspot+63) && !*(tilespot+63) );
+}
+
+#ifdef __OOCC__
+void	OO2_FarthestC (void)
+#else
+void	OO2_Farthest (void)
+#endif
+{
+	int		least,height;
+
+		least = 32000;
+		for (visstep=&vislist[0] ; visstep<visptr ; visstep++)
+		{
+			height = visstep->viewheight;
+			if (height < least)
+			{
+				least = height;
+				farthest = visstep;
+			}
+		}
+}
+
 void DrawScaleds (void)
 {
-	int 		i,j,least,numvisable,height;
+	int 		i,j,numvisable;	/* OO-2: least and height are OO2_Farthest's */
 	memptr		shape;
-	byte		*tilespot,*visspot;
-	int			shapenum;
+	int			shapenum;	/* OO-2: tilespot and visspot are OO2_SeenNear's */
 	unsigned	spotloc;
 
 	statobj_t	*statptr;
@@ -957,13 +1029,10 @@ void DrawScaleds (void)
 //
 // place static objects
 //
-	for (statptr = &statobjlist[0] ; statptr !=laststatobj ; statptr++)
+	for (statptr = OO2_NextStatic (&statobjlist[0]) ; statptr !=laststatobj ;
+			statptr = OO2_NextStatic (statptr+1))	/* OO-2: the deleted and the unseen skipped, above */
 	{
-		if ((visptr->shapenum = statptr->shapenum) == -1)
-			continue;						// object has been deleted
-
-		if (!*statptr->visspot)
-			continue;						// not visable
+		visptr->shapenum = statptr->shapenum;
 
 		if (TransformTile (statptr->tilex,statptr->tiley
 			,&visptr->viewx,&visptr->viewheight) && statptr->flags & FL_BONUS)
@@ -988,21 +1057,11 @@ void DrawScaleds (void)
 			continue;						// no shape
 
 		spotloc = (obj->tilex<<6)+obj->tiley;	// optimize: keep in struct?
-		visspot = &spotvis[0][0]+spotloc;
-		tilespot = &tilemap[0][0]+spotloc;
 
 		//
 		// could be in any of the nine surrounding tiles
 		//
-		if (*visspot
-		|| ( *(visspot-1) && !*(tilespot-1) )
-		|| ( *(visspot+1) && !*(tilespot+1) )
-		|| ( *(visspot-65) && !*(tilespot-65) )
-		|| ( *(visspot-64) && !*(tilespot-64) )
-		|| ( *(visspot-63) && !*(tilespot-63) )
-		|| ( *(visspot+65) && !*(tilespot+65) )
-		|| ( *(visspot+64) && !*(tilespot+64) )
-		|| ( *(visspot+63) && !*(tilespot+63) ) )
+		if (OO2_SeenNear (spotloc))	/* OO-2: the nine tiles' test, above */
 		{
 			obj->active = true;
 			TransformActor (obj);
@@ -1035,16 +1094,7 @@ void DrawScaleds (void)
 
 	for (i = 0; i<numvisable; i++)
 	{
-		least = 32000;
-		for (visstep=&vislist[0] ; visstep<visptr ; visstep++)
-		{
-			height = visstep->viewheight;
-			if (height < least)
-			{
-				least = height;
-				farthest = visstep;
-			}
-		}
+		OO2_Farthest ();	/* OO-2: the farthest not yet drawn, above */
 		//
 		// draw farthest
 		//
@@ -1217,7 +1267,11 @@ void	ThreeDRefresh (void)
 //
 // clear out the traced array
 //
+#ifdef __OOCC__
+	OO2_ClearSpotvis ();	/* OO-2: rep stosw, in 65816 assembly (src/oo2/cast816.s): this memset is its reference */
+#else
 	memset (spotvis,0,sizeof(spotvis));	/* OO-2: rep stosw in C */
+#endif
 
 	bufferofs += screenofs;
 

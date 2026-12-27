@@ -547,6 +547,11 @@ void CacheLayoutGraphics (void)
 
 	textstart = text;
 	bombpoint = text+30000;
+#ifdef __OOCC__
+	if (bombpoint < text)	/* OO-2: a far pointer's offset wraps within its bank, where DOS's block began at offset 0:
+				   stop at the bank's last byte instead, past which no block goes (src/port/id_mm.c) */
+		bombpoint = text+(0xffffu-(unsigned)(unsigned long)text);
+#endif
 	numpages = pagenum = 0;
 
 	do
