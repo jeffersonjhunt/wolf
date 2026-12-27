@@ -747,6 +747,7 @@ int OO2_CastTest (uint16_t nrandom)
 		return 1;
 	}
 	arith ();
+	OO2_DrawTestArith ();	/* DrawScaleds's steps and the clear (src/oo2/drawtest.c), before the map */
 	makemap ();
 	memset (oo2_castroutes, 0, sizeof oo2_castroutes);
 	oo2_hcalls = oo2_hclamp = oo2_hcdiv = 0;	/* now the views': the Hit routines' and colheight's */
@@ -771,6 +772,7 @@ int OO2_CastTest (uint16_t nrandom)
 		memcpy (visc, spotvis, MAPSIZE * MAPSIZE);
 		keep (endc);
 		count ();
+		OO2_DrawTestView (view);
 
 		posts = posta, nposts = &nposta, nposta = 0;
 		bycolumn (true);
@@ -831,6 +833,8 @@ int OO2_CastTest (uint16_t nrandom)
 					" by column %d\n", fbfvary, divvary, heightvary, colvary);
 			ok = false;
 		}
+		if (OO2_DrawTestCheck ())
+			ok = false;
 		if (!wide || changed < nviews / 2)
 		{
 			printf ("wolf: casttest: the C's results don't vary enough to compare: %lu wide posts, %u views of %u "
@@ -858,6 +862,7 @@ int OO2_CastTest (uint16_t nrandom)
 			"the assembly's own counts the same; in the views CalcHeight %lu, clamped %lu, by the C's divide %lu\n",
 			nfbf, nfast + nslow, nfast, nslow, nheight, nclamped, nhcdiv, ncolheights, oo2_hcalls, oo2_hclamp,
 			oo2_hcdiv);
+	OO2_DrawTestReport ();
 	printf ("wolf: casttest routes:");
 	for (k = 0; k < OO2_ROUTES; k++)
 		printf (" %lu", oo2_castroutes[k]);

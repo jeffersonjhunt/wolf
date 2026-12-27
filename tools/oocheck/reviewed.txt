@@ -20,10 +20,8 @@ wolf3d/WOLFSRC/WL_GAME.C	*(unsigned far *)demoptr = length;	# fits: the demo's l
 wolf3d/WOLFSRC/WL_PLAY.C	playstate = TimeCount = lasttimecount = 0;	# fits: 0, assigned along the chain
 wolf3d/WOLFSRC/WL_DEBUG.C	US_PrintUnsigned (active+inactive);	# fits: the debug pages' counts, under ChunksInFile (663); debug keys only
 wolf3d/WOLFSRC/WL_DEBUG.C	US_PrintUnsigned(i - PMSoundStart - DigiList[j * 2]);	# fits: a page's number within its sound, under ChunksInFile (663); debug keys only
-wolf3d/WOLFSRC/WL_DRAW.C	ob->viewx = centerx + ny*scale/nx;	# same as id's: int is 16 bits on Borland too, so viewx is truncated as it was on DOS (and on the host, at oocc's widths); a sprite in view is on the screen, -1 to 320
-wolf3d/WOLFSRC/WL_DRAW.C	ob->viewheight = temp;	# fits: OO2_IDiv's low word is the quotient, which id's idiv left in AX and stored (the remainder, in the high word, is dropped as DX was)
-wolf3d/WOLFSRC/WL_DRAW.C	*dispx = centerx + ny*scale/nx;	# same as id's: int is 16 bits on Borland too, so dispx is truncated as it was on DOS (and on the host, at oocc's widths); a sprite in view is on the screen, -1 to 320
-wolf3d/WOLFSRC/WL_DRAW.C	*dispheight = temp;	# fits: OO2_IDiv's low word is the quotient, which id's idiv left in AX and stored (the remainder, in the high word, is dropped as DX was)
+wolf3d/WOLFSRC/WL_DRAW.C	oo2_vx = centerx + ny*scale/nx;	# same as id's: int is 16 bits on Borland too, so the screen x (TransformActor's viewx, TransformTile's dispx, from OO2_Transform) is truncated as it was on DOS (and on the host, at oocc's widths); a sprite in view is on the screen, -1 to 320
+wolf3d/WOLFSRC/WL_DRAW.C	oo2_vh = temp;	# fits: OO2_IDiv's low word is the quotient, which id's idiv left in AX and stored (the remainder, in the high word, is dropped as DX was)
 wolf3d/WOLFSRC/WL_DRAW.C	tics = newtime-lasttimecount;	# fits: the tics since the last frame, a few (more only after a pause, and lasttimecount was caught up just above)
 wolf3d/WOLFSRC/WL_DRAW.C	TimeCount -= (tics-MAXTICS);	# fits: tics is over MAXTICS (10) here and a few: the difference is small and positive
 wolf3d/WOLFSRC/WL_DRAW.C	xpartialup = TILEGLOBAL-xpartialdown;	# same as id's: 0x10000 less the fraction, 1 to 0x10000, in an unsigned: 0 on a tile's edge, as on Borland (and the host, at oocc's widths)

@@ -126,6 +126,12 @@ extern unsigned long oo2_castroutes[OO2_ROUTES];
 /* The card's -oocasttest N: the two compared over N of S1's random views (1 to 1,000) and the push wall's fixed
    views (src/oo2/casttest.c); 0 if they always agree */
 int OO2_CastTest (uint16_t nrandom);
+/* Its sections for DrawScaleds's steps and ThreeDRefresh's clear (src/oo2/drawtest.c): before the views, after the
+   C's cast of each, then the check (0 if they always agree) and the record */
+void OO2_DrawTestArith (void);
+void OO2_DrawTestView (uint16_t view);
+int OO2_DrawTestCheck (void);
+void OO2_DrawTestReport (void);
 /* The card's 3D view's posts, to the cast's test as OO2_DrawPost is given them, while it is set (src/oo2/view.c) */
 extern void (*oo2_posthook) (int16_t x, uint16_t w, uint16_t h, const uint8_t *column);
 #endif
