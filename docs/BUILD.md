@@ -35,7 +35,7 @@ run `make clean`: the new SDK's files may be older than what the old one built.
 **On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="~/.config/sdlc/tools/gate.sh LOG"`
 runs each `oo2-test` under it (the fleet's gate tool, installed on every machine, with its `README.md` beside it;
 the output goes to `LOG`, the level test's to `LOG.level` and the demos' to `LOG.demos`, each ending with `exit N`).
-The gate before a pull request, the targets a changed path needs, and where the gate runs (`gate.sh --host`) are in
+The gate before a pull request, the targets a changed path needs, and where the gate runs (`gate.sh --host any`) are in
 [../CLAUDE.md](../CLAUDE.md), "What verify means here".
 
 The golden reference (`make goldens`, [../reference/README.md](../reference/README.md), from spike S4) builds id's
@@ -252,6 +252,17 @@ its sources, as `os.lib` is named (oocs `docs/oo2-development.md`, "Building"). 
   hit in each quadrant, the doors and the push wall passed, the angle's wraps), a wide post, `spotvis` marked. Then,
   a record never compared, the routes' counts and each width's time a frame by the assembly and by the C.
   `test/cast.test` runs it, in `make test`, with N 250: about 6 minutes of the card's time.
+- **`CalcHeight`, `FixedByFrac` and the 8086's divide** (`OO2_IDiv`) are 65816 assembly on the card too, in
+  `src/oo2/cast816.s` (W6's `CalcHeight` pull request, issue 15: the owner's decisions on its plan, comment 9752).
+  id's Hit routines call the assembly `CalcHeight`, and every caller of `FixedByFrac` and `OO2_IDiv` (the view's
+  set-up, `TransformActor`, `TransformTile`, and the game's own movement and sound) the assembly's. Their C
+  references are on the card as `CalcHeightC` (`WL_DRAW.C`) and `FixedByFracC` and `OO2_IDivC`
+  (`src/port/fixed.c`); the host runs the C. `-oocasttest` compares them: first its arithmetic section, each pair
+  of a set of edge values and 10,000 random cases of `FixedByFrac` and of the divide, then of `CalcHeight` at each
+  width (`mindist`'s edges, negative and far `nx`, any 32 bits of a sine), then in each view, after each of the
+  assembly's columns, `CalcHeight` against `CalcHeightC` from what the column left. It fails if the divides don't
+  take both the assembly's own path and the C's, if no `CalcHeight` is clamped or every one is, or if a kind's
+  results never vary, and it prints `wolf: casttest arithmetic: ...` with the counts.
 
 ## The card
 

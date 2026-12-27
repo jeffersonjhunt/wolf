@@ -152,23 +152,28 @@ setup.accepted: 2026-12-25
   checks the builders and talks to the owner; a unit's code, tests and docs are built by a builder
   (`claude-builder`); reviews are done by read-only reviewers.
 - **The gate and the long card runs go to a quiet host,** through the fleet's gate tool,
-  `~/.config/sdlc/tools/gate.sh --host` (its `README.md`, beside it: "Running a gate on a host"), not under the
-  shared machine's lock. The tool is installed on every machine (it was oocs's `tools/gate.sh`; the arguments and
+  `~/.config/sdlc/tools/gate.sh --host any` (its `README.md`, beside it: "Running a gate on a host"), not under the
+  shared machine's lock. `--host any` queues on every host and takes the first to free. A host is named
+  (`--host NAME`) only for a timed series, which must stay on one machine, and the pull request then says so (the
+  tool's change of 2026-12-27, code-monkeys pull request 29). The tool is installed on every machine (it was oocs's `tools/gate.sh`; the arguments and
   the lock are the same), so no clone of oocs is needed to run a gate. On W2's third pull request "the two plant
   runs and the gate each waited 30 to 90 minutes for it" (the builder, issue 11, 2026-12-24). The hosts are the
   environment sheet's; none is named here.
   - A host run copies the worktree and what `--sync` names, and runs in a container with the host's Docker. So it
     needs the SDK for the host's CPU and the game data, both outside the worktree (`private` is a link), and
     Docker for the reference's runs and the audit. The data is as private there as here.
-  - **How it is sent,** from the worktree. A light run proved this form on such a host (2026-12-25, issue 48): the
-    data check and `make host enumcheck` there, `exit 0`.
+  - **How it is sent,** from the worktree: `--host` runs only from the project's git worktree, and refuses from
+    any other folder before it connects. This form ran W6's `CalcHeight` gate (issue 15, 2026-12-27).
     ```
     SDK=<the pinned SDK built for x86_64, installed as docs/BUILD.md says>
-    ~/.config/sdlc/tools/gate.sh --host NAME --sync $SDK --sync <the target of the worktree's private link> LOG \
+    ~/.config/sdlc/tools/gate.sh --host any --sync $SDK --sync <the target of the worktree's private link> LOG \
         sh -c "export OO2SDK=$SDK && make clean &&
             make goldens golddump refshots refframes host hostunit hosttest oocheck enumcheck audit16 test"
     ```
-    - **NAME** is one of the hosts, as the private hosts file names it. LOG comes back here and ends with `exit N`.
+    - **LOG** comes back here and ends with `exit N`; its `gate.sh: on ...` line says which host ran it. **`exit 2`
+      from the tool means the run did not run** (no host freed within the wait, or a copy failed), not that a test
+      failed: read LOG's last lines, and send it again. A wait ends after 30 minutes unless `--wait S` sets another
+      limit, and LOG then names who holds the hosts. `--max-time S` stops a run that hangs, with `exit 124`.
     - **What is synced:** the tool copies the worktree and its repository's `.git` itself. The worktree's `private`
       link is copied as a link, so `--sync` its target. The hosts are x86_64, so `--sync` the pinned SDK built for
       that. `OO2SDK` is set in the command: nothing else of this environment goes to the host.

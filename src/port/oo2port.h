@@ -10,6 +10,14 @@
 /* The 8086's IDIV of a 32-bit number by a 16-bit one (src/port/fixed.c): DX:AX, the remainder in the high word
    and the quotient in the low, as id's inline asm left them */
 uint32_t OO2_IDiv (int32_t num, int16_t div);
+#ifdef __OOCC__
+/* On the card OO2_IDiv, FixedByFrac and id's CalcHeight are 65816 assembly (src/oo2/cast816.s, W6, #15); their C
+   references, which -oocasttest compares them with, are these: src/port/fixed.c's and WL_DRAW.C's */
+uint32_t OO2_IDivC (int32_t num, int16_t div);
+int32_t FixedByFracC (int32_t a, int32_t b);
+int CalcHeightC (void);
+int CalcHeight (void);
+#endif
 
 /* CAL_HuffExpand's decoder (src/port/huff.c): length bytes from source into dest, by id's Huffman tree, its 255
    nodes as pairs of 16-bit words (bit0, bit1): 0-255 a byte, 256 up the node 256 less */

@@ -38,7 +38,7 @@
         .i16
         .smart  off
 
-        .export _OO2_CastRays
+        .export _OO2_CastRays, _CalcHeight, _FixedByFrac, _OO2_IDiv
 
         .import _midangle, _angle, _pixelangle, _finetangent
         .import _xpartialup, _xpartialdown, _ypartialup, _ypartialdown
@@ -46,6 +46,7 @@
         .import _xtilestep, _ytilestep, _xstep, _ystep, _xtile, _ytile, _xintercept, _yintercept
         .import _tilehit, _pixx, _tilemap, _spotvis, _doorposition, _pwallpos
         .import _HitVertWall, _HitHorizWall, _HitVertDoor, _HitHorizDoor, _HitVertPWall, _HitHorizPWall
+        .import _viewcos, _viewsin, _mindist, _heightnumerator, _OO2_IDivC
 
         .include "oocc816.inc"
         .forceimport __oocc_model_large ; LARGE only: refused at link beside another model (oocc spec 9.1)
@@ -92,6 +93,13 @@ m_mid:  .res    4               ;   aH*bL + aL*bH: 17 bits, its carry in the wor
 m_t:    .res    2               ;   q(|x-y|)
 t_l:    .res    2               ; a door's or push wall's point: its low word
 t_h:    .res    2               ;   high word
+fb_bh:  .res    2               ; FixedByFrac: b's high word, for its sign
+ch_l:   .res    2               ; CalcHeight: gxt, then nx: its low word
+ch_h:   .res    2               ;   high word
+ch_yl:  .res    2               ;   gyt
+ch_yh:  .res    2
+dv_d:   .res    2               ; the divide: the divisor
+dv_q:   .res    2               ;   the quotient, built a bit at a time
 
         .segment "CODE"
 
@@ -631,6 +639,157 @@ pushstep:
         lda     t_l
         rts
 
+; --- CalcHeight, FixedByFrac and the 8086's IDIV (W6, #15: the owner's decisions on the CalcHeight plan, comment
+; 9752) ---
+; Each gives exactly what its C reference gives: id's CalcHeight (WL_DRAW.C), named CalcHeightC on the card, and
+; src/port/fixed.c's FixedByFrac and OO2_IDiv, named FixedByFracC and OO2_IDivC on the card; -oocasttest compares
+; them. The card's C calls these: id's Hit routines CalcHeight, and every caller FixedByFrac and OO2_IDiv.
+;
+;   int CalcHeight(void);                          the height of xintercept,yintercept from viewx,viewy
+;   fixed FixedByFrac(fixed a, fixed b);           a in A (low) and X (high), b at 4,s; the result in A and X
+;   uint32_t OO2_IDiv(int32_t num, int16_t div);   num in A and X, div at 4,s; the quotient in A, the remainder in X
+;
+; FixedByFrac is MulPartial with b's sign put in too: |a|'s high word times b's fraction, all 32 bits, plus the low
+; word's product's high 16 bits, then negated if a's and b's signs differ (so a negative product truncates toward
+; zero), by mulpartial's own multiplies. b's bits 16 to 30 are ignored, as the 8086's were: a sine of 1.0 multiplies
+; by 0. The divide takes the quotient a bit at a time, 16 bits of it, when it can: when num is not negative, div is
+; positive and num's high word is less than div, so the quotient fits 16 bits, as it does after CalcHeight's mindist
+; clamp. Anything else (never in id's game) goes to the C, whose answer for the 8086's faults it keeps.
+
+; CalcHeight: gx = xintercept - viewx, gy = yintercept - viewy, nx = FixedByFrac (gx, viewcos) - FixedByFrac (gy,
+; viewsin), at least mindist, then heightnumerator / (int)(nx >> 8): the quotient's low word.
+_CalcHeight:
+        lda     a:_viewcos+2
+        sta     fb_bh
+        lda     a:_xintercept   ; gx
+        sec
+        sbc     a:_viewx
+        pha
+        lda     a:_xintercept+2
+        sbc     a:_viewx+2
+        tax
+        pla
+        ldy     a:_viewcos
+        jsr     fbf
+        sta     ch_l
+        stx     ch_h
+        lda     a:_viewsin+2
+        sta     fb_bh
+        lda     a:_yintercept   ; gy
+        sec
+        sbc     a:_viewy
+        pha
+        lda     a:_yintercept+2
+        sbc     a:_viewy+2
+        tax
+        pla
+        ldy     a:_viewsin
+        jsr     fbf
+        sta     ch_yl             ; gyt
+        stx     ch_yh
+        lda     ch_l            ; nx = gxt - gyt
+        sec
+        sbc     ch_yl
+        sta     ch_l
+        lda     ch_h
+        sbc     ch_yh
+        sta     ch_h
+        lda     ch_l            ; nx < mindist, signed: nx - mindist's sign, corrected for overflow
+        cmp     a:_mindist
+        lda     ch_h
+        sbc     a:_mindist+2
+        bvc     :+
+        eor     #$8000
+:       bpl     chdiv
+        lda     a:_mindist
+        sta     ch_l
+        lda     a:_mindist+2
+        sta     ch_h
+chdiv:  lda     ch_l+1          ; (int)(nx >> 8): bits 8 to 23
+        sta     dv_d
+        lda     a:_heightnumerator
+        ldx     a:_heightnumerator+2
+        jsr     idiv
+        bcc     :+
+        rtl                     ; the quotient, in A
+:       lda     dv_d            ; the C's, for the rest
+        pha
+        lda     a:_heightnumerator
+        ldx     a:_heightnumerator+2
+        jsl     f:_OO2_IDivC
+        ply
+        rtl
+
+; FixedByFrac (a, b), from C
+_FixedByFrac:
+        pha
+        lda     8,s             ; b's high word: its sign
+        sta     fb_bh
+        lda     6,s             ; its fraction
+        tay
+        pla
+        jsr     fbf
+        rtl
+
+; OO2_IDiv (num, div), from C: the fast divide, or the C's
+_OO2_IDiv:
+        pha
+        lda     6,s
+        sta     dv_d
+        pla
+        jsr     idiv
+        bcc     :+
+        rtl
+:       jml     f:_OO2_IDivC    ; num still in A and X, div at 4,s: the C answers the caller
+
+; fbf: FixedByFrac (a, b), a in A (low) and X (high), b's fraction in Y and its high word in fb_bh. Returns it in A
+; and X.
+fbf:    sty     mp_p
+        pha
+        txa
+        eor     fb_bh
+        sta     mp_s            ; bit 15: the result's sign
+        pla
+        cpx     #$8000
+        bcc     :+
+        eor     #$FFFF          ; the magnitude: 0 - a
+        clc
+        adc     #1
+        tay
+        txa
+        eor     #$FFFF
+        adc     #0
+        tax
+        tya
+:       jmp     mpmag
+
+; idiv: num in A (low) and X (high), the divisor in dv_d. If num >= 0, dv_d > 0 and num's high word < dv_d, returns
+; with the carry set, the quotient in A and the remainder in X; else with the carry clear, and A and X as given.
+idiv:   cpx     #$8000
+        bcs     idno            ; num < 0
+        cpx     dv_d
+        bcs     idno            ; its high word >= dv_d, unsigned: so dv_d = 0 is refused too
+        ldy     dv_d
+        cpy     #$8000
+        bcs     idno            ; dv_d negative
+        sta     dv_q
+        txa                     ; the remainder so far: the high word, less than dv_d
+        ldy     #16
+idbit:  asl     dv_q            ; the next bit of num into the remainder; a 0 into the quotient
+        rol     a               ; dv_d < $8000, so the remainder fits 16 bits
+        cmp     dv_d
+        bcc     :+
+        sbc     dv_d
+        inc     dv_q            ; the quotient's new bit
+:       dey
+        bne     idbit
+        tax
+        lda     dv_q
+        sec
+        rts
+idno:   clc
+        rts
+
 ; mulpartial: MulPartial (step, partial), the step in A (low) and X (high), the partial in Y: |step| * partial >> 16,
 ; modulo 2^32, then 0 - that if the step is negative. Returns it in A (low) and X (high).
 mulpartial:
@@ -647,7 +806,8 @@ mulpartial:
         adc     #0
         tax
         tya
-:       sta     mp_l
+:
+mpmag:  sta     mp_l            ; fbf joins here, with the magnitude
         txa
         beq     mpz             ; |step| < 1.0: the high word's product is 0
         ldx     mp_p            ; high word * partial: all 32 bits
