@@ -37,6 +37,32 @@
  * push wall) in each quadrant, a door passed because its half step leaves the tile and because it is open past the
  * point (each way), a push wall passed (each way), and the angle's wraps below 0 and from 3600. It fails too if no
  * wide post is drawn, spotvis is never marked, or fewer than half the views' results change.
+ *
+ * CalcHeight, FixedByFrac and the 8086's divide (OO2_IDiv) are cast816.s's too (W6's CalcHeight pull request, #15:
+ * the owner's decisions on its plan, comment 9752), and both casts call them through id's Hit routines, so the
+ * casts' compare can't see a fault in them. They are compared with their C references (WL_DRAW.C's CalcHeightC,
+ * src/port/fixed.c's FixedByFracC and OO2_IDivC) first, before the views, by their own xorshift from the same seed
+ * (the views' sequence stays S1's): FixedByFrac over every pair of a set of edge values (0, 1, 0xffff, 0x10000,
+ * 2^22, each sign, INT32_MIN and INT32_MAX, against fractions with each sign, 1.0, and bits 16 to 30 set) and
+ * 10,000 random pairs; the divide over every pair of edge numerators and divisors, every power of 2, the largest
+ * numerator whose quotient fits 16 bits and the first that doesn't, and 10,000 random pairs; CalcHeight at each
+ * width over edge views (mindist - 1, mindist and mindist + 1, negative nx, 64 tiles away, and nx >> 8 negative as
+ * an int), each with the width's heightnumerator and again with one too big for the assembly's own divide, and
+ * 2,500 random views with the width's heightnumerator, one in eight with a random one. On the card CalcHeightC
+ * calls the assembly's FixedByFrac and OO2_IDiv, each compared on its own here, so its compare checks CalcHeight's
+ * own steps around them: the intercepts less the view, the difference, the mindist clamp, nx >> 8 and the divide's
+ * hand-over. Then in every view, after each of the assembly's columns, CalcHeight against CalcHeightC from what the
+ * column left.
+ * The assembly counts its own paths (cast816.s's oo2_divfast and the others): OO2_IDiv's own divide and its
+ * hand-over to the C, and CalcHeight's calls, its clamp and its divides handed to the C. In the arithmetic each
+ * count must be what the inputs mean (the test's own reckoning of each case), each path must be taken and, where
+ * both sides must occur, not always. In the views the counts are a record: S1's views never bring the player within
+ * mindist of a wall, nor a divide the assembly hands to the C, so only the arithmetic's edges take those. It fails
+ * too if a kind's results never vary:
+ *
+ *     wolf: casttest arithmetic: F FixedByFrac, D divides (A by the assembly's, C by the C's), H CalcHeight (K
+ *           clamped, L by the C's divide), and N columns' CalcHeight, against the C's; the assembly's own counts
+ *           the same; in the views CalcHeight V, clamped W, by the C's divide X
  */
 #include <stdio.h>
 #include <string.h>
@@ -51,6 +77,8 @@ extern uint16_t	tilehit,pixx;
 extern int16_t	xtile,ytile,xtilestep,ytilestep;
 extern int32_t	xintercept,yintercept,xstep,ystep;
 fixed FixedByFrac (fixed a, fixed b);
+extern fixed	viewx, viewy, viewcos, viewsin, mindist;
+extern long		heightnumerator;
 
 #define MAXVIEWS	1000u	/* S1's random views: make test runs the first CASTVIEWS of them (test/cast.test) */
 #define NFIXED	8		/* the push wall's views, after them */
@@ -105,6 +133,14 @@ static unsigned long	ms[2][NWIDTHS], frames[NWIDTHS];
 static uint32_t			last;
 static uint16_t			changed;
 static uint16_t			view, nviews;
+static uint32_t			ar;					/* the arithmetic's own xorshift: the views' stay S1's */
+static unsigned long	nfbf, nfast, nslow, nheight, nclamped, nhcdiv, ncolheights;
+static unsigned long	adivfast, adivc, ahcalls, ahclamp, ahcdiv;	/* the assembly's own counts, in the arithmetic */
+/* What the assembly counts, of its own paths (src/oo2/cast816.s) */
+extern unsigned long	oo2_divfast, oo2_divc, oo2_hcalls, oo2_hclamp, oo2_hcdiv;
+static boolean			fbfvary, divvary, heightvary, colvary;
+static uint32_t			fbffirst, divfirst;
+static int16_t			heightfirst, colfirst;
 
 /* xorshift32: S1's, the same sequence */
 static uint32_t rnd (void)
@@ -430,6 +466,20 @@ static void poison (void)
 	xintercept = yintercept = xstep = ystep = (int32_t)0xa5a5a5a5ul;
 }
 
+/* CalcHeight against CalcHeightC, from what the column left: the intercepts its Hit routine gave CalcHeight */
+static void colheight (uint16_t x)
+{
+	int16_t	a = (int16_t)CalcHeight (), c = (int16_t)CalcHeightC ();
+
+	compared++;
+	if (a != c)
+		diff ("CalcHeight, column", x, (uint16_t)a, (uint16_t)c);
+	if (!ncolheights++)
+		colfirst = c;
+	else if (c != colfirst)
+		colvary = true;
+}
+
 /* The view column by column, by the C or the assembly, from the view's start */
 static void bycolumn (boolean byasm)
 {
@@ -446,6 +496,7 @@ static void bycolumn (boolean byasm)
 			OO2_CastRays (x, x + 1);
 			record (&a, x);
 			comparecol (&a, &colc[x], x);
+			colheight (x);
 		}
 		else
 		{
@@ -502,6 +553,181 @@ static const char *routename (uint16_t k)
 	return name;
 }
 
+/* The arithmetic: CalcHeight, FixedByFrac and OO2_IDiv, the assembly's against the C's (src/oo2/cast816.s against
+   WL_DRAW.C's CalcHeightC and src/port/fixed.c's FixedByFracC and OO2_IDivC), at their edges and at random */
+static uint32_t arnd (void)
+{
+	ar ^= ar << 13;
+	ar ^= ar >> 17;
+	ar ^= ar << 5;
+	return ar;
+}
+
+static void adiff (const char *what, unsigned long p, unsigned long q, unsigned long a, unsigned long c)
+{
+	if (differ++ < NSHOW)
+		printf ("wolf: casttest: %s (%08lx, %08lx): the assembly's %08lx, the C's %08lx\n", what, p, q, a, c);
+}
+
+static void afbf (int32_t a, int32_t b)
+{
+	uint32_t	x = (uint32_t)FixedByFrac (a, b), c = (uint32_t)FixedByFracC (a, b);
+
+	compared++;
+	if (x != c)
+		adiff ("FixedByFrac", (uint32_t)a, (uint32_t)b, x, c);
+	if (!nfbf++)
+		fbffirst = c;
+	else if (c != fbffirst)
+		fbfvary = true;
+}
+
+static void adiv (int32_t n, int16_t d)
+{
+	uint32_t	x, c;
+
+	if (!d)
+		return;					/* the C's Quit, as the 8086's fault */
+	x = OO2_IDiv (n, d);
+	c = OO2_IDivC (n, d);
+	compared++;
+	if (x != c)
+		adiff ("OO2_IDiv", (uint32_t)n, (uint16_t)d, x, c);
+	if (n >= 0 && d > 0 && (uint16_t)((uint32_t)n >> 16) < (uint16_t)d)
+		nfast++;				/* the assembly's own divide's */
+	else
+		nslow++;				/* the C's, by the assembly */
+	if (!(nfast + nslow - 1))
+		divfirst = c;
+	else if (c != divfirst)
+		divvary = true;
+}
+
+/* CalcHeight from these, every global it reads set */
+static void aheight (fixed vx, fixed vy, fixed vc, fixed vs, fixed gx, fixed gy, long hn)
+{
+	int16_t	a, c;
+	fixed	nx = FixedByFracC (gx, vc) - FixedByFracC (gy, vs);
+	boolean	clamp = nx < mindist;
+	int16_t	d;
+
+	if (clamp)
+		nx = mindist;
+	d = (int16_t)(nx >> 8);
+	if (!d)
+		return;					/* a divide by 0: never in the game, a Quit in the C */
+	nclamped += clamp;			/* what the assembly's own counts must be */
+	if (!(hn >= 0 && d > 0 && (uint16_t)((uint32_t)hn >> 16) < (uint16_t)d))
+		nhcdiv++;
+	viewx = vx, viewy = vy, viewcos = vc, viewsin = vs, heightnumerator = hn;
+	xintercept = vx + gx, yintercept = vy + gy;
+	a = (int16_t)CalcHeight ();
+	c = (int16_t)CalcHeightC ();
+	compared++;
+	if (a != c)
+		adiff ("CalcHeight, gx and gy", (uint32_t)gx, (uint32_t)gy, (uint16_t)a, (uint16_t)c);
+	if (!nheight++)
+		heightfirst = c;
+	else if (c != heightfirst)
+		heightvary = true;
+}
+
+/* A sine or cosine: sintable's sign and magnitude, a fraction, or (one in eight) any 32 bits */
+static fixed afrac (void)
+{
+	uint32_t	r = arnd ();
+
+	return (fixed)((r & 7) ? (r & 0x8000ffffu) : arnd ());
+}
+
+static void arith (void)
+{
+	static const int32_t	as[] = {0, 1, -1, 0xffff, -0xffffl, 0x10000l, -0x10000l, 0x3fffffl, -0x400000l,
+								0x12345678l, -0x12345678l, 0x7fffffffl, (int32_t)0x80000000ul};
+	static const uint32_t	bs[] = {0, 1, 0x8000, 0xffff, 0x80000001ul, 0x80008000ul, 0x8000fffful, 0x10000ul,
+								0x80010000ul, 0x7fff1234ul, 0xffff0001ul, 0x80000000ul};
+	static const int32_t	ns[] = {0, 1, 0x7fff, 0x8000, 0xffff, 0x10000l, 0x29000l, 0x57ffffl, 0x7fffffffl, -1,
+								-0x10000l, (int32_t)0x80000000ul};
+	static const int16_t	ds[] = {1, 2, 3, 88, 89, 0x1234, 0x7fff, -1, -2, -88, (int16_t)0x8000};
+	static const uint32_t	cs[] = {0xffffu, 0x80008000ul, 0x10000ul, 0x80000000ul, 1, 0x8000b505ul};
+	static const uint32_t	ss[] = {0, 0xffffu, 0x8000fffful, 0x4000u};
+	static const int32_t	gxs[] = {0, 0x5800, 0x5801, 0x5802, -0x5800, 0x10000l, 0x400000l, -0x400000l, 0x7fffffl,
+								0x810000l};	/* the last: nx >> 8 negative as an int, so the C's divide */
+	static const int32_t	gys[] = {0, 0x5800, -0x400000l, 0x12345l};
+	uint16_t	i, j, k, w;
+	int16_t		d;
+	int32_t		n;
+	fixed		vx = 0x208000l, vy = 0x184000l;
+	long		hn0, hn;
+
+	ar = SEED;
+	for (i = 0; i < sizeof as / sizeof as[0]; i++)
+		for (j = 0; j < sizeof bs / sizeof bs[0]; j++)
+			afbf (as[i], (int32_t)bs[j]);
+	for (i = 0; i < 10000; i++)
+	{
+		n = (int32_t)arnd ();
+		afbf (i & 1 ? n : n % 0x400000l, afrac ());
+	}
+
+	oo2_divfast = oo2_divc = 0;
+	for (i = 0; i < sizeof ns / sizeof ns[0]; i++)
+		for (j = 0; j < sizeof ds / sizeof ds[0]; j++)
+			adiv (ns[i], ds[j]);
+	for (d = 1; d > 0 && d <= 0x4000; d <<= 1)
+		for (j = 0; j < sizeof ns / sizeof ns[0]; j++)
+			adiv (ns[j], d);
+	for (j = 0; j < sizeof ds / sizeof ds[0]; j++)
+		if (ds[j] > 0)
+		{
+			adiv ((int32_t)((uint32_t)(uint16_t)ds[j] << 16) - 1, ds[j]);	/* the largest the quotient fits */
+			adiv ((int32_t)((uint32_t)(uint16_t)ds[j] << 16), ds[j]);		/* and the first it doesn't */
+			adiv ((int32_t)((uint32_t)(uint16_t)(ds[j] - 1) << 16), ds[j]);
+		}
+	for (i = 0; i < 10000; i++)
+	{
+		d = (int16_t)arnd ();
+		if (i & 1)
+		{
+			d &= 0x7fff;
+			n = (int32_t)(arnd () % ((uint32_t)(uint16_t)(d ? d : 1) << 16));
+		}
+		else
+			n = (int32_t)arnd ();
+		adiv (n, d);
+	}
+	adivfast = oo2_divfast, adivc = oo2_divc;
+
+	/* CalcHeightC calls the assembly's FixedByFrac and OO2_IDiv, so from here only CalcHeight's own counts are read */
+	oo2_hcalls = oo2_hclamp = oo2_hcdiv = 0;
+	for (w = 0; w < NWIDTHS; w++)
+	{
+		viewwidth = widths[w];
+		CalcProjection (focallength);
+		hn0 = heightnumerator;	/* the width's own; aheight sets the global to what it is given */
+		for (hn = hn0; ; hn = 0x7fffffl)	/* and one too big for the assembly's divide: the C's, on purpose */
+		{
+			for (i = 0; i < sizeof cs / sizeof cs[0]; i++)
+				for (j = 0; j < sizeof ss / sizeof ss[0]; j++)
+					for (k = 0; k < sizeof gxs / sizeof gxs[0]; k++)
+					{
+						aheight (vx, vy, (fixed)cs[i], (fixed)ss[j], gxs[k], gys[k % 4], hn);
+						aheight (vx, vy, (fixed)cs[i], (fixed)ss[j], gxs[k], 0, hn);
+					}
+			if (hn != hn0)
+				break;
+		}
+		for (i = 0; i < 2500; i++)
+		{
+			vx = (fixed)(arnd () & 0x3fffffl), vy = (fixed)(arnd () & 0x3fffffl);
+			aheight (vx, vy, afrac (), afrac (), (fixed)(arnd () & 0x3fffffl) - vx, (fixed)(arnd () & 0x3fffffl) - vy,
+					i & 7 ? hn0 : (long)(arnd () & 0xffffffl));
+		}
+		heightnumerator = hn0;
+	}
+	ahcalls = oo2_hcalls, ahclamp = oo2_hclamp, ahcdiv = oo2_hcdiv;
+}
+
 /* 0 if every view gave the same results from both */
 int OO2_CastTest (uint16_t nrandom)
 {
@@ -520,8 +746,10 @@ int OO2_CastTest (uint16_t nrandom)
 		printf ("wolf: casttest: no memory for its records\nwolf: FAIL\n");
 		return 1;
 	}
+	arith ();
 	makemap ();
 	memset (oo2_castroutes, 0, sizeof oo2_castroutes);
+	oo2_hcalls = oo2_hclamp = oo2_hcdiv = 0;	/* now the views': the Hit routines' and colheight's */
 	rs = SEED;
 	oo2_posthook = posthook;
 	nviews = nrandom + NFIXED;
@@ -575,6 +803,34 @@ int OO2_CastTest (uint16_t nrandom)
 				printf ("wolf: casttest: the C never took the route of %s\n", routename (k));
 				ok = false;
 			}
+		if (adivfast != nfast || adivc != nslow || ahcalls != nheight || ahclamp != nclamped || ahcdiv != nhcdiv)
+		{
+			printf ("wolf: casttest: the assembly's own paths aren't the inputs': OO2_IDiv's divide %lu (%lu meant), "
+					"its hand-over %lu (%lu), CalcHeight's calls %lu (%lu), clamp %lu (%lu), the C's divide %lu (%lu)\n",
+					adivfast, nfast, adivc, nslow, ahcalls, nheight, ahclamp, nclamped, ahcdiv, nhcdiv);
+			ok = false;
+		}
+		if (!adivfast || !adivc || !ahcalls || !ahclamp || ahclamp == ahcalls || !ahcdiv || ahcdiv == ahcalls
+				|| !oo2_hcalls || !nfbf || !ncolheights)
+		{
+			printf ("wolf: casttest: the assembly took too few of its paths: OO2_IDiv's divide %lu and hand-over %lu; "
+					"CalcHeight %lu, clamped %lu, by the C's divide %lu; in the views CalcHeight %lu, clamped %lu\n",
+					adivfast, adivc, ahcalls, ahclamp, ahcdiv, oo2_hcalls, oo2_hclamp);
+			ok = false;
+		}
+		if (!nfbf || !nfast || !nslow || !nheight || !nclamped || nclamped == nheight || !ncolheights)
+		{
+			printf ("wolf: casttest: the arithmetic took too few of its paths: %lu FixedByFrac, %lu divides by the "
+					"assembly's and %lu by the C's, %lu CalcHeight of which %lu clamped, %lu by column\n", nfbf, nfast,
+					nslow, nheight, nclamped, ncolheights);
+			ok = false;
+		}
+		if (!fbfvary || !divvary || !heightvary || !colvary)
+		{
+			printf ("wolf: casttest: the arithmetic's results don't vary: FixedByFrac %d, the divide %d, CalcHeight %d,"
+					" by column %d\n", fbfvary, divvary, heightvary, colvary);
+			ok = false;
+		}
 		if (!wide || changed < nviews / 2)
 		{
 			printf ("wolf: casttest: the C's results don't vary enough to compare: %lu wide posts, %u views of %u "
@@ -597,6 +853,11 @@ int OO2_CastTest (uint16_t nrandom)
 		printf ("wolf: FAIL\n");
 		return 1;
 	}
+	printf ("wolf: casttest arithmetic: %lu FixedByFrac, %lu divides (%lu by the assembly's, %lu by the C's), "
+			"%lu CalcHeight (%lu clamped, %lu by the C's divide), and %lu columns' CalcHeight, against the C's; "
+			"the assembly's own counts the same; in the views CalcHeight %lu, clamped %lu, by the C's divide %lu\n",
+			nfbf, nfast + nslow, nfast, nslow, nheight, nclamped, nhcdiv, ncolheights, oo2_hcalls, oo2_hclamp,
+			oo2_hcdiv);
 	printf ("wolf: casttest routes:");
 	for (k = 0; k < OO2_ROUTES; k++)
 		printf (" %lu", oo2_castroutes[k]);

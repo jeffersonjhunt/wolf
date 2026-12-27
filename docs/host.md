@@ -105,7 +105,9 @@ shared by the host and the card where the code is the same, and split only at th
     reference (`-oocasttest`: [BUILD.md](BUILD.md)); the host runs the C.
   - **The arithmetic in WL_DRAW.C's asm:** FixedByFrac (sign and magnitude), TransformActor's `idiv` with its
     quotient and remainder, CalcHeight's divide. The reference patch already has each one in C (S4) and the goldens
-    pass with them, so they are the starting point.
+    pass with them, so they are the starting point. On the card FixedByFrac, the divide and CalcHeight are 65816
+    assembly from W6 (`src/oo2/cast816.s`), with these as their C references (`-oocasttest`: [BUILD.md](BUILD.md));
+    the host runs the C.
   - **CAL_HuffExpand** and the VGA writes in C, also from the reference patch (S4 checked the decoders against a
     separate Python decoder over all of the data, 186 CRC-32s; S3 did the same on the card).
   - **US_RndT and `rndtable`:** C, with the table taken from ID_US_A.ASM by a `tools/` script at build time and a

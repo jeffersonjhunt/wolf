@@ -312,7 +312,11 @@ boolean TransformTile (int tx, int ty, int *dispx, int *dispheight)
 
 /* OO-2: Borland's #pragma warn -rvl: oocc's #pragma warn is another syntax */			// I stick the return value in with ASMs
 
+#ifdef __OOCC__
+int	CalcHeightC (void)	/* OO-2: the card's CalcHeight is 65816 assembly (src/oo2/cast816.s); this is its C reference */
+#else
 int	CalcHeight (void)
+#endif
 {
 	int	transheight;
 	int ratio;

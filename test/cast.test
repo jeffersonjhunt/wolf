@@ -1,7 +1,8 @@
 # W6 (#15, the owner's decision 2 on its plan): the card boots, WOLF3D starts from its bundle on WOLF:, starts OOGS
 # and runs id's start-up, then -oocasttest compares the ray cast's 65816 assembly (src/oo2/cast816.s) with its C
 # reference (src/port/raycast.c) over 250 of S1's random views at four widths and 8 fixed views of the push wall, as
-# src/oo2/casttest.c says; then its stack's deepest use. At a milestone, by hand (the owner's decision on review F3 on
+# src/oo2/casttest.c says, after its arithmetic section, which compares the assembly's CalcHeight, FixedByFrac and
+# divide with their C at their edges and at random; then its stack's deepest use. At a milestone, by hand (the owner's decision on review F3 on
 # #15), "-oocasttest 250" below is changed to "-oocasttest 1000", all of S1's random views. It passes on its pass line and the stack's report. Any difference, a compare of nothing or
 # results that don't vary print "wolf: FAIL", which fails the test, as does a stack that overflowed.
 fail wolf: FAIL

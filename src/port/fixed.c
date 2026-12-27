@@ -5,8 +5,17 @@
  *
  * Only unsigned 32-bit arithmetic, so the result is the same at any int width and nothing depends on how C
  * shifts or overflows a signed number.
+ *
+ * On the card both are in 65816 assembly (src/oo2/cast816.s, W6, #15), and these are their C references, named
+ * FixedByFracC and OO2_IDivC, which -oocasttest compares them with; the assembly's divide hands this one the cases
+ * it doesn't take. The host runs these.
  */
 #include <stdint.h>
+
+#ifdef __OOCC__
+#define FixedByFrac FixedByFracC
+#define OO2_IDiv OO2_IDivC
+#endif
 
 typedef int32_t fixed;			/* WL_DEF.H's: id's long */
 void Quit (char *error);		/* id's, in WL_MAIN.C */
