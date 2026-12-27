@@ -20,7 +20,7 @@ measure again. Only a feature that proved itself goes on to the card's spec and 
 
 | Part of the frame | What it does | Who could take it |
 | --- | --- | --- |
-| **The ray cast** | one ray a view column (320 at full view) stepping through the 64×64 tile map, a divide a column for the height. In software, 65816 assembly from W6 (`src/oo2/cast816.s`) calling id's C Hit routines: `AsmRefresh` took 164.6 ms a frame over demo 0 at view size 15 (240 columns), against 221.8 ms in C (W6's second pull request, issue 15); most of what is left is id's C after the trace, `CalcHeight` and the Hit routines | the OO-AP's `RAYCAST` job: the whole frame in one job |
+| **The ray cast** | one ray a view column (320 at full view) stepping through the 64×64 tile map, a divide a column for the height. In software, 65816 assembly from W6 (`src/oo2/cast816.s`) calling id's C Hit routines: `AsmRefresh` took 164.6 ms a frame over demo 0 at view size 15 (240 columns), against 221.8 ms in C (W6's second pull request, issue 15: measured by the card's clock, `tm_ms`, around each `AsmRefresh` call in two timing builds at `9e0ae0f`, one calling the assembly and one the C, neither committed; comment 9642 on issue 15 gives the run); most of what is left is id's C after the trace, `CalcHeight` and the Hit routines | the OO-AP's `RAYCAST` job: the whole frame in one job |
 | **Wall columns** | a 64-texel column scaled to the wall's height, a pixel at a time | the video card's scaled-column command (V4) |
 | **Sprites** | rotate each actor into view, project it, clip it by the walls' heights, draw its scaled columns | projection on the OO-AP (`VFXMUL`, `VFXRECIP`); the columns by V4 |
 | **Floor and ceiling** | two solid colours | a card FILL, today |
