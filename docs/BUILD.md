@@ -111,7 +111,10 @@ includes `<gs.h>` and names `oogs.lib` after its sources, as `os.lib` is named (
   0.9.0) from RODATA to the end of each file's code, in its code bank, at the link; the C is unchanged. A literal
   moves only if every use of it and of its aliases is a 24-bit address (`ldx #^(S)` beside `lda #.loword(S)`, or a
   `.faraddr`), as printf and every library call takes it; any other use, a read through DBR, fails the link, by the
-  file and its line. A bank that holds moved text keeps its last byte free (oocc's ABI 9.3). `make hostunit` tests
+  file and its line. A pair whose first line carries a branch label (`Lxxxx: ldx #^(S)`) is refused today: such
+  pairs occur in other files (WL_MENU, main and others), not in the three listed, and the pull request that adds such
+  a file to `OO2FARTEXT` allows the label on the pair's first line only, never on its second (review F2 on issue
+  15). A bank that holds moved text keeps its last byte free (oocc's ABI 9.3). `make hostunit` tests
   the step (`test/host/oo2linktest.py`). The data bank had 375 bytes free on 0.9.0 before the move and has 4,075
   after it (a record, not pinned).
 - **`WOLFTAB.BIN`,** in the bundle: the tables id made with float and double (BuildTables' `finetangent` and

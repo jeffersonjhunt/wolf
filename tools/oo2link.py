@@ -28,6 +28,9 @@ each alias oocc makes for a tail of it (`S0041 := S003A+296`), carries the bank:
 LARGE), or a `.faraddr S` in a table. Any other use, such as `adc #.loword(S)` and a read through DBR, would read
 the data bank, so it fails the link, by the file, its line and the use. A bank that holds a file with moved text
 keeps its last byte free, so no literal includes it (oocc's ABI 9.3). Prints the bytes moved, a record.
+A pair whose first line carries a branch label (`Lxxxx:\tldx #^(S)`) is refused today. Such pairs occur in other
+files (WL_MENU, main and others), not in the three listed; the pull request that adds such a file to OO2FARTEXT allows
+the label on the pair's first line only, never on its second (review F2 on #15).
 """
 import os
 import re
