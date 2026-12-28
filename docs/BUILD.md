@@ -266,9 +266,12 @@ includes `<gs.h>` and names `oogs.lib` after its sources, as `os.lib` is named (
   fails too on a compare of nothing, or if the C's results don't vary: each of the C's 32 routes taken (each kind of
   hit in each quadrant, the doors and the push wall passed, the angle's wraps), a wide post, `spotvis` marked. Then,
   a record never compared, the routes' counts and each width's time a frame by the assembly and by the C.
-  `test/cast.test` runs it, in `make test`, with N 250: 258 views in 487 s of the card's time, the arithmetic
-  section and `DrawScaleds`'s sections below included, which take 49 s before the views and 68 s in them (W6's
-  `DrawScaleds` pull request, a card run at its last commit; 370 s before those sections).
+  `test/cast.test` runs it, in `make test`, with N 64 (the owner's decision 1 on the test audit, issue 66; 250
+  before): 74 views, with 2 fixed views of shut doors after the push wall's, which hit each kind of door at angles 90
+  to 180, the two routes the 64 random views don't reach. The whole test takes 171 s of the card's time, the
+  arithmetic section and `DrawScaleds`'s sections below included: 41 s before the views and 11 s in them (issue
+  66's pull request; 487 s with 250 views before it). The per-column `CalcHeight` compare and the draw sections'
+  in-view compares run only in the timed views, one group of four in sixteen.
 - **`CalcHeight`, `FixedByFrac` and the 8086's divide** (`OO2_IDiv`) are 65816 assembly on the card too, in
   `src/oo2/cast816.s` (W6's `CalcHeight` pull request, issue 15: the owner's decisions on its plan, comment 9752).
   id's Hit routines call the assembly `CalcHeight`, and every caller of `FixedByFrac` and `OO2_IDiv` (the view's
@@ -458,10 +461,10 @@ at load: about 4 minutes of the card's time, which is why it isn't in `make test
 afterwards, and report the result on the milestone.
 
 **All 1,000 of the cast test's random views, at a milestone** (the owner's decision on review F3 on issue 15):
-change `-oocasttest 250` in `test/cast.test` to `-oocasttest 1000` and run `make test`. The card's bound goes from
-1,200 s to 3,900 s: the run was about 22 minutes of the card's time before `DrawScaleds`'s sections, whose part
-in the views grows with the views (68 s in 258), so about 27 minutes now, an estimate until the next milestone's run. Put the change back afterwards, and report the
-result on the milestone.
+change `-oocasttest 64` in `test/cast.test` to `-oocasttest 1000` and run `make test`. The card's bound goes from
+1,200 s to 3,900 s: the run was about 22 minutes of the card's time before `DrawScaleds`'s sections; their part in
+the views now runs only in the timed views (11 s in 8 of them), so about 24 minutes, an estimate until the next
+milestone's run. Put the change back afterwards, and report the result on the milestone.
 
 ## The game data
 

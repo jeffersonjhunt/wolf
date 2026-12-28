@@ -7,35 +7,38 @@
  * OO2_DrawTestReport:
  *
  *     wolf: casttest draw: transforms T close K negative N zero Z scale32 B Cdivide D seen S -1 P1 ... +63 P8
- *           walled W unseen U statics F deleted E unseen V end L searches O least M none X clears Y; the assembly's
- *           the same, C compared; A ms before the views, B in them
+ *           walled W unseen U statics F deleted E unseen V end L searches O least M none X clears Y; C compared;
+ *           A ms before the views, B in them
  *
  * that is: T transforms, K of them too close, N with a negative product, Z with a quotient of 0, B with scale past
  * 16 bits and D with the height by the C's divide; the nine-tile answers, by the tile itself, by each neighbour in
  * id's order, unseen though a neighbour is seen (a wall), and unseen with none of the nine seen; the statics found,
  * the deleted and the unseen passed, and the end; the farthest searches, the new leasts in them and the searches
- * that find none; the clears. The times are a record.
+ * that find none; the clears: the assembly's own counts. The counts and the times are a record.
  *
  * By its own xorshift from the cast test's seed (the views' sequence stays S1's):
  * - OO2_Transform: at each of the four widths (its scale, centerx and heightnumerator), points whose nx is mindist -
  *   1, mindist and mindist + 1, and 64 tiles away, against ny of each sign and at the edges of 32 bits, at both
  *   objects' sizes; again with a heightnumerator too big for the assembly's divide; then 10,000 random points, views
- *   and sizes, one in eight with a random scale (past 16 bits too), centerx or heightnumerator. Then in every view,
- *   every tile the view's spotvis marks, from the view (TransformTile's point, its centre; every other tile at
+ *   and sizes, one in eight with a random scale (past 16 bits too), centerx or heightnumerator. Then in the timed
+ *   views, every tile the view's spotvis marks, from the view (TransformTile's point, its centre; every other tile at
  *   TransformActor's size).
  * - OO2_SeenNear: every tile from 65 to 4,030 (whose neighbours are all in the map) over random spotvis and tilemap
  *   patterns, sparse and dense; then the same over the view's spotvis and the cast test's map, in one group of four
  *   views in sixteen (the timed views').
  * - OO2_NextStatic: the steps through a list of 0 to 400 statics (MAXSTATS) in a block off the data bank, at random
  *   cells of spotvis, one in four deleted, the last one seen in half the lists, as id's loop takes them: in random
- *   patterns, then in each view.
+ *   patterns, then in the timed views.
  * - OO2_Farthest: id's whole sort of vislist, the farthest of the rest drawn each time (its height then 32000), over
  *   lists of 0 to 50 objects: many equal heights, all equal, wide, and heights past 32000 and negative (so that
  *   some searches find none, and farthest stays).
  * - OO2_ClearSpotvis: spotvis filled, cleared, then every byte must be 0 and the bytes on either side unchanged.
  * Before each call, what the routine writes is set to a pattern, the same for the C and the assembly. The assembly
- * counts its own paths (cast816.s's oo2_dpaths); each count must be the test's own reckoning from
- * the inputs, and each path must be taken. It fails too if nothing is compared or a routine's results never vary.
+ * counts its own paths (cast816.s's oo2_dpaths); each path must be taken, and a transform must be both too close and
+ * not (#66: the counts were equal to the test's own reckoning of the inputs until the owner's decision 1 on the audit,
+ * comment 10425). It fails too if nothing is compared or a routine's results never vary.
+ * In the views, the transforms of the tiles spotvis marks, the statics and the nine-tile test run in one group of
+ * four views in sixteen (the timed views', #66); the sections before the views run in full.
  */
 #include <stdio.h>
 #include <string.h>
@@ -75,23 +78,7 @@ static const int16_t	noff[8] = {-1, 1, -65, -64, -63, 65, 64, 63};	/* id's order
 
 static uint32_t			dr;
 static unsigned long	compared, differ;
-/* The test's own reckoning of the assembly's paths */
-static unsigned long	rp[NPATHS], xedge[3];	/* the test's own reckoning of the paths, in oo2_dpaths's order */
-#define xcalls	rp[0]
-#define xclose	rp[1]
-#define xneg	rp[2]
-#define xzero	rp[3]
-#define xbig	rp[4]
-#define xcdiv	rp[5]
-#define nnear	(rp + 6)
-#define sfound	rp[17]
-#define sdel	rp[18]
-#define sunseen	rp[19]
-#define send	rp[20]
-#define fcalls	rp[21]
-#define fnew	rp[22]
-#define fnone	rp[23]
-#define clears	rp[24]
+static unsigned long	xedge[3];	/* the transforms at mindist - 1, mindist and mindist + 1: the inputs reach the edge */
 static boolean			vxvary, vhvary, nearvary, statvary, farvary;
 static int16_t			vxfirst, vhfirst, nearfirst;
 static uint16_t			statfirst, farfirst;
@@ -127,8 +114,6 @@ static void xform (fixed gx, fixed gy, fixed size)
 {
 	int16_t		ra, rc, cvx, cvh;
 	fixed		cnx, cny;
-	uint32_t	p;
-	int16_t		d;
 
 	oo2_nx = oo2_ny = (fixed)0xa5a5a5a5ul;
 	oo2_vx = oo2_vh = 0x5a5a;
@@ -149,28 +134,10 @@ static void xform (fixed gx, fixed gy, fixed size)
 	else if ((int16_t)oo2_vh != cvh)
 		ddiff ("Transform height", (uint32_t)gx, (uint32_t)gy, (uint16_t)oo2_vh, (uint16_t)cvh);
 
-	/* the paths the inputs mean */
-	xcalls++;
 	if (cnx >= mindist - 1 && cnx <= mindist + 1)
 		xedge[(uint16_t)(cnx - (mindist - 1))]++;
 	if (cnx < mindist)
-	{
-		xclose++;
-		return;
-	}
-	if ((uint32_t)scale >> 16)
-		xbig++;
-	p = (uint32_t)cny * (uint32_t)scale;
-	if (p & 0x80000000ul)
-	{
-		xneg++;
-		p = 0u - p;
-	}
-	if (p < (uint32_t)cnx)
-		xzero++;
-	d = (int16_t)(cnx >> 8);
-	if (!(heightnumerator >= 0 && d > 0 && (uint16_t)((uint32_t)heightnumerator >> 16) < (uint16_t)d))
-		xcdiv++;
+		return;					/* too close: x and height aren't set */
 	vary16 (&anyvx, &vxvary, &vxfirst, cvx);
 	vary16 (&anyvh, &vhvary, &vhfirst, cvh);
 }
@@ -258,7 +225,6 @@ static void seenat (uint16_t s)
 				k = i + 1;
 				break;
 			}
-	nnear[k]++;
 	if ((k < 9) != (c != 0))
 		ddiff ("SeenNearC reckoned", s, k, (uint16_t)a, (uint16_t)c);
 	vary16 (&anynear, &nearvary, &nearfirst, c);
@@ -302,17 +268,9 @@ static void statics (uint16_t n, boolean lastseen)
 	pc = pa = stats;
 	for (;;)
 	{
-		for (p = pc; p != laststatobj; p++)	/* the test's own reckoning */
-			if (p->shapenum == -1)
-				sdel++;
-			else if (!*p->visspot)
-				sunseen++;
-			else
+		for (p = pc; p != laststatobj; p++)	/* the test's own reckoning of the next seen */
+			if (p->shapenum != -1 && *p->visspot)
 				break;
-		if (p == laststatobj)
-			send++;
-		else
-			sfound++;
 		pc = OO2_NextStaticC (pc);
 		pa = OO2_NextStatic (pa);
 		compared++;
@@ -371,20 +329,11 @@ static void makelist (uint16_t n, uint16_t kind)
 static void sortcase (uint16_t n, uint16_t kind)
 {
 	uint32_t	seed = dr;
-	uint16_t	i, j, upd, m = n ? n : 1, a;
-	int16_t		least;
+	uint16_t	i, m = n ? n : 1, a;
 
 	makelist (n, kind);
 	for (i = 0; i < m; i++)
 	{
-		least = 32000, upd = 0;		/* the test's own reckoning */
-		for (j = 0; j < n; j++)
-			if (vislist[j].viewheight < least)
-				least = vislist[j].viewheight, upd++;
-		fcalls++;
-		fnew += upd;
-		if (!upd)
-			fnone++;
 		visstep = NULL;
 		OO2_FarthestC ();
 		cseq[i] = (uint16_t)(farthest - vislist);
@@ -443,7 +392,6 @@ static void clear (void)
 		memcpy (before, vis - 2, 2);
 		memcpy (after, vis + MAPSIZE * MAPSIZE, 2);
 		OO2_ClearSpotvis ();
-		clears++;
 		compared++;
 		for (i = 0, left = 0; i < MAPSIZE * MAPSIZE; i++)
 			left += vis[i] != 0;
@@ -503,16 +451,15 @@ void OO2_DrawTestView (uint16_t view)
 	uint16_t		x, y;
 	unsigned long	t = tm_ms ();
 
-	if (!stats)
-		return;
+	if (!stats || view / NWIDTHS % 16)
+		return;					/* one group of four views in sixteen (#66) */
 	for (x = 0; x < MAPSIZE; x++)
 		for (y = 0; y < MAPSIZE; y++)
 			if (spotvis[x][y])
 				xform (((long)x << TILESHIFT) + 0x8000 - viewx, ((long)y << TILESHIFT) + 0x8000 - viewy,
 					   (x + y) & 1 ? ACTORSIZE : 0x2000);
 	statics ((uint16_t)(drnd () % (MAXSTATS + 1)), view & 1);
-	if (view / NWIDTHS % 16 == 0)
-		nears ();
+	nears ();
 	tviews += tm_ms () - t;
 }
 
@@ -532,7 +479,7 @@ static void pathname (const char **p, boolean show)
 	*p = *q ? q + 1 : q;
 }
 
-/* 0 if the assembly gave the C's results, took each of its paths, and counted them as the inputs mean */
+/* 0 if the assembly gave the C's results and took each of its paths */
 int OO2_DrawTestCheck (void)
 {
 	boolean		ok = true;
@@ -541,16 +488,16 @@ int OO2_DrawTestCheck (void)
 	const char	*p = pathnames;
 
 	for (k = 0; k < NPATHS; k++)
-		if (oo2_dpaths[k] != rp[k] || !rp[k])
+		if (!oo2_dpaths[k])
 		{
 			printf ("wolf: casttest: draw path %u ", k);
 			pathname (&p, true);
-			printf (": %lu, the inputs %lu\n", oo2_dpaths[k], rp[k]);
+			printf (": never taken\n");
 			ok = false;
 		}
 		else
 			pathname (&p, false);
-	if (!compared || xclose == xcalls || !xedge[0] || !xedge[1] || !xedge[2] || !vxvary || !vhvary || !nearvary
+	if (!compared || oo2_dpaths[1] == oo2_dpaths[0] || !xedge[0] || !xedge[1] || !xedge[2] || !vxvary || !vhvary || !nearvary
 			|| !statvary || !farvary || differ)
 	{
 		printf ("wolf: casttest: draw: %lu compared, %lu differ; mindist's edge %lu %lu %lu; vary %d%d%d%d%d\n", compared,
@@ -571,8 +518,8 @@ void OO2_DrawTestReport (void)
 	{
 		printf (" ");
 		pathname (&p, true);
-		printf (" %lu", rp[k]);
+		printf (" %lu", oo2_dpaths[k]);
 	}
-	printf ("; the assembly's the same, %lu compared; %lu ms before the views, %lu in them\n", compared, tarith,
+	printf ("; %lu compared; %lu ms before the views, %lu in them\n", compared, tarith,
 			tviews);
 }

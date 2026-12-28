@@ -91,9 +91,9 @@ problem it has already solved.
   W6's first (issue 15: the owner's decision 4 on its plan, "as recommended on all nine"). `make clean test` alone is
   not the gate: since W4 the demos' check fails without `make goldens`' output
   ([docs/BUILD.md](docs/BUILD.md#the-test)).
-  - **Its whole time:** 20 min 57 s on a gate host for W6's `DrawScaleds` pull request (issue 15, 2026-12-27), with
-    `make test`'s cast test at 250 views and its `DrawScaleds` sections (20 min 8 s before them, W6's `CalcHeight` pull
-    request). That is the run's own clock, from `date` at the start and the end of the command in the host's container:
+  - **Its whole time:** 18 min 35 s on a gate host for the card test trim's pull request (issue 66, 2026-12-28),
+    with `make test`'s cast test at 64 random views and the in-view compares in the timed views only (20 min 45 s
+    before it, with 250 views, the data-bank pull request; the cast test 171 s of the card's time, against 487 s). That is the run's own clock, from `date` at the start and the end of the command in the host's container:
     the `time start` and `time end` lines that the command in "How it is sent" (below) prints into LOG. So the copy to
     the host and the wait for a free one are not in it. W5's first pull request took 15 min 33 s by the clock outside
     the run (issue 14), before W6's frames and cast tests. **Its budget is 25 minutes** (the owner, 2026-12-27, issue
@@ -120,14 +120,15 @@ problem it has already solved.
   - `hosttest` runs `hostunit` first; `hostunit`, `hosttest` and `test` need `build/goldens/` and `hosttest`
     `build/golddump/`, `build/refshots/` and `build/refframes/`, and fail if they are missing or older than their inputs.
 - **Long card runs are done by hand, at milestones,** and `make test` keeps the short case (E1M1 at load and a tic,
-  demo 0, and the cast test's first 250 random views and its push-wall views): every map (`-oolevel all` in
+  demo 0, and the cast test's first 64 random views and its push-wall and door views): every map (`-oolevel all` in
   `test/level.test`), all four demos (`-oodemos 4` in `test/demos.test`) and all 1,000 of the cast test's random
   views (`-oocasttest 1000` in `test/cast.test`), each a small change to the test file that is not committed, with its
   result reported on the milestone ([docs/BUILD.md](docs/BUILD.md#the-test) says how). The owner, 2026-12-24, on
   issue 12, to the builder's recommendation to keep E1M1 in `make test` and run every map by hand at milestones: "as
   recommended". And on issue 13, to W4's plan, whose decision 4 is the same for the demos: "as recommended, start
   W4". And on issue 15, 2026-12-26, to review F3 on W6's second pull request: "as recommended, add the fixed push-wall
-  views".
+  views". And on issue 66, 2026-12-28, to the test audit's decision 1, which took the random views from 250 to 64:
+  "as recommended on all four, start the card test trim".
 - **Missing game data fails the test.** It never skips. A worktree has no `private/`, so link it with one directory
   symlink.
 - **On any test failure: stop,** write down what failed and the fix you propose, and ask before changing code or

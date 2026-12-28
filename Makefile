@@ -13,8 +13,8 @@
 #   make test       the card's tests, headless: test/wolf.test, id's start-up on the card, its ready line and data
 #                   sums compared with the host build's (tools/cardcheck.py, tools/sumcheck.py); then test/crc.test,
 #                   the CRC's 65816 assembly against its C reference on the card (-oocrctest); then
-#                   test/cast.test, the ray cast's 65816 assembly against its C reference (-oocasttest N: 250 random
-#                   views and the push wall's 8); then the
+#                   test/cast.test, the ray cast's 65816 assembly against its C reference (-oocasttest N: 64 random
+#                   views, the push wall's 8 and 2 of doors); then the
 #                   screens' tests, test/screens.test (id's attract loop's first screens), test/menu.test (the main menu) and
 #                   test/help.test (the help's first page), their CRCs and pictures compared with the host build's
 #                   (tools/screencheck.py); then test/level.test, the level mode's state on E1M1 at load and a tic
@@ -227,10 +227,10 @@ run: $(B)/wolf.img
 # of this computer's, with the boot; 300 s is a bound with room for a slower or busier machine, not a measure.
 # W6 (#15, the owner's decision 2 on its plan): the card compares the ray cast's 65816 assembly (src/oo2/cast816.s)
 # with its C reference, src/port/raycast.c (-oocasttest N: src/oo2/casttest.c), once id's start-up is done, over N
-# of S1's random views and 8 fixed views of the push wall, and test/cast.test waits for its pass line. test/cast.test
-# gives N 250 (the owner's decision on review F3 on #15): 339 s of the card's time, about 3 minutes of a gate
-# host's. At a milestone, by hand, with "-oocasttest 250" changed to "-oocasttest 1000", all 1,000 random views: 1,303
-# s of the card's time. CASTTIMEOUT is a bound with room for a slower or busier machine, not a measure. Its log, under
+# of S1's random views, 8 fixed views of the push wall and 2 of doors, and test/cast.test waits for its pass line.
+# test/cast.test gives N 64 (the owner's decision 1 on the test audit, #66; 250 before): the whole test, its
+# arithmetic and draw sections with it, 171 s of the card's time. At a milestone, by hand, with "-oocasttest 64"
+# changed to "-oocasttest 1000", all 1,000 random views: about 24 minutes of the card's time, an estimate. CASTTIMEOUT is a bound with room for a slower or busier machine, not a measure. Its log, under
 # the gate, is GATE's with .cast after it.
 CASTVIEWS   := $(shell sed -n 's/^usb WOLF3D -oocasttest \([0-9]*\)\\r$$/\1/p' test/cast.test)
 CASTTIMEOUT := $(if $(filter 1000,$(CASTVIEWS)),3900,1200)
