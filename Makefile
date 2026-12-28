@@ -146,6 +146,9 @@ OO2OWNS  := $(addprefix $(OO2B)/,$(notdir $(patsubst %.c,%.s,$(wildcard src/oo2/
 # named apart from the C files, as oo2link.py works on each file by its name.
 OO2OWNASM := $(wildcard src/oo2/*.s)
 OO2ASM   := $(OO2IDS) $(OO2PORTS) $(OO2OWNS) $(OO2OWNASM)
+# The card tests' string literals leave the data bank for their own code banks at the link (tools/oo2link.py's
+# --fartext, W6, #15: the owner's decisions on the plan in comment 10200): 3,700 bytes on SDK 0.9.0, room for G5.
+OO2FARTEXT := casttest drawtest crctest
 oo2wrap   = mkdir -p $(OO2B) && printf '\043include "borland.h"\n\043include "%s"\n' $(notdir $<) > $(OO2B)/oo_$*.c
 
 $(OO2IDS): $(OO2B)/%.s: wolf3d/WOLFSRC/%.C $(OO2HDRS) | sdk
@@ -170,7 +173,7 @@ $(OO2OWNS): $(OO2B)/%.s: src/oo2/%.c $(OO2HDRS) | sdk
 	$(OO2CC) --warnings-as-errors -I $(dir $<) -o $@ $(OO2B)/oo_$*.c
 
 $(B)/$(NAME).816: $(OO2ASM) tools/oo2link.py Makefile $(SDKDEP) | sdk $(B)
-	python3 -I tools/oo2link.py $(OO2SDK) $@ $(STACK) $(OO2B)/link "oogs.lib os.lib" $(OO2ASM)
+	python3 -I tools/oo2link.py --fartext "$(OO2FARTEXT)" $(OO2SDK) $@ $(STACK) $(OO2B)/link "oogs.lib os.lib" $(OO2ASM)
 
 # WOLF.OOF: a read-only OOFS volume of its own (spike S3), as DOOM's GAMES.OOF. On it, WOLF3D.APP: an OODOS bundle (a
 # folder flagged as one, run by its COMMAND.816) holding the program and the data (spec.md, "What it is"). The shell
@@ -495,6 +498,8 @@ hostrun-dir = $(call run-dir,$(HOSTRUN))
 # golden. Then the four demos' lines and records by the host build (the golden checksums built with OO2_GOLDBUF, as
 # the card's are: gathered into a buffer, one CRC, the states found by a binary search) against the same build without
 # it (wolf3d-plain: as the reference makes them), so the card's way gives the reference's numbers (W4, #13). The game data is needed: a missing file fails. The run folder's files are written over each time.
+# Also oo2link.py's --fartext on small files of its own (test/host/oo2linktest.py, W6, #15): the move, its refusals
+# and the bank's last byte.
 HOSTUNITCC := $(HOSTCC) -O2 -std=gnu99 -ffp-contract=off -Isrc/port
 
 $(HB)/atantest: test/host/atantest.c src/port/atan2.c $(HB)/gen/atan.c src/port/oo2port.h
@@ -512,6 +517,7 @@ hostunit: $(HB)/wolf3d $(HB)/wolf3d-plain $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN $(HB)
 	$(HB)/hufftest $(DATA)/VGAHEAD.WL6 $(DATA)/VGAGRAPH.WL6 $(DATA)/VGADICT.WL6 $(HB)/huff.bin
 	python3 -I test/host/hufftest.py $(DATA)/VGAHEAD.WL6 $(DATA)/VGAGRAPH.WL6 $(DATA)/VGADICT.WL6 $(HB)/huff.bin
 	python3 -I test/host/rndtest.py $(HB)/gen/rndtable.c reference/id_us_a.S
+	python3 -I test/host/oo2linktest.py tools/oo2link.py
 	git show $$(cat reference/REF):WOLFSRC/WL_INTER.C > $(HB)/WL_INTER.orig
 	python3 -I test/host/partimes.py $(HB)/WL_INTER.orig wolf3d/WOLFSRC/WL_INTER.C
 	$(hostrun-dir)

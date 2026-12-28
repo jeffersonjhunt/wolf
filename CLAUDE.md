@@ -96,7 +96,8 @@ problem it has already solved.
     request). That is the run's own clock, from `date` at the start and the end of the command in the host's container:
     the `time start` and `time end` lines that the command in "How it is sent" (below) prints into LOG. So the copy to
     the host and the wait for a free one are not in it. W5's first pull request took 15 min 33 s by the clock outside
-    the run (issue 14), before W6's frames and cast tests. The owner has set no limit on it yet.
+    the run (issue 14), before W6's frames and cast tests. **Its budget is 25 minutes** (the owner, 2026-12-27, issue
+    15): a pull request whose tests would take the gate past it stops for the owner.
   - `make clean` removes `build/`, so the gate always makes the reference's four runs again.
 - **Before the gate, which targets a changed path needs** (the Makefile's prerequisites; issue 8 promised this map):
   - `reference/` (but `README.md`), `tools/ref/goldens.sh` and `inside.sh`, `tools/data.md5`: `goldens golddump
@@ -109,9 +110,10 @@ problem it has already solved.
   - `src/host/`: `hosttest test`. `src/oo2/`: `oocheck test`.
   - `test/host/`, `tools/mkatan.py`, `tools/mktables.c`, `tools/mkrndtable.py`: `hostunit`.
   - `test/*.test`, the card's compare tools (`tools/cardcheck.py`, `sumcheck.py`, `levelcheck.py`, `democheck.py`),
-    `tools/oo2link.py`, `tools/mkvgaexp.py`, `tools/wl6data.py`: `test`. `tools/omfdata.py` (the palette both
-    builds compile, and SIGNON.BIN): `hosttest oocheck test`. The screens' tests (`test/screens.test`, `menu.test`,
-    `help.test`): `refshots hosttest test`; `tools/screencheck.py`: `hosttest test`; `tools/framecheck.py`: `hosttest`.
+    `tools/mkvgaexp.py`, `tools/wl6data.py`: `test`. `tools/oo2link.py`: `hostunit test` (its `--fartext` has host
+    tests, `test/host/oo2linktest.py`). `tools/omfdata.py` (the palette both builds compile, and SIGNON.BIN): `hosttest
+    oocheck test`. The screens' tests (`test/screens.test`, `menu.test`, `help.test`): `refshots hosttest test`;
+    `tools/screencheck.py`: `hosttest test`; `tools/framecheck.py`: `hosttest`.
   - `tools/host16.py`: `hosttest enumcheck audit16 test`. `tools/audit16*`: `audit16`. `tools/oocheck*`: `oocheck`.
     `tools/enumcheck.py`: `enumcheck`. `tools/ref/golddiff.py`, `tools/ref/tables.py`: `hosttest`.
   - `Makefile`, or a new SDK: the gate. Documents only: nothing.
