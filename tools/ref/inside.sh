@@ -1,6 +1,7 @@
 #!/bin/sh
-# inside.sh OUT: tools/ref/goldens.sh's part inside the reference image, from the worktree's root (/w), with the game
-# data at /data (read-only). OUT/wolf3d.tar is id's code as imported. The build runs in the container's own /tmp,
+# inside.sh OUT: tools/ref/goldens.sh's part inside the reference image, from its input folder (/w, read-only: reference/,
+# this file and tools/data.md5, and nothing else of the worktree), with the game data at /data (read-only). OUT, at
+# /w/OUT, is the only place it writes. OUT/wolf3d.tar is id's code as imported. The build runs in the container's own /tmp,
 # as id's includes need a case-sensitive file system and the bind mount may not be one.
 set -eu
 out=$1

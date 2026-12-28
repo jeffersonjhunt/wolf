@@ -17,16 +17,17 @@ branch's end: its command, and where it runs, are in [../CLAUDE.md](../CLAUDE.md
 | `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
 | `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then `test/cast.test` (transcript in `build/cast.log`), the ray cast's 65816 assembly against its C reference on the card (below); then the screens' tests, `test/screens.test`, `test/menu.test` and `test/help.test` (transcripts in `build/screens.log`, `build/menu.log` and `build/help.log`), and compares each card's screens with the host build's, by their CRCs and pictures in every pixel (`tools/screencheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
-| `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)). Needs Docker and the game data, no SDK |
+| `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)); a run whose inputs are unchanged is taken from the reference cache (below). Needs Docker and the game data, no SDK |
 | `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([host.md](host.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos"); `hosttest` also holds the host's screens to the reference's (below, "The reference's screens") |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
 | `make enumcheck` | oocc and the host compiler agree on the size and signedness of each of id's enum types (`tools/enumcheck.py`) |
-| `make golddump` | the reference again, with each step's bytes, into `build/golddump/`, which `make hosttest` needs to say what differs. Needs Docker and the game data |
-| `make refshots` | the reference again, with its screens: id's own VGA code in DOSBox-X draws each screen the screens' tests reach, kept in `build/refshots/` and checked against `reference/shots.sha256`, which `make hosttest` needs (below, "The reference's screens"). Needs Docker and the game data |
-| `make refframes` | the reference again, with its 3D frames: id's own renderer in DOSBox-X draws every frame of demo 0, each kept as its CRC-32 (the first whole) in `build/refframes/` and checked against `reference/frames.sha256`, which `make hosttest` needs (below, "The reference's frames"). Needs Docker and the game data |
+| `make golddump` | the reference again (or from the cache, below), with each step's bytes, into `build/golddump/`, which `make hosttest` needs to say what differs. Needs Docker and the game data |
+| `make refshots` | the reference again (or from the cache, below), with its screens: id's own VGA code in DOSBox-X draws each screen the screens' tests reach, kept in `build/refshots/` and checked against `reference/shots.sha256`, which `make hosttest` needs (below, "The reference's screens"). Needs Docker and the game data |
+| `make refframes` | the reference again (or from the cache, below), with its 3D frames: id's own renderer in DOSBox-X draws every frame of demo 0, each kept as its CRC-32 (the first whole) in `build/refframes/` and checked against `reference/frames.sha256`, which `make hosttest` needs (below, "The reference's frames"). Needs Docker and the game data |
 | `make audit16` | the 16-bit audit of id's files as the host compiles them, against its reviewed list (Docker; [audit16.md](audit16.md)) |
 | `make timing`, `make atanref` | the reference built with its timing log, and its own atan2 against the port's (the Makefile's header; neither is in the gate) |
-| `make clean` | removes `build/` |
+| `make clean` | removes `build/`; the reference cache stays (below) |
+| `make refcache-clean` | empties the reference cache (below) |
 
 Every build target first checks that `OO2SDK` is the version, the kit and the card [../README.md](../README.md) pins
 (its `share/oo2/sdk.conf`), and stops if it isn't. `make data` and `make clean` need no SDK. After switching SDKs,
@@ -41,6 +42,13 @@ The gate before a pull request, the targets a changed path needs, and where the 
 The golden reference (`make goldens`, [../reference/README.md](../reference/README.md), from spike S4) builds id's
 code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a container image `reference/Dockerfile` defines:
 nothing is installed on the host. It takes the gate lock as `make test` does: `make goldens GATE="..."`.
+
+**The reference cache** (issue 70; [../reference/README.md](../reference/README.md#the-cache)): `make goldens`,
+`golddump`, `refshots`, `refframes` and `timing` take a run's outputs from `~/.cache/wolf-ref` when its key, the whole
+of what the run is given, is unchanged, and make the run, and store it, when it isn't. Each run says which, as its
+last line: `refcache: build/<run> cached KEY` or `ran KEY`. The targets' checks against `reference/`'s SHA-256s run
+either way. `make REFCACHE=off ...` makes the runs again and replaces their entries; `make refcache-clean` empties
+the cache. On a gate host the cache stays between runs, one for each host.
 
 ## The OO-2 SDK
 

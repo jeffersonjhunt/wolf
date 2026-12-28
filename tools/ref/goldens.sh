@@ -14,28 +14,96 @@
 # With EXTRA -DOO2REF_FRAMES (make refframes) it plays the first OO2REF_DEMOS demos (1 if not given) and leaves
 # FRAMES.TXT and FRAME0.BIN too (reference/oo2ref_frames.c).
 #
-# OUT must be under the worktree (the container sees the worktree at /w). It is made from the game data, so it is
-# under build/ and never committed. Run it from the worktree's root; make goldens does, and then checks OUT
-# against reference/goldens.sha256.
+# The run is given only its input folder, build/refin/<OUT's name>/ (#70): w/, mounted read-only at /w, holds
+# reference/ (less README.md and the committed .sha256 files), tools/ref/inside.sh and tools/data.md5; data/,
+# mounted read-only at /data, holds the game data files tools/data.md5 lists. OUT, mounted at /w/OUT, is the only
+# place it writes. So the run can read nothing that is not in its key.
+#
+# The reference cache (#70; reference/README.md, "The cache"): the key is the SHA-256 of tools/ref/refkey.sh's
+# MANIFEST of the input folder, REF, the image's Id, EXTRA, OO2REF_RUNS, OO2REF_DEMOS and this script. An entry,
+# ${XDG_CACHE_HOME:-~/.cache}/wolf-ref/<key>/, keeps OUT's files less WOLFREF.EXE, its map and run/ (files/), their
+# SHA256SUMS, the MANIFEST and the run's text (LOG). With an entry for the key, its MANIFEST must be the key's and its
+# files their SHA256SUMS', or this fails: it never runs in place of a bad entry. Then OUT is the entry's files, and
+# the run is not made. REFCACHE=off makes the run, and replaces the entry. Either way the last line says
+# "refcache: OUT cached KEY" or "refcache: OUT ran KEY". The newest six entries are kept.
+#
+# OUT must be under the worktree, relative to it, and is made from the game data, so it is under build/ and never
+# committed. Run it from the worktree's root; make goldens does, and then checks OUT against
+# reference/goldens.sha256: on a cached run as on a made one.
 set -eu
 REF=$1 OUT=$2 EXTRA=${3-}
 here=$(pwd)
-case "$OUT" in /*) echo "goldens: OUT must be a path under the worktree, relative to it" >&2; exit 1;; esac
+case "$OUT" in /*|*..*) echo "goldens: OUT must be a path under the worktree, relative to it" >&2; exit 1;; esac
 data=$(cd "$here/private" 2>/dev/null && pwd -P) || { echo "goldens: $here/private is missing: the game data is needed (docs/BUILD.md)" >&2; exit 1; }
 for f in AUDIOHED.WL6 AUDIOT.WL6 CONFIG.WL6 GAMEMAPS.WL6 MAPHEAD.WL6 VGADICT.WL6 VGAGRAPH.WL6 VGAHEAD.WL6 VSWAP.WL6; do
   [ -f "$data/$f" ] || { echo "goldens: private/$f is missing: the game data is needed (docs/BUILD.md)" >&2; exit 1; }
 done
 # id's code as imported: REF must be the tree of wolf3d/ in W1's first commit, as id released it.
 [ "$(git cat-file -t "$REF" 2>/dev/null)" = tree ] || { echo "goldens: $REF is not a git tree in this clone" >&2; exit 1; }
-rm -rf "$OUT" && mkdir -p "$OUT"
-git archive --format=tar "$REF" > "$OUT/wolf3d.tar"
 # The image is named by its Dockerfile's hash, so worktrees with different Dockerfiles never share one, and it is built
 # only when missing: one loaded from the saved copy (reference/README.md, "The image") is used as it is. gcc-ia16's
-# packages are amd64 only: on another host the image runs under the container runtime's emulation.
+# packages are amd64 only: on another host the image runs under the container runtime's emulation. A cached run
+# needs it too: the key names the image by its Id.
 img=wolf-ref:$(sha256sum reference/Dockerfile | cut -c1-12)
 docker image inspect "$img" >/dev/null 2>&1 || docker build -q --platform linux/amd64 -t "$img" reference > /dev/null
+imgid=$(docker image inspect --format '{{.Id}}' "$img")
+
+# The input folder: everything the run is given, and nothing else.
+in=build/refin/$(basename "$OUT")
+rm -rf "$in" && mkdir -p "$in/w/reference" "$in/w/tools/ref" "$in/w/$OUT" "$in/data"
+for f in reference/*; do
+  case $f in reference/README.md|reference/*.sha256) ;; *) cp -R "$f" "$in/w/reference/";; esac
+done
+cp tools/ref/inside.sh "$in/w/tools/ref/"
+cp tools/data.md5 "$in/w/tools/"
+wl6=$(sed -n 's/^[0-9a-f]\{32\} *[0-9]* *\([A-Z0-9]*\.WL6\)$/\1/p' tools/data.md5)
+[ -n "$wl6" ] || { echo "goldens: tools/data.md5 lists no files" >&2; exit 1; }
+for f in $wl6; do cp "$data/$f" "$in/data/"; done
+
+manifest=$(sh tools/ref/refkey.sh "$in" "$REF" "$imgid" "$EXTRA" "${OO2REF_RUNS-}" "${OO2REF_DEMOS-}" \
+  tools/ref/goldens.sh tools/ref/refkey.sh)
+key=$(printf '%s\n' "$manifest" | sha256sum | cut -c1-64)
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/wolf-ref
+entry=$cache/$key
+rm -rf "$OUT" && mkdir -p "$OUT"
+
+if [ "${REFCACHE-}" != off ] && [ -d "$entry" ]; then
+  bad () { echo "refcache: the entry $entry $1: remove it (make refcache-clean) or run with REFCACHE=off" >&2; exit 1; }
+  printf '%s\n' "$manifest" | cmp -s - "$entry/MANIFEST" || bad "has another MANIFEST than its key's"
+  [ -f "$entry/SHA256SUMS" ] && [ -f "$entry/LOG" ] || bad "is not whole"
+  [ "$(cut -c67- "$entry/SHA256SUMS" | LC_ALL=C sort)" = "$(cd "$entry/files" && find . -type f | LC_ALL=C sort)" ] ||
+    bad "holds other files than its SHA256SUMS lists"
+  (cd "$entry/files" && sha256sum --quiet -c ../SHA256SUMS) || bad "fails its SHA256SUMS"
+  cp -R "$entry/files/." "$OUT/"
+  touch "$entry"
+  cat "$entry/LOG"
+  echo "refcache: $OUT cached $key"
+  exit 0
+fi
+
+git archive --format=tar "$REF" > "$OUT/wolf3d.tar"
 host () { case "$1" in "$HOME"/workspace/*) if command -v hostpath >/dev/null; then hostpath "$1"; return; fi;; esac; echo "$1"; }
+st=0
 docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  -e OO2REF_EXTRA="$EXTRA" -e OO2REF_RUNS="${OO2REF_RUNS-}" -e OO2REF_DEMOS="${OO2REF_DEMOS-}" -e SDL_VIDEODRIVER=dummy -e SDL_AUDIODRIVER=dummy -v "$(host "$here"):/w" -v "$(host "$data"):/data:ro" -w /w \
-  "$img" sh tools/ref/inside.sh "$OUT"
+  -e OO2REF_EXTRA="$EXTRA" -e OO2REF_RUNS="${OO2REF_RUNS-}" -e OO2REF_DEMOS="${OO2REF_DEMOS-}" -e SDL_VIDEODRIVER=dummy -e SDL_AUDIODRIVER=dummy \
+  -v "$(host "$here/$in/w"):/w:ro" -v "$(host "$here/$OUT"):/w/$OUT" -v "$(host "$here/$in/data"):/data:ro" -w /w \
+  "$img" sh tools/ref/inside.sh "$OUT" > "$in/LOG" 2>&1 || st=$?
+cat "$in/LOG"
 rm -f "$OUT/wolf3d.tar"
+[ "$st" = 0 ] || exit "$st"
+
+# Store the entry: whole in a folder of its own, then renamed into place, so an entry is never seen half made.
+mkdir -p "$cache" && chmod 700 "$cache"
+tmp=$cache/.tmp.$key.$$
+rm -rf "$tmp" && mkdir -p "$tmp/files"
+(cd "$OUT" && find . -type f ! -path './run/*' ! -name WOLFREF.EXE ! -name WOLFREF.MAP) | while IFS= read -r f; do
+  mkdir -p "$tmp/files/$(dirname "$f")" && cp "$OUT/$f" "$tmp/files/$f"
+done
+(cd "$tmp/files" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done) > "$tmp/SHA256SUMS"
+printf '%s\n' "$manifest" > "$tmp/MANIFEST"
+cp "$in/LOG" "$tmp/LOG"
+[ "${REFCACHE-}" != off ] || rm -rf "$entry"
+mv -T "$tmp" "$entry" 2>/dev/null || rm -rf "$tmp"  # another run stored the same key first: its entry is the same
+# The newest six entries are kept (a gate's four runs, make timing's, and one more).
+ls -1dt "$cache"/[0-9a-f]*/ 2>/dev/null | tail -n +7 | while IFS= read -r d; do rm -rf "$d"; done
+echo "refcache: $OUT ran $key"
