@@ -99,7 +99,9 @@ problem it has already solved.
   W6's first (issue 15: the owner's decision 4 on its plan, "as recommended on all nine"). `make clean test` alone is
   not the gate: since W4 the demos' check fails without `make goldens`' output
   ([docs/BUILD.md](docs/BUILD.md#the-test)).
-  - **Its whole time:** 18 min 35 s on a gate host for the card test trim's pull request (issue 66, 2026-12-28),
+  - **Its whole time:** 5 min 33 s on a gate host when the reference cache hits, and 18 min 35 s when it misses and
+    makes the reference's four runs (782 s of it), both on one host for the cache's pull request (issue 70,
+    2026-12-28). Before the cache: 18 min 35 s for the card test trim's pull request (issue 66, 2026-12-28),
     with `make test`'s cast test at 64 random views and the in-view compares in the timed views only (20 min 45 s
     before it, with 250 views, the data-bank pull request; the cast test 171 s of the card's time, against 487 s).
     That is the run's own clock, from `date` at the start and the end of the command in the host's container: the
