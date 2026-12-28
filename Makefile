@@ -92,6 +92,12 @@ all: $(B)/$(NAME).816
 # A step that fails leaves nothing behind for the next make to take as done.
 .DELETE_ON_ERROR:
 
+# The card's clock: mkfs.oofs and oofs stamp the volume and its files with SOURCE_DATE_EPOCH when it is set, and with
+# the time of the build when it isn't (oo2-mkcard's FAT stamps are fixed already), so without it two cards from one
+# tree differ (the test audit, #66). The fleet's gate tool exports the same value, its fixed test time (2026-12-04
+# 12:00:00 UTC), so a card made here is the gate's, byte for byte.
+export SOURCE_DATE_EPOCH ?= 1796385600
+
 # The SDK is the one README.md pins: its share/oo2/sdk.conf says its version, its kit and its card
 # (share/oo2/card/oodos2-x.y.img).
 SDKCONF := $(OO2SDK)/share/oo2/sdk.conf
