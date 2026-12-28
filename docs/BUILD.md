@@ -45,8 +45,8 @@ nothing is installed on the host. It takes the gate lock as `make test` does: `m
 
 **The reference cache** (issue 70; [../reference/README.md](../reference/README.md#the-cache)): `make goldens`,
 `golddump`, `refshots`, `refframes` and `timing` take a run's outputs from `~/.cache/wolf-ref` when its key, the whole
-of what the run is given, is unchanged, and make the run, and store it, when it isn't. Each run says which, as its
-last line: `refcache: build/<run> cached KEY` or `ran KEY`. The targets' checks against `reference/`'s SHA-256s run
+of what the run is given, is unchanged, and make the run, and store it, when it isn't. Each run says which, at its
+end: `refcache: build/<run> cached KEY` or `ran KEY`. The targets' checks against `reference/`'s SHA-256s run
 either way. `make REFCACHE=off ...` makes the runs again and replaces their entries; `make refcache-clean` empties
 the cache. On a gate host the cache stays between runs, one for each host.
 

@@ -112,9 +112,10 @@ problem it has already solved.
   - `make clean` removes `build/`, but not the reference cache (issue 70;
     [reference/README.md](reference/README.md#the-cache)): the reference's four runs are taken from
     `~/.cache/wolf-ref` when a run's key, the whole of what the run is given, is unchanged, and are made again, and
-    stored, when it isn't. Each run's last line in LOG says which: `refcache: build/<run> cached KEY` or `ran KEY`.
-    Every check against `reference/`'s SHA-256s runs either way. `REFCACHE=off` in the command makes them again:
-    the gate at each milestone, and the pull request that closes issue 52, run with it, and their reports say so.
+    stored, when it isn't. Each run's `refcache:` line in LOG says which: `refcache: build/<run> cached KEY` or `ran
+    KEY`. Every check against `reference/`'s SHA-256s runs either way. `REFCACHE=off` makes them again: the gate at
+    each milestone, and the pull request that closes issue 52, run with it ("How it is sent", below, has the form),
+    and their reports say so.
 - **Before the gate, which targets a changed path needs** (the Makefile's prerequisites; issue 8 promised this map):
   - `reference/` (but `README.md`), `tools/ref/goldens.sh`, `inside.sh` and `refkey.sh`, `tools/data.md5`:
     `goldens golddump refshots refframes`, then `hosttest oocheck test`: they compare with the runs, and both builds
@@ -194,6 +195,16 @@ setup.accepted: 2026-12-25
             make goldens golddump refshots refframes host hostunit hosttest oocheck enumcheck audit16 test;
             e=\$?; echo time end \$(date -u +%T); exit \$e"
     ```
+    - **At a milestone** (and in the pull request that closes issue 52), the reference's runs are made again, not
+      taken from the cache: the same command, with `REFCACHE=off` exported beside `OO2SDK`, so that every make in it
+      sees it (issue 70, review R5):
+      ```
+          sh -c "echo time start \$(date -u +%T) && export OO2SDK=$SDK REFCACHE=off && make clean &&
+              make goldens golddump refshots refframes host hostunit hosttest oocheck enumcheck audit16 test;
+              e=\$?; echo time end \$(date -u +%T); exit \$e"
+      ```
+      Its LOG must show `ran` on all four `refcache:` lines: `grep -c 'refcache: .* ran ' LOG` gives 4. A `cached`
+      line there means the milestone's gate did not make the runs.
     - **LOG** comes back here and ends with `exit N`; its `gate.sh: on ...` line says which host ran it. **`exit 2`
       from the tool means the run did not run** (no host freed within the wait, or a copy failed), not that a test
       failed: read LOG's last lines, and send it again. make's own failure is status 2 as well, so tell them apart

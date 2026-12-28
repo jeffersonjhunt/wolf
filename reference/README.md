@@ -80,19 +80,26 @@ A change to the Dockerfile gives a new hash, a new image and a new saved copy.
 
 Every run of [../tools/ref/goldens.sh](../tools/ref/goldens.sh) (`make goldens`, `golddump`, `refshots`, `refframes`
 and `timing`) has a key (issue 70): the SHA-256 of a MANIFEST ([../tools/ref/refkey.sh](../tools/ref/refkey.sh)) of
-the tree REF names, the image's Docker Id (not its tag), the run's flags, `OO2REF_RUNS` and `OO2REF_DEMOS`,
+the tree REF names, the image's Docker Id (not its tag), the container's whole environment (one list, given both
+to `docker run --env-file` and to the key: the run's flags, `OO2REF_RUNS`, `OO2REF_DEMOS` and the rest),
 goldens.sh's and refkey.sh's own SHA-256s, and the SHA-256 and path of every file in the run's input folder, the
-game data's included. The run is given that folder only, read-only, so it can read nothing the key leaves out: a
-file it needs and isn't given fails the run. `make hostunit` checks that a change to any of these changes the key
+game data's included. The run is given that folder only, read-only, and no network (`--network none`), so it can
+read nothing, from the file system or the network, that the key leaves out: a file it needs and isn't given fails
+the run. `make hostunit` checks that a change to any of these changes the key
 ([../test/host/refkeytest.sh](../test/host/refkeytest.sh)).
 
 - **An entry,** `${XDG_CACHE_HOME:-~/.cache}/wolf-ref/<key>/` (the folder mode 700): the run's outputs less
   WOLFREF.EXE, its map and `run/` (`files/`), their `SHA256SUMS`, the `MANIFEST` and the run's text (`LOG`). It is
   made from the game data, so it is as private as `build/`: never committed, published or put on a card. It is
   written whole in a folder of its own and then renamed into place. The newest six entries are kept.
+- **When an entry is stored:** when the run ends well (`exit 0`), before the Makefile's checks against the `.sha256`
+  files here. So a run that made a wrong output is stored, and every later gate with the same key fails the same
+  check the same way, its run labelled `cached`. The remedy is one run with `REFCACHE=off`, which makes it again and
+  replaces the entry (or `make refcache-clean`). A hit says so: its `cached` line is followed by `refcache: a check of
+  build/<run> that fails below checks this cached run: REFCACHE=off makes it again`.
 - **A hit:** the image must still be there (the key names it by its Id). The entry's `MANIFEST` must be the key's and
   its files exactly its `SHA256SUMS`', or the run fails, naming the entry: it is never made in place of a bad one.
-  Then the outputs are copied into `build/<run>/`, the run's text is shown again, and the last line says `refcache:
+  Then the outputs are copied into `build/<run>/`, the run's text is shown again, and it says `refcache:
   build/<run> cached KEY`. The Makefile's checks against the `.sha256` files here run as after a made run.
 - **What a hit doesn't show:** that the image, gcc-ia16 and DOSBox-X still make the run. A gate that hits proves the
   port against outputs made earlier from the same inputs. So the gate at each milestone runs with `REFCACHE=off`,

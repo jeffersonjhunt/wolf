@@ -17,15 +17,20 @@
 # The run is given only its input folder, build/refin/<OUT's name>/ (#70): w/, mounted read-only at /w, holds
 # reference/ (less README.md and the committed .sha256 files), tools/ref/inside.sh and tools/data.md5; data/,
 # mounted read-only at /data, holds the game data files tools/data.md5 lists. OUT, mounted at /w/OUT, is the only
-# place it writes. So the run can read nothing that is not in its key.
+# place it writes. Its environment is one list, build/refin/<OUT's name>/env, given both to docker run and to the
+# key; and it has no network (--network none). So the run can read nothing, from the file system or the network,
+# that is not in its key.
 #
 # The reference cache (#70; reference/README.md, "The cache"): the key is the SHA-256 of tools/ref/refkey.sh's
-# MANIFEST of the input folder, REF, the image's Id, EXTRA, OO2REF_RUNS, OO2REF_DEMOS and this script. An entry,
+# MANIFEST of the input folder, REF, the image's Id, the container's environment (EXTRA, OO2REF_RUNS, OO2REF_DEMOS
+# and the rest) and this script. An entry,
 # ${XDG_CACHE_HOME:-~/.cache}/wolf-ref/<key>/, keeps OUT's files less WOLFREF.EXE, its map and run/ (files/), their
 # SHA256SUMS, the MANIFEST and the run's text (LOG). With an entry for the key, its MANIFEST must be the key's and its
 # files their SHA256SUMS', or this fails: it never runs in place of a bad entry. Then OUT is the entry's files, and
-# the run is not made. REFCACHE=off makes the run, and replaces the entry. Either way the last line says
-# "refcache: OUT cached KEY" or "refcache: OUT ran KEY". The newest six entries are kept.
+# the run is not made. REFCACHE=off makes the run, and replaces the entry. Either way it ends by saying
+# "refcache: OUT cached KEY" or "refcache: OUT ran KEY". The newest six entries are kept. An entry is stored when the
+# run ends well, before make's checks against reference/'s SHA-256s: a run that made a wrong output is stored, and
+# fails those checks again on every hit until a run with REFCACHE=off (or make refcache-clean).
 #
 # OUT must be under the worktree, relative to it, and is made from the game data, so it is under build/ and never
 # committed. Run it from the worktree's root; make goldens does, and then checks OUT against
@@ -60,8 +65,10 @@ wl6=$(sed -n 's/^[0-9a-f]\{32\} *[0-9]* *\([A-Z0-9]*\.WL6\)$/\1/p' tools/data.md
 [ -n "$wl6" ] || { echo "goldens: tools/data.md5 lists no files" >&2; exit 1; }
 for f in $wl6; do cp "$data/$f" "$in/data/"; done
 
-manifest=$(sh tools/ref/refkey.sh "$in" "$REF" "$imgid" "$EXTRA" "${OO2REF_RUNS-}" "${OO2REF_DEMOS-}" \
-  tools/ref/goldens.sh tools/ref/refkey.sh)
+# The container's environment: one list, for docker run and for the key alike. A variable the run needs goes here.
+printf '%s\n' HOME=/tmp "OO2REF_EXTRA=$EXTRA" "OO2REF_RUNS=${OO2REF_RUNS-}" "OO2REF_DEMOS=${OO2REF_DEMOS-}" \
+  SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy > "$in/env"
+manifest=$(sh tools/ref/refkey.sh "$in" "$REF" "$imgid" "$in/env" tools/ref/goldens.sh tools/ref/refkey.sh)
 key=$(printf '%s\n' "$manifest" | sha256sum | cut -c1-64)
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/wolf-ref
 entry=$cache/$key
@@ -78,14 +85,14 @@ if [ "${REFCACHE-}" != off ] && [ -d "$entry" ]; then
   touch "$entry"
   cat "$entry/LOG"
   echo "refcache: $OUT cached $key"
+  echo "refcache: a check of $OUT that fails below checks this cached run: REFCACHE=off makes it again"
   exit 0
 fi
 
 git archive --format=tar "$REF" > "$OUT/wolf3d.tar"
 host () { case "$1" in "$HOME"/workspace/*) if command -v hostpath >/dev/null; then hostpath "$1"; return; fi;; esac; echo "$1"; }
 st=0
-docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  -e OO2REF_EXTRA="$EXTRA" -e OO2REF_RUNS="${OO2REF_RUNS-}" -e OO2REF_DEMOS="${OO2REF_DEMOS-}" -e SDL_VIDEODRIVER=dummy -e SDL_AUDIODRIVER=dummy \
+docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" --env-file "$in/env" \
   -v "$(host "$here/$in/w"):/w:ro" -v "$(host "$here/$OUT"):/w/$OUT" -v "$(host "$here/$in/data"):/data:ro" -w /w \
   "$img" sh tools/ref/inside.sh "$OUT" > "$in/LOG" 2>&1 || st=$?
 cat "$in/LOG"
