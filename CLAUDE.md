@@ -91,9 +91,9 @@ problem it has already solved.
   W6's first (issue 15: the owner's decision 4 on its plan, "as recommended on all nine"). `make clean test` alone is
   not the gate: since W4 the demos' check fails without `make goldens`' output
   ([docs/BUILD.md](docs/BUILD.md#the-test)).
-  - **Its whole time:** 20 min 57 s on a gate host for W6's `DrawScaleds` pull request (issue 15, 2026-12-27), with
-    `make test`'s cast test at 250 views and its `DrawScaleds` sections (20 min 8 s before them, W6's `CalcHeight` pull
-    request). That is the run's own clock, from `date` at the start and the end of the command in the host's container:
+  - **Its whole time:** 18 min 35 s on a gate host for the card test trim's pull request (issue 66, 2026-12-28),
+    with `make test`'s cast test at 64 random views and the in-view compares in the timed views only (20 min 45 s
+    before it, with 250 views, the data-bank pull request; the cast test 171 s of the card's time, against 487 s). That is the run's own clock, from `date` at the start and the end of the command in the host's container:
     the `time start` and `time end` lines that the command in "How it is sent" (below) prints into LOG. So the copy to
     the host and the wait for a free one are not in it. W5's first pull request took 15 min 33 s by the clock outside
     the run (issue 14), before W6's frames and cast tests. **Its budget is 25 minutes** (the owner, 2026-12-27, issue
