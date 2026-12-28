@@ -79,9 +79,17 @@ problem it has already solved.
 ## What verify means here
 
 - **The emulator is the target.** The host build proves only the C.
-- **Prove each new check can fail:** plant a fault, see the test catch it, then take the fault out. Must-fail cases
-  and pinned sizes, counts or times are not committed. Speed is reported on the issue and in the pull request, never
-  pinned.
+- **Every added test says what it guards,** by the sdlc skill's line (`references/testing.md`, "Every added test says
+  what it guards"): `test: <name> | guards: <the failure it would catch> | plausible: <yes, and how; or no> | gate:
+  <what it adds>`, in the plan, the brief, any review finding that asks for a test, and the pull request, which lists
+  the lines with how each test was seen to fail. "plausible: no" is a test that is not written.
+- **Plant a fault only where reading the test doesn't show it can fail** (the skill's "Mutants and negative tests:
+  rarely"): then plant it, see the test catch it, and take the fault out; where a plant is skipped, say so and why.
+  Must-fail cases and pinned sizes, counts or times are not committed. Speed is reported on the issue and in the pull
+  request, never pinned. The owner, 2026-12-27, on issue 15: "do all these tests meet the test guidance as described
+  by the SDLC? It's starting to look like test creep."; and on issue 66 (comment 10425), 2026-12-28, to the test
+  audit's decision 2, which narrowed this rule from a plant for every new check: "as recommended on all four, start
+  the card test trim".
 - **A pixel test that compares nothing fails.** Check that the sampled points differ in colour.
 - **No wall-clock time in a test** (oocs `AGENTS.md`). Compare content, never dates.
 - **The gate,** once at a branch's end, before claiming a unit: `make clean`, then
