@@ -22,11 +22,16 @@ make goldens GATE="~/.config/sdlc/tools/gate.sh build/goldens.log"
    packages are amd64 only, so on an arm64 host it runs under the container runtime's emulation; the runs are
    deterministic in cycles, so that can't change a result. The run's log starts with the versions of the key
    packages (gcc-ia16, binutils, libi86, newlib, DOSBox-X) as a record;
-3. in the container, applies oo2ref.patch, builds WOLFREF.EXE ([Makefile](Makefile)), and plays the four demos in
-   DOSBox-X ([dosbox.conf](dosbox.conf)) with the game data from `private/`;
-4. leaves in `build/goldens/`: `GOLDEN.TXT` (the checksums), `TABLES.BIN` (below), `WOLFREF.EXE` and its map, and
-   `OUT.TXT`, the program's text;
-5. checks `GOLDEN.TXT` and `TABLES.BIN` against [goldens.sha256](goldens.sha256), and that TABLES.BIN is whole and
+3. gives the run its input folder, `build/refin/goldens/`, and nothing else of the worktree: this folder (less this
+   README and the `.sha256` files), `tools/ref/inside.sh` and `tools/data.md5`, mounted read-only at `/w`, and the
+   game data files `tools/data.md5` lists, from `private/`, read-only at `/data`. The run writes only to
+   `build/goldens/`. A run whose key is in the reference cache is not made: its outputs come from the cache
+   ([below](#the-cache));
+4. in the container, applies oo2ref.patch, builds WOLFREF.EXE ([Makefile](Makefile)), and plays the four demos in
+   DOSBox-X ([dosbox.conf](dosbox.conf)) with the game data;
+5. leaves in `build/goldens/`: `GOLDEN.TXT` (the checksums), `TABLES.BIN` (below), `WOLFREF.EXE` and its map, and
+   `OUT.TXT`, the program's text (from the cache: all but the program, its map and `run/`);
+6. checks `GOLDEN.TXT` and `TABLES.BIN` against [goldens.sha256](goldens.sha256), and that TABLES.BIN is whole and
    at the demos' view size ([../tools/ref/tables.py](../tools/ref/tables.py)).
 
 Everything in `build/goldens/` is made from the game data and is never committed; only the SHA-256s are. The
@@ -70,6 +75,37 @@ gunzip -c wolf-ref-<hash>.tar.gz | docker load      # loads wolf-ref:<hash>; mak
 ```
 
 A change to the Dockerfile gives a new hash, a new image and a new saved copy.
+
+## The cache
+
+Every run of [../tools/ref/goldens.sh](../tools/ref/goldens.sh) (`make goldens`, `golddump`, `refshots`, `refframes`
+and `timing`) has a key (issue 70): the SHA-256 of a MANIFEST ([../tools/ref/refkey.sh](../tools/ref/refkey.sh)) of
+the tree REF names, the image's Docker Id (not its tag), the container's whole environment (one list, given both
+to `docker run --env-file` and to the key: the run's flags, `OO2REF_RUNS`, `OO2REF_DEMOS` and the rest),
+goldens.sh's and refkey.sh's own SHA-256s, and the SHA-256 and path of every file in the run's input folder, the
+game data's included. The run is given that folder only, read-only, and no network (`--network none`), so it can
+read nothing, from the file system or the network, that the key leaves out: a file it needs and isn't given fails
+the run. `make hostunit` checks that a change to any of these changes the key
+([../test/host/refkeytest.sh](../test/host/refkeytest.sh)).
+
+- **An entry,** `${XDG_CACHE_HOME:-~/.cache}/wolf-ref/<key>/` (the folder mode 700): the run's outputs less
+  WOLFREF.EXE, its map and `run/` (`files/`), their `SHA256SUMS`, the `MANIFEST` and the run's text (`LOG`). It is
+  made from the game data, so it is as private as `build/`: never committed, published or put on a card. It is
+  written whole in a folder of its own and then renamed into place. The newest six entries are kept.
+- **When an entry is stored:** when the run ends well (`exit 0`), before the Makefile's checks against the `.sha256`
+  files here. So a run that made a wrong output is stored, and every later gate with the same key fails the same
+  check the same way, its run labelled `cached`. The remedy is one run with `REFCACHE=off`, which makes it again and
+  replaces the entry (or `make refcache-clean`). A hit says so: its `cached` line is followed by `refcache: a check of
+  build/<run> that fails below checks this cached run: REFCACHE=off makes it again`.
+- **A hit:** the image must still be there (the key names it by its Id). The entry's `MANIFEST` must be the key's and
+  its files exactly its `SHA256SUMS`', or the run fails, naming the entry: it is never made in place of a bad one.
+  Then the outputs are copied into `build/<run>/`, the run's text is shown again, and it says `refcache:
+  build/<run> cached KEY`. The Makefile's checks against the `.sha256` files here run as after a made run.
+- **What a hit doesn't show:** that the image, gcc-ia16 and DOSBox-X still make the run. A gate that hits proves the
+  port against outputs made earlier from the same inputs. So the gate at each milestone runs with `REFCACHE=off`,
+  which makes every run again and replaces its entry (`ran KEY`), and so does the pull request that closes issue
+  52. Nor does it check GOLDEN.BIN against anything but its entry, as a made run doesn't either.
+- **Cleaning:** `make refcache-clean` empties it; deleting it, or a gate host's root folder, is always safe.
 
 ## TABLES.BIN
 

@@ -38,6 +38,11 @@
 #   make refframes  the reference again with OO2REF_FRAMES, into build/refframes/: id's own renderer draws every frame
 #                   of demo 0, each frame's view kept as its CRC-32 (the first whole), checked against
 #                   reference/frames.sha256, for make hosttest. GATE as for make test
+#                   These four, and make timing, run tools/ref/goldens.sh, which takes a run's outputs from the
+#                   reference cache (~/.cache/wolf-ref) when the run's key, the whole of its inputs, is unchanged, and
+#                   says "refcache: OUT cached KEY" or "ran KEY". Their checks against the SHA-256s run either way.
+#                   REFCACHE=off makes the runs again and replaces their entries (reference/README.md, "The cache")
+#   make refcache-clean  empties the reference cache (make clean leaves it)
 #   make atanref    the reference's own atan2 at the directions nearest id's aiming thresholds, against the port's
 #                   integer one (tools/mkatan.py, src/port/atan2.c). GATE as for make test
 #   make hostunit   the host build's unit tests, each against its reference, and demo 0's step 0 against the golden,
@@ -51,7 +56,7 @@
 #                   of lost bits that tools/oocheck/reviewed.txt doesn't account for (tools/oocheck.py)
 #   make enumcheck  oocc and the host compiler agree on the size and signedness of each of id's enum types
 #                   (tools/enumcheck.py)
-#   make clean
+#   make clean      removes build/ (the reference cache stays: make refcache-clean)
 #
 # The card carries the game data: it is for testing only, never published or released (CLAUDE.md).
 
@@ -70,6 +75,8 @@ NAME   := WOLF3D
 B      := build
 DATA   := private
 GATE   ?=
+# make REFCACHE=off: the reference's runs are made again, not taken from the cache (tools/ref/goldens.sh)
+export REFCACHE
 
 # id's files both builds compile (the others, ID_MM, ID_PM, ID_VL, ID_IN, ID_SD and the .ASM files, are the
 # machine's, replaced: below; ID_VH is id's from W5, #14, with its inline assembly in C), and the host build's folder
@@ -327,7 +334,7 @@ goldens: $(GOLDENS)/GOLDEN.TXT
 	cd $(GOLDENS) && sha256sum -c $(CURDIR)/reference/goldens.sha256
 	python3 -I tools/ref/tables.py check $(GOLDENS)/TABLES.BIN
 
-$(GOLDENS)/GOLDEN.TXT: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
+$(GOLDENS)/GOLDEN.TXT: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/ref/refkey.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDENS)
 
@@ -419,7 +426,7 @@ timing: $(TIMING)/TIMING.BIN
 	cd $(TIMING) && sha256sum -c $(CURDIR)/reference/goldens.sha256
 	python3 -I tools/ref/timing.py $(TIMING)/TIMING.BIN
 
-$(TIMING)/TIMING.BIN: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
+$(TIMING)/TIMING.BIN: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/ref/refkey.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(TIMING) -DOO2REF_TIMING
 
@@ -442,7 +449,7 @@ refshots: $(REFSHOTS)/.done
 	cd $(REFSHOTS) && sha256sum -c $(CURDIR)/reference/shots.sha256
 	@$(refshots-pinned)
 
-$(REFSHOTS)/.done: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) \
+$(REFSHOTS)/.done: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/ref/refkey.sh tools/data.md5 $(APPDATA) $(CONFIG) \
 		$(addprefix test/,$(addsuffix .test,$(SHOTRUNS))) Makefile | $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	OO2REF_RUNS="$(REFRUNS)" $(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(REFSHOTS) -DOO2REF_SHOTS
@@ -462,7 +469,7 @@ refframes: $(REFFRAMES)/.done
 	cd $(REFFRAMES) && sha256sum -c $(CURDIR)/reference/frames.sha256
 	@$(refframes-pinned)
 
-$(REFFRAMES)/.done: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) Makefile | $(B)
+$(REFFRAMES)/.done: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/ref/refkey.sh tools/data.md5 $(APPDATA) $(CONFIG) Makefile | $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	OO2REF_DEMOS=1 $(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(REFFRAMES) -DOO2REF_FRAMES
 	touch $@
@@ -474,7 +481,7 @@ GOLDDUMP := $(B)/golddump
 golddump: $(GOLDDUMP)/GOLDEN.BIN
 	cd $(GOLDDUMP) && sha256sum -c $(CURDIR)/reference/goldens.sha256
 
-$(GOLDDUMP)/GOLDEN.BIN: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
+$(GOLDDUMP)/GOLDEN.BIN: $(REFSRC) tools/ref/goldens.sh tools/ref/inside.sh tools/ref/refkey.sh tools/data.md5 $(APPDATA) $(CONFIG) | $(B)
 	python3 -I tools/wl6data.py check $(DATA)
 	$(GATE) tools/ref/goldens.sh $$(cat reference/REF) $(GOLDDUMP) -DOO2REF_GOLDEN_DUMP
 
@@ -524,6 +531,7 @@ hostunit: $(HB)/wolf3d $(HB)/wolf3d-plain $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN $(HB)
 	python3 -I test/host/hufftest.py $(DATA)/VGAHEAD.WL6 $(DATA)/VGAGRAPH.WL6 $(DATA)/VGADICT.WL6 $(HB)/huff.bin
 	python3 -I test/host/rndtest.py $(HB)/gen/rndtable.c reference/id_us_a.S
 	python3 -I test/host/oo2linktest.py tools/oo2link.py
+	sh test/host/refkeytest.sh tools/ref/refkey.sh
 	git show $$(cat reference/REF):WOLFSRC/WL_INTER.C > $(HB)/WL_INTER.orig
 	python3 -I test/host/partimes.py $(HB)/WL_INTER.orig wolf3d/WOLFSRC/WL_INTER.C
 	$(hostrun-dir)
@@ -634,4 +642,9 @@ enumcheck: $(ENB)/enums.c $(OOB)/shim/.done $(SDKDEP) | sdk
 clean:
 	rm -rf $(B)
 
-.PHONY: all sdk data card run test goldens timing golddump refshots refframes atanref host hostunit hosttest audit16 oocheck enumcheck clean
+# The reference cache (#70; reference/README.md, "The cache"): make clean leaves it, and this empties it.
+refcache-clean:
+	rm -rf $${XDG_CACHE_HOME:-$$HOME/.cache}/wolf-ref
+
+.PHONY: all sdk data card run test goldens timing golddump refshots refframes atanref host hostunit hosttest audit16 oocheck enumcheck clean \
+	refcache-clean

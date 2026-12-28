@@ -99,20 +99,29 @@ problem it has already solved.
   W6's first (issue 15: the owner's decision 4 on its plan, "as recommended on all nine"). `make clean test` alone is
   not the gate: since W4 the demos' check fails without `make goldens`' output
   ([docs/BUILD.md](docs/BUILD.md#the-test)).
-  - **Its whole time:** 18 min 35 s on a gate host for the card test trim's pull request (issue 66, 2026-12-28),
+  - **Its whole time:** 5 min 33 s on a gate host when the reference cache hits, and 18 min 35 s when it misses and
+    makes the reference's four runs (782 s of it), both on one host for the cache's pull request (issue 70,
+    2026-12-28). Before the cache: 18 min 35 s for the card test trim's pull request (issue 66, 2026-12-28),
     with `make test`'s cast test at 64 random views and the in-view compares in the timed views only (20 min 45 s
-    before it, with 250 views, the data-bank pull request; the cast test 171 s of the card's time, against 487 s). That is the run's own clock, from `date` at the start and the end of the command in the host's container:
-    the `time start` and `time end` lines that the command in "How it is sent" (below) prints into LOG. So the copy to
+    before it, with 250 views, the data-bank pull request; the cast test 171 s of the card's time, against 487 s).
+    That is the run's own clock, from `date` at the start and the end of the command in the host's container: the
+    `time start` and `time end` lines that the command in "How it is sent" (below) prints into LOG. So the copy to
     the host and the wait for a free one are not in it. W5's first pull request took 15 min 33 s by the clock outside
     the run (issue 14), before W6's frames and cast tests. **Its budget is 25 minutes** (the owner, 2026-12-27, issue
     15): a pull request whose tests would take the gate past it stops for the owner.
-  - `make clean` removes `build/`, so the gate always makes the reference's four runs again.
+  - `make clean` removes `build/`, but not the reference cache (issue 70;
+    [reference/README.md](reference/README.md#the-cache)): the reference's four runs are taken from
+    `~/.cache/wolf-ref` when a run's key, the whole of what the run is given, is unchanged, and are made again, and
+    stored, when it isn't. Each run's `refcache:` line in LOG says which: `refcache: build/<run> cached KEY` or `ran
+    KEY`. Every check against `reference/`'s SHA-256s runs either way. `REFCACHE=off` makes them again: the gate at
+    each milestone, and the pull request that closes issue 52, run with it ("How it is sent", below, has the form),
+    and their reports say so.
 - **Before the gate, which targets a changed path needs** (the Makefile's prerequisites; issue 8 promised this map):
-  - `reference/` (but `README.md`), `tools/ref/goldens.sh` and `inside.sh`, `tools/data.md5`: `goldens golddump
-    refshots refframes`, then `hosttest oocheck test`: they compare with the runs, and both builds compile `reference/`'s
-    checksums.
+  - `reference/` (but `README.md`), `tools/ref/goldens.sh`, `inside.sh` and `refkey.sh`, `tools/data.md5`:
+    `goldens golddump refshots refframes`, then `hosttest oocheck test`: they compare with the runs, and both builds
+    compile `reference/`'s checksums. `refkey.sh` also `hostunit`.
     Nothing else makes the reference's runs again: they are built from the tree `reference/REF` names, never from
-    the working tree.
+    the working tree, and each such change is a new key, so a miss of the cache.
   - `wolf3d/WOLFSRC/` (id's files): `hosttest oocheck enumcheck audit16 test`.
   - `src/port/`: `hosttest oocheck test`; `enumcheck` too for `borland.h`.
   - `src/host/`: `hosttest test`. `src/oo2/`: `oocheck test`.
@@ -126,7 +135,8 @@ problem it has already solved.
     `tools/enumcheck.py`: `enumcheck`. `tools/ref/golddiff.py`, `tools/ref/tables.py`: `hosttest`.
   - `Makefile`, or a new SDK: the gate. Documents only: nothing.
   - `hosttest` runs `hostunit` first; `hostunit`, `hosttest` and `test` need `build/goldens/` and `hosttest`
-    `build/golddump/`, `build/refshots/` and `build/refframes/`, and fail if they are missing or older than their inputs.
+    `build/golddump/`, `build/refshots/` and `build/refframes/`, and fail if they are missing or older than their
+    inputs.
 - **Long card runs are done by hand, at milestones,** and `make test` keeps the short case (E1M1 at load and a tic,
   demo 0, and the cast test's first 64 random views and its push-wall and door views): every map (`-oolevel all` in
   `test/level.test`), all four demos (`-oodemos 4` in `test/demos.test`) and all 1,000 of the cast test's random
@@ -185,6 +195,16 @@ setup.accepted: 2026-12-25
             make goldens golddump refshots refframes host hostunit hosttest oocheck enumcheck audit16 test;
             e=\$?; echo time end \$(date -u +%T); exit \$e"
     ```
+    - **At a milestone** (and in the pull request that closes issue 52), the reference's runs are made again, not
+      taken from the cache: the same command, with `REFCACHE=off` exported beside `OO2SDK`, so that every make in it
+      sees it (issue 70, review R5):
+      ```
+          sh -c "echo time start \$(date -u +%T) && export OO2SDK=$SDK REFCACHE=off && make clean &&
+              make goldens golddump refshots refframes host hostunit hosttest oocheck enumcheck audit16 test;
+              e=\$?; echo time end \$(date -u +%T); exit \$e"
+      ```
+      Its LOG must show `ran` on all four `refcache:` lines: `grep -c 'refcache: .* ran ' LOG` gives 4. A `cached`
+      line there means the milestone's gate did not make the runs.
     - **LOG** comes back here and ends with `exit N`; its `gate.sh: on ...` line says which host ran it. **`exit 2`
       from the tool means the run did not run** (no host freed within the wait, or a copy failed), not that a test
       failed: read LOG's last lines, and send it again. make's own failure is status 2 as well, so tell them apart
@@ -196,6 +216,9 @@ setup.accepted: 2026-12-25
       that. `OO2SDK` is set in the command: nothing else of this environment goes to the host.
     - **The host keeps its own `build/`:** it is never copied, so `make clean` is in the command, and the host's card
       stays there. The card for `images/` is made here with `make card`, at the same commit.
+    - **The host keeps its reference cache** in `~/.cache/wolf-ref` under the tool's root folder, which the tool
+      keeps between runs and never copies over. Never `--sync` it. Each host has its own, so the first gate on each
+      host after the reference's inputs change makes the runs. A timed pair that must hit names its host.
     - **The reference's image** is built on the host from `reference/Dockerfile` the first time, which fails when the
       gcc-ia16 PPA no longer carries a pinned package (issue 14). Until issue 52 is done, the built image is copied to
       the host (`docker save | ssh … docker load`), and the reference's scripts then use it instead of building
