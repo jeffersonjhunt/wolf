@@ -1,16 +1,18 @@
 # W6 (#15, the owner's decision 2 on its plan): the card boots, WOLF3D starts from its bundle on WOLF:, starts OOGS
 # and runs id's start-up, then -oocasttest compares the ray cast's 65816 assembly (src/oo2/cast816.s) with its C
-# reference (src/port/raycast.c) over 250 of S1's random views at four widths and 8 fixed views of the push wall, as
-# src/oo2/casttest.c says, after its arithmetic section, which compares the assembly's CalcHeight, FixedByFrac and
-# divide with their C at their edges and at random; then its stack's deepest use. At a milestone, by hand (the owner's decision on review F3 on
-# #15), "-oocasttest 250" below is changed to "-oocasttest 1000", all of S1's random views. It passes on its pass line and the stack's report. Any difference, a compare of nothing or
+# reference (src/port/raycast.c) over 64 of S1's random views at four widths, 8 fixed views of the push wall and 2 of
+# doors, as src/oo2/casttest.c says, after its arithmetic section, which compares the assembly's CalcHeight,
+# FixedByFrac and divide with their C at their edges and at random; then its stack's deepest use. 64 is the owner's
+# decision 1 on the test audit (#66, comment 10425; 250 before, review F3 on #15). At a milestone, by hand,
+# "-oocasttest 64" below is changed to "-oocasttest 1000", all of S1's random views. It passes on its pass line and
+# the stack's report. Any difference, a compare of nothing or
 # results that don't vary print "wolf: FAIL", which fails the test, as does a stack that overflowed.
 fail wolf: FAIL
 fail stack: overflow
 # COM1's prompt, then the screen's: the card's Startup makes WOLF: current, where WOLF3D.APP is
 wait SYSTEM:/>
 wait-screen WOLF:/>
-usb WOLF3D -oocasttest 250\r
+usb WOLF3D -oocasttest 64\r
 wait wolf: OOGS
 # the pass line, by its last words, so that oo2-test keeps it whole in the transcript
 wait 0 differ: pass

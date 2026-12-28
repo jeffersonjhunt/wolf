@@ -13,13 +13,16 @@
  * The views are S1's (spikes/raycast/main.c), from its seed: its map, a 4 x 4 grid of rooms with 40 wall types,
  * pillars, a push wall, and an opening in each wall between rooms, a gap or one of id's doors (every lock type),
  * with id's door-side flag beside each; then N of its 1,000 random views (N is 1 to 1,000: make test's
- * test/cast.test gives 250, and all 1,000 are run by hand at milestones, the owner's decision on review F3 on #15),
+ * test/cast.test gives 64, and all 1,000 are run by hand at milestones: the owner's decision 1 on the test audit,
+ * #66, comment 10425, which took make test's from 250, the decision on review F3 on #15),
  * each with every door closed, open or part open at random,
  * the push wall at a random pwallpos, and the player in a random empty tile at a random angle (one in eight
  * anywhere in a tile, often on its edge or centre). The views take turns at widths 320, 256, 240 (id's default) and
  * 160. After them come 8 fixed views of the push wall, made here (fixedview): the player 3 tiles south, north, west
  * and east of it, facing it 10 degrees to either side of square, at pwallpos 16 and 48, every door shut, so that its
- * two faces are hit in all four quadrants and some rays pass it, which the first 250 random views don't reach. id's
+ * two faces are hit in all four quadrants and some rays pass it, which make test's random views don't reach; then 2
+ * of shut doors, a vertical one from the east facing 170 degrees and a horizontal one from the south facing 100, so
+ * that each kind of door is hit at angles 90 to 180, which make test's 64 random views don't reach (#66). id's
  * WallRefresh's set-up comes first, as in play; then for each view:
  * - the C, then the assembly, column by column (first to first + 1), from the same state: after each column,
  *   everything the cast and id's Hit routines leave is compared: pixx, angle, the tile steps, the steps, the tiles,
@@ -27,8 +30,10 @@
  *   state carried to the next column and frame (lastside, lastintercept, lasttilehit);
  * - then, after WallRefresh's last ScalePost, the posts (each as OO2_DrawPost is given it: its column, width,
  *   height and texture column), spotvis, and wallheight across the view;
- * - and for the views of one group of four in sixteen (18 of make test's 258 views, 64 of 1,008), the whole view in one
- *   call, the C's and the assembly's, each timed and each compared with the columns' results as above.
+ * - and for the views of one group of four in sixteen (the timed views: 8 of make test's 74 views, 64 of 1,010), the
+ *   whole view in one call, the C's and the assembly's, each timed and each compared with the columns' results as
+ *   above; and in them, after each of the assembly's columns, CalcHeight against CalcHeightC (below), and the draw
+ *   sections' in-view compares (src/oo2/drawtest.c). Only in these views since the audit (#66, decision 1).
  * Before each cast, the globals the cast writes are set to a pattern, so a store the assembly misses can't pass by
  * holding what the column before left. The state carried from frame to frame goes on from view to view, as in play:
  * each view starts from the C's.
@@ -51,22 +56,25 @@
  * 2,500 random views with the width's heightnumerator, one in eight with a random one. On the card CalcHeightC
  * calls the assembly's FixedByFrac and OO2_IDiv, each compared on its own here, so its compare checks CalcHeight's
  * own steps around them: the intercepts less the view, the difference, the mindist clamp, nx >> 8 and the divide's
- * hand-over. Then in every view, after each of the assembly's columns, CalcHeight against CalcHeightC from what the
- * column left.
+ * hand-over. Then in the timed views, after each of the assembly's columns, CalcHeight against CalcHeightC from
+ * what the column left.
  * The assembly counts its own paths (cast816.s's oo2_divfast and the others): OO2_IDiv's own divide and its
  * hand-over to the C, and CalcHeight's calls, its clamp and its divides handed to the C. In the arithmetic each
- * count must be what the inputs mean (the test's own reckoning of each case), each path must be taken and, where
- * both sides must occur, not always. In the views the counts are a record: S1's views never bring the player within
+ * path must be taken and, where both sides must occur, not always (until the audit, #66, each count had to equal
+ * the test's own reckoning of the inputs too). In the views the counts are a record: S1's views never bring the player within
  * mindist of a wall, nor a divide the assembly hands to the C, so only the arithmetic's edges take those. It fails
  * too if a kind's results never vary:
  *
  *     wolf: casttest arithmetic: F FixedByFrac, D divides (A by the assembly's, C by the C's), H CalcHeight (K
- *           clamped, L by the C's divide), and N columns' CalcHeight, against the C's; the assembly's own counts
- *           the same; in the views CalcHeight V, clamped W, by the C's divide X
+ *           clamped, L by the C's divide), and N columns' CalcHeight, against the C's; in the views CalcHeight V,
+ *           clamped W, by the C's divide X
+ *
+ * where A, C, K and L are the assembly's own counts, and the rest the compares
  *
  * DrawScaleds's steps and ThreeDRefresh's clear are cast816.s's too (OO2_Transform, OO2_SeenNear, OO2_NextStatic,
  * OO2_Farthest and OO2_ClearSpotvis: the owner's decisions on the plan in comment 9959 on #15). Their sections are
- * src/oo2/drawtest.c's, in this run: before the map is made, then after the C's cast of each view, from its spotvis;
+ * src/oo2/drawtest.c's, in this run: before the map is made, then after the C's cast of each timed view, from its
+ * spotvis;
  * their check fails this test too, and their record is the "wolf: casttest draw: ..." line.
  */
 #include <stdio.h>
@@ -86,7 +94,7 @@ extern fixed	viewx, viewy, viewcos, viewsin, mindist;
 extern long		heightnumerator;
 
 #define MAXVIEWS	1000u	/* S1's random views: make test runs the first CASTVIEWS of them (test/cast.test) */
-#define NFIXED	8		/* the push wall's views, after them */
+#define NFIXED	10		/* the push wall's 8 views, then 2 of doors, after them */
 #define SEED	0x5317A11Dul
 #define NWIDTHS	4
 #define PWALLX	40
@@ -139,7 +147,7 @@ static uint32_t			last;
 static uint16_t			changed;
 static uint16_t			view, nviews;
 static uint32_t			ar;					/* the arithmetic's own xorshift: the views' stay S1's */
-static unsigned long	nfbf, nfast, nslow, nheight, nclamped, nhcdiv, ncolheights;
+static unsigned long	nfbf, ndiv, nheight, ncolheights;
 static unsigned long	adivfast, adivc, ahcalls, ahclamp, ahcdiv;	/* the assembly's own counts, in the arithmetic */
 /* What the assembly counts, of its own paths (src/oo2/cast816.s) */
 extern unsigned long	oo2_divfast, oo2_divc, oo2_hcalls, oo2_hclamp, oo2_hcdiv;
@@ -285,6 +293,14 @@ static void fixedview (uint16_t k)
 
 	for (d = 0; d < ndoors; d++)
 		doorposition[d] = 0;
+	if (k >= 8)		/* a shut door ahead, to the west of north: the vertical door at (16, 8), the horizontal at (24, 16) */
+	{
+		pwallpos = 16;
+		vpx = (fixed)((k == 8 ? 19ul : 24ul) << 16 | 0x8000u);
+		vpy = (fixed)((k == 8 ? 8ul : 19ul) << 16 | 0x8000u);
+		pangle = k == 8 ? 170 : 100;
+		return;
+	}
 	pwallpos = k & 1 ? 48 : 16;
 	vpx = (fixed)((uint32_t)(uint16_t)fx[f] << 16 | 0x8000u);
 	vpy = (fixed)((uint32_t)(uint16_t)fy[f] << 16 | 0x8000u);
@@ -485,8 +501,9 @@ static void colheight (uint16_t x)
 		colvary = true;
 }
 
-/* The view column by column, by the C or the assembly, from the view's start */
-static void bycolumn (boolean byasm)
+/* The view column by column, by the C or the assembly, from the view's start; in the timed views (heights), with
+   CalcHeight against CalcHeightC after each of the assembly's columns */
+static void bycolumn (boolean byasm, boolean heights)
 {
 	uint16_t	x;
 	struct col	a;
@@ -501,7 +518,8 @@ static void bycolumn (boolean byasm)
 			OO2_CastRays (x, x + 1);
 			record (&a, x);
 			comparecol (&a, &colc[x], x);
-			colheight (x);
+			if (heights)
+				colheight (x);
 		}
 		else
 		{
@@ -598,11 +616,7 @@ static void adiv (int32_t n, int16_t d)
 	compared++;
 	if (x != c)
 		adiff ("OO2_IDiv", (uint32_t)n, (uint16_t)d, x, c);
-	if (n >= 0 && d > 0 && (uint16_t)((uint32_t)n >> 16) < (uint16_t)d)
-		nfast++;				/* the assembly's own divide's */
-	else
-		nslow++;				/* the C's, by the assembly */
-	if (!(nfast + nslow - 1))
+	if (!ndiv++)
 		divfirst = c;
 	else if (c != divfirst)
 		divvary = true;
@@ -621,9 +635,6 @@ static void aheight (fixed vx, fixed vy, fixed vc, fixed vs, fixed gx, fixed gy,
 	d = (int16_t)(nx >> 8);
 	if (!d)
 		return;					/* a divide by 0: never in the game, a Quit in the C */
-	nclamped += clamp;			/* what the assembly's own counts must be */
-	if (!(hn >= 0 && d > 0 && (uint16_t)((uint32_t)hn >> 16) < (uint16_t)d))
-		nhcdiv++;
 	viewx = vx, viewy = vy, viewcos = vc, viewsin = vs, heightnumerator = hn;
 	xintercept = vx + gx, yintercept = vy + gy;
 	a = (int16_t)CalcHeight ();
@@ -772,7 +783,7 @@ int OO2_CastTest (uint16_t nrandom)
 		keep (start);
 
 		posts = postc, nposts = &npostc, npostc = 0;
-		bycolumn (false);
+		bycolumn (false, false);
 		record (&colc[MAXVIEWWIDTH], viewwidth - 1);
 		memcpy (visc, spotvis, MAPSIZE * MAPSIZE);
 		keep (endc);
@@ -780,7 +791,7 @@ int OO2_CastTest (uint16_t nrandom)
 		OO2_DrawTestView (view);
 
 		posts = posta, nposts = &nposta, nposta = 0;
-		bycolumn (true);
+		bycolumn (true, view / NWIDTHS % 16 == 0);
 		compareview ("posts, the assembly's columns'");
 
 		if (view / NWIDTHS % 16 == 0)
@@ -810,13 +821,6 @@ int OO2_CastTest (uint16_t nrandom)
 				printf ("wolf: casttest: the C never took the route of %s\n", routename (k));
 				ok = false;
 			}
-		if (adivfast != nfast || adivc != nslow || ahcalls != nheight || ahclamp != nclamped || ahcdiv != nhcdiv)
-		{
-			printf ("wolf: casttest: the assembly's own paths aren't the inputs': OO2_IDiv's divide %lu (%lu meant), "
-					"its hand-over %lu (%lu), CalcHeight's calls %lu (%lu), clamp %lu (%lu), the C's divide %lu (%lu)\n",
-					adivfast, nfast, adivc, nslow, ahcalls, nheight, ahclamp, nclamped, ahcdiv, nhcdiv);
-			ok = false;
-		}
 		if (!adivfast || !adivc || !ahcalls || !ahclamp || ahclamp == ahcalls || !ahcdiv || ahcdiv == ahcalls
 				|| !oo2_hcalls || !nfbf || !ncolheights)
 		{
@@ -825,11 +829,10 @@ int OO2_CastTest (uint16_t nrandom)
 					adivfast, adivc, ahcalls, ahclamp, ahcdiv, oo2_hcalls, oo2_hclamp);
 			ok = false;
 		}
-		if (!nfbf || !nfast || !nslow || !nheight || !nclamped || nclamped == nheight || !ncolheights)
+		if (!nfbf || !ndiv || !nheight || !ncolheights)
 		{
-			printf ("wolf: casttest: the arithmetic took too few of its paths: %lu FixedByFrac, %lu divides by the "
-					"assembly's and %lu by the C's, %lu CalcHeight of which %lu clamped, %lu by column\n", nfbf, nfast,
-					nslow, nheight, nclamped, ncolheights);
+			printf ("wolf: casttest: the arithmetic compared too little: %lu FixedByFrac, %lu divides, %lu CalcHeight,"
+					" %lu by column\n", nfbf, ndiv, nheight, ncolheights);
 			ok = false;
 		}
 		if (!fbfvary || !divvary || !heightvary || !colvary)
@@ -864,9 +867,8 @@ int OO2_CastTest (uint16_t nrandom)
 	}
 	printf ("wolf: casttest arithmetic: %lu FixedByFrac, %lu divides (%lu by the assembly's, %lu by the C's), "
 			"%lu CalcHeight (%lu clamped, %lu by the C's divide), and %lu columns' CalcHeight, against the C's; "
-			"the assembly's own counts the same; in the views CalcHeight %lu, clamped %lu, by the C's divide %lu\n",
-			nfbf, nfast + nslow, nfast, nslow, nheight, nclamped, nhcdiv, ncolheights, oo2_hcalls, oo2_hclamp,
-			oo2_hcdiv);
+			"in the views CalcHeight %lu, clamped %lu, by the C's divide %lu\n",
+			nfbf, ndiv, adivfast, adivc, nheight, ahclamp, ahcdiv, ncolheights, oo2_hcalls, oo2_hclamp, oo2_hcdiv);
 	OO2_DrawTestReport ();
 	printf ("wolf: casttest routes:");
 	for (k = 0; k < OO2_ROUTES; k++)
