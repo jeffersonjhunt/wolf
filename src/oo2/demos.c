@@ -17,10 +17,13 @@
  *   (oo2_polled, src/port/id_sd.c's pl_idle);
  * - logic is from there to OO2_Phase, just before ThreeDRefresh: PollControls' demo command, the doors, the push
  *   wall and each actor's DoActor;
- * - cast is from there to the golden hook: ThreeDRefresh, headless (the ray cast and DrawScaleds' visibility);
+ * - cast is from there to the golden hook: ThreeDRefresh, the ray cast, DrawScaleds and the drawing through G5, with
+ *   the frame's line, whose parts the view's record below gives (src/oo2/view.c);
  * - gather is writestep's gathering of the step's fields into its buffer, to OO2_GoldenGathered; crc is from there to
  *   OO2_GoldenLine, the CRC over the buffer (src/oo2/crc816.s) and the line's making; and line its printing;
  * - total is from step 1's start to the demo's end; the tics a second are 4 a step (DEMOTICS).
+ *
+ * and after it the 3D view's record, "wolf: view D frames N: ..." (src/oo2/view.c, OO2_ViewReport).
  *
  * With -oodump D S as well, step S of demo D's record (the bytes its checksum covers, with the actors' and doors'
  * counts first, as GOLDEN.BIN's) is printed after its line, in hex, for democheck to name the fields that differ:
@@ -47,7 +50,7 @@ int oo2_dumpdemo = -1, oo2_dumpstep = -1;	/* -oodump D S */
 
 enum {POLL, LOGIC, CAST, GATHER, CRC, LINE, PHASES};
 
-static int				demo, ending, timing, dumped;
+static int				demo, ending, timing, dumped, inside;
 static unsigned			step;
 static unsigned long	mark, start, acc[PHASES], all[PHASES + 1], allsteps;
 
@@ -106,6 +109,24 @@ static void dump (void)
 	dumped = 1;
 }
 
+/* A golden demo playing: its number, and the step its next golden line will have (reference/oo2ref_golden.c's
+   goldenstep: step 0's line is written at the demo's start, each later one after its step) */
+int OO2_DemoFrame (int *d, unsigned *s)
+{
+	if (!oo2_demos || !inside || !demoplayback)
+		return 0;
+	*d = demo;
+	*s = step + 1;
+	return 1;
+}
+
+/* Time the demo's record leaves out */
+void OO2_DemoHeld (unsigned long ms)
+{
+	mark += ms;
+	start += ms;
+}
+
 /* writestep's and the end's line (reference/oo2ref_golden.c) */
 void OO2_GoldenLine (const char *line)
 {
@@ -140,6 +161,8 @@ void OO2_GoldenBegin (int demonumber)
 	ending = timing = 0;
 	oo2ref_golden_begin (demonumber);
 	memset (acc, 0, sizeof acc);	/* from step 1 on */
+	OO2_ViewTimes ();
+	inside = 1;
 	start = mark = tm_ms ();
 	timing = 1;
 	oo2_polled = polled;
@@ -170,6 +193,8 @@ void OO2_GoldenEnd (void)
 	oo2ref_golden_end ();
 	sprintf (what, "demo %d", demo);
 	report (what, step, acc, total);
+	OO2_ViewReport (demo);
+	inside = 0;
 	for (p = 0; p < PHASES; p++)
 		all[p] += acc[p];
 	all[PHASES] += total;

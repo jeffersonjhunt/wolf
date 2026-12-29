@@ -106,6 +106,16 @@ byte *OO2_ScreenPixel (uint16_t ofs, uint16_t x, uint16_t y)
 	return OO2_Pixels (p) + (uint16_t)pixel;
 }
 
+unsigned OO2_ScreenPlace (uint16_t ofs, unsigned *x, unsigned *y)
+{
+	uint32_t	pixel;
+	unsigned	p = page (ofs, &pixel);
+
+	*x = (unsigned)(pixel % OO2_PITCH);
+	*y = (unsigned)(pixel / OO2_PITCH);
+	return p;
+}
+
 /* The same as a surface's x and y */
 static unsigned place (uint16_t ofs, unsigned x, unsigned y, unsigned *sx, unsigned *sy)
 {
@@ -336,6 +346,22 @@ void VL_SetScreen (int16_t crtc, int16_t pel)
 void OO2_ShowPage (unsigned ofs)
 {
 	VL_SetScreen ((int16_t)ofs, 0);
+}
+
+int oo2_frameshot;
+
+/* ThreeDRefresh's first frame of a golden demo, its view drawn (oo2port.h): its page shown, as the flip after the
+   fizzle will show it, and kept as shot 0 (W6, #15). The fizzle after it draws the same page's pixels onto the page
+   shown before, and the flip shows this one again, so nothing of the game's changes. */
+void OO2_FrameShot (void)
+{
+	unsigned	ofs = bufferofs - screenofs;
+
+	if (!oo2_frameshot || !oo2_demos || !demoplayback)
+		return;
+	oo2_frameshot = 0;
+	OO2_ShowPage (ofs);
+	OO2_Shot (0, OO2_ScreenPixel ((uint16_t)ofs, 0, 0), palette);
 }
 
 /*

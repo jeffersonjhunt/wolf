@@ -49,6 +49,11 @@ void OO2_DrawRun (int16_t x, uint16_t w, uint16_t h, const uint8_t *page, int16_
 {
 	if (t1 > 64 || t0 > t1)
 		OO2_Stop ("ScaleLine: a segment outside its column");
+	/* G5's condition on the card (W6, #15: review F1 on its first pull request): a column lies in one bank. There a
+	   page is at OO2_PAGEPAD + k * 4 KB in its bank, k 0 to OO2_BANKSLOTS - 1, so the column at page + top does for
+	   every k only if top is at least -OO2_PAGEPAD and the column ends by the bank's end from the last slot. */
+	if (top < -OO2_PAGEPAD || (long)top + 64 > 0x10000L - OO2_PAGEPAD - (OO2_BANKSLOTS - 1) * 4096L)
+		OO2_Stop ("ScaleLine: a run's column would leave its bank on the card");
 	for (; w; w--, x++)
 		drawcolumn (x, page + top, h, t0, t1);
 }
@@ -70,7 +75,10 @@ void OO2_ClearView (unsigned ceiling)
 	}
 }
 
+void OO2_Weapon (void) {}
+
 void OO2_Frame (void)
 {
 	oo2ref_frames_frame ();
+	OO2_FrameShot ();
 }

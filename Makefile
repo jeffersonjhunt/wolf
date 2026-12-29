@@ -280,9 +280,13 @@ LEVELTIMEOUT := $(if $(filter all,$(LEVEL)),900,300)
 # lines) took W4's run about 345 s of the card's time and 164 s of this computer's; 600 s is a bound with room for a
 # slower or busier machine, not a measure. At a milestone, by hand (the owner's decision 4 on #13), with "-oodemos 1"
 # changed to "-oodemos 4", make test plays all four (5,394 lines): about 2,260 s of the card's time and 1,050 s
-# here, so the bound is then 3,600 s, by the same rule (about three times).
-DEMOS     := $(shell sed -n 's/^usb WOLF3D -oodemos \([1-4]\)\\r$$/\1/p' test/demos.test)
-DEMOTIMEOUT := $(if $(filter 4,$(DEMOS)),3600,600)
+# here, so the bound is then 3,600 s, by the same rule (about three times). W6 (#15, the owner's decision 4 on its plan):
+# the card draws each frame through G5 and prints its CRC, "wolf: frame D F S CRC", which democheck compares with the
+# host's FRAMES.TXT, every frame; with -ooframeshot both keep demo 0's first frame as shot 0, compared in every pixel.
+# Demo 0 then took about 475 s of the card's time and 190 s of this computer's, so by the same rule the bound is
+# 900 s, and 5,400 s for all four.
+DEMOS     := $(shell sed -n 's/^usb WOLF3D -oodemos \([1-4]\) -ooframeshot\\r$$/\1/p' test/demos.test)
+DEMOTIMEOUT := $(if $(filter 4,$(DEMOS)),5400,900)
 # W5 (#14, the owner's decisions 9 to 11 on its plan): the screens' tests (SHOTRUNS). Each card runs id's attract
 # loop, or its help screens, and prints each of the first screens it shows, and holds some on its screen for the
 # test's pictures (-ooscreens N -ooshot I..., with -ookey I K or -oohelp: src/port/id_vl.c): test/screens.test the
@@ -301,19 +305,20 @@ test: $(B)/wolf.img test/wolf.test test/crc.test test/cast.test $(addprefix test
 		test/demos.test $(HB)/wolf3d $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN \
 		tools/cardcheck.py tools/sumcheck.py tools/screencheck.py tools/levelcheck.py tools/democheck.py tools/ref/golddiff.py
 	test -n "$(LEVEL)" || { echo "test: test/level.test types no 'WOLF3D -oolevel ...'"; exit 1; }
-	test -n "$(DEMOS)" || { echo "test: test/demos.test types no 'WOLF3D -oodemos N' (1 to 4)"; exit 1; }
+	test -n "$(DEMOS)" || { echo "test: test/demos.test types no 'WOLF3D -oodemos N -ooframeshot' (N 1 to 4)"; exit 1; }
 	test -n "$(CASTVIEWS)" || { echo "test: test/cast.test types no 'WOLF3D -oocasttest N' (1 to 1000)"; exit 1; }
 	for r in $(SHOTRUNS); do $(call testargs,$$r) | grep -q -- '-ooscreens .*-ooshot [0-9]' || \
 		{ echo "test: test/$$r.test types no 'WOLF3D ... -ooscreens N -ooshot I...'"; exit 1; }; done
 	rm -f $(B)/test.log $(B)/crc.log $(B)/cast.log $(addprefix $(B)/,$(addsuffix .log,$(SHOTRUNS))) $(B)/level.log $(B)/demos.log \
 		$(HOSTREADY)/ready.txt $(HOSTLEVEL)/level.txt $(HOSTDEMOS)/GOLDEN.TXT $(HOSTDEMOS)/GOLDEN.BIN $(B)/demos.txt \
+		$(HOSTDEMOS)/FRAMES.TXT $(HOSTDEMOS)/SHOT0.BIN \
 		$(addsuffix /SHOT*.BIN,$(addprefix $(HB)/,$(SHOTRUNS))) $(B)/shot*.ppm
 	for d in $(HOSTREADY) $(HOSTLEVEL) $(HOSTDEMOS) $(addprefix $(HB)/,$(SHOTRUNS)); do mkdir -p $$d && \
 		for f in $(APPDATA) $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN; do ln -sf $(CURDIR)/$$f $$d/ || exit 1; done && \
 		cp --remove-destination $(CONFIG) $$d/CONFIG.WL6 || exit 1; done
 	cd $(HOSTREADY) && ../wolf3d -oosums > ready.txt
 	cd $(HOSTLEVEL) && ../wolf3d -oolevel $(LEVEL) > level.txt
-	cd $(HOSTDEMOS) && ../wolf3d -oodemos $(DEMOS) > out.txt
+	cd $(HOSTDEMOS) && ../wolf3d -oodemos $(DEMOS) -ooframeshot > out.txt
 	for r in $(SHOTRUNS); do a=$$($(call testargs,$$r)) && test -n "$$a" && (cd $(HB)/$$r && ../wolf3d $$a > screens.txt) || exit 1; done
 	$(OO2SDK)/bin/oo2-test --timeout 600 --transcript $(B)/test.log $(B)/wolf.img test/wolf.test
 	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/test.log
@@ -336,6 +341,7 @@ test: $(B)/wolf.img test/wolf.test test/crc.test test/cast.test $(addprefix test
 	python3 -I tools/cardcheck.py $(HOSTREADY)/ready.txt $(B)/demos.log
 	python3 -I tools/democheck.py $(HOSTDEMOS) $(B)/demos.log $(B)/demos.txt $(B)/goldens/GOLDEN.TXT \
 		reference/goldens.sha256
+	python3 -I tools/screencheck.py shot "demo 0 frame 0" $(HOSTDEMOS)/SHOT0.BIN $(B)/shot-frame0.ppm
 
 # The golden reference: built from wolf3d/ as imported (the git tree reference/REF names), never from the working
 # tree, so later changes to id's code can't move the goldens. From the game data, checked first: build/ only.

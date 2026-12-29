@@ -3,8 +3,9 @@
  * plan section 2 on #11): each page is read on demand and kept, never purged; there is no EMS or XMS.
  *
  * A page is a 4 KB slot, and the slots are cut from blocks of 15 the platform gives (OO2_AllocBank: on the card
- * OODOS's mem_alloc, 240 pages from a bank's start; on the host the heap), so no page crosses a bank and none
- * ends at a bank's end, where a C pointer one past it would wrap to the bank's start. The card holds a few dozen
+ * OODOS's mem_alloc, 241 pages from a bank's start; on the host the heap), OO2_PAGEPAD bytes into the block, so no
+ * page crosses a bank, none ends at a bank's end, where a C pointer one past it would wrap to the bank's start, and
+ * no sprite's column, which starts up to 63 bytes before its page, leaves the bank (W6, #15: oo2port.h). The card holds a few dozen
  * of OODOS's memory runs for every page, not one a page. The host cuts its memory the same way.
  */
 #include "WL_DEF.H"
@@ -37,7 +38,7 @@ static memptr newslot (void)
 		oo2_pagebanks++;
 		slotsleft = SLOTS;
 	}
-	slot = bank + (SLOTS - slotsleft) * (uint16_t)PMPageSize;
+	slot = bank + OO2_PAGEPAD + (SLOTS - slotsleft) * (uint16_t)PMPageSize;
 	slotsleft--;
 	memset (slot,0,PMPageSize);
 	return slot;

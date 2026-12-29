@@ -126,7 +126,7 @@ void OO2_Stop (const char *why)
 /* The page manager's banks (src/port/id_pm.c): the host has no banks, so a block of the slots' size */
 void *OO2_AllocBank (void)
 {
-	return malloc (OO2_BANKSLOTS * 4096L);
+	return malloc (OO2_BANKSLOTS * 4096L + OO2_PAGEPAD);
 }
 
 unsigned OO2_RandomSeed (void)
@@ -173,6 +173,8 @@ int main (int argc, char **argv)
 					 "scan code)\n");
 			return 2;
 		}
+		else if (!strcmp (argv[i], "-ooframeshot"))	/* demo 0's first frame as SHOT0.BIN (oo2port.h) */
+			oo2_frameshot = 1;
 		else if (!strcmp (argv[i], "-ooready"))
 			ready = 1;
 		else if (!strcmp (argv[i], "-oosums"))
