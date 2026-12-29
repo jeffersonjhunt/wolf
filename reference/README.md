@@ -65,25 +65,51 @@ last-frame comparison that showed the reference plays in sync with it. `make gol
 
 The [Dockerfile](Dockerfile) is the reference's machine: Debian 13 (trixie) at a digest, every Debian package at
 the archive's state of one moment (snapshot.debian.org at `SNAPSHOT`), and the ia16 toolchain, which Debian does not
-carry, as four packages of tkchia's build-ia16 archive on Launchpad at the versions the goldens were made with,
-each file checked against a SHA-256 written in the Dockerfile.
+carry.
 
-- **The toolchain's files are the ones the goldens were made with.** The archive's own index dropped three of the
-  four versions on 2026-12-27, so they are fetched by name from Launchpad's store of what the archive published,
-  not installed from the archive as a source. Their SHA-256s were taken from files whose every member matched what
-  apt had installed, from the archive's signed index, in the image the goldens were last made in.
-- **DOSBox-X is Debian 13's** (`2025.02.01`). The goldens were first made with `2024.03.01`; the checks against the
-  SHA-256s here say whether the newer one makes the same outputs.
+**The ia16 toolchain is four package files that you supply,** like the game data. The Dockerfile downloads them
+from nowhere: it is given a folder that holds them, checks each against a SHA-256 written in it, and installs
+them. A missing file, or one that is not the file its sum names, fails the build.
+
+| File | SHA-256 |
+|---|---|
+| `binutils-ia16-elf_2.39-20260423.22-ppa260423231~noble_amd64.deb` | `01112d3b45ac9ab04a750488caadb8c4855d99d95c7713c807dc34649c8c7c88` |
+| `gcc-ia16-elf_6.3.0-20261122.18-ppa261123105~noble_amd64.deb` | `0a42b7f830d69cdc5735c36ca4464f1a2d147b321f878ba305a8c0033ae72228` |
+| `libi86-ia16-elf_20260727-stage1gcc6.3.0-20261122.18-binutils2.39-20260423.22-ppa261122191~noble_amd64.deb` | `d82268c65be8b8718abaa7440e9b5a19ce2dbb68d65725444bcae8f980ab0fb5` |
+| `libnewlib-ia16-elf_2.4.0-20261211.23-stage1gcc6.3.0-20261122.18-binutils2.39-20260423.22-ppa261211235~noble_amd64.deb` | `27270123c9fc75bbe4892ec41e15ae39aee72b8e6408c5d277ef624805e6f65f` |
+
+- **Where they came from:** tkchia's `build-ia16` package archive on Launchpad (`ppa:tkchia/build-ia16`), its
+  amd64 builds for the `noble` series, which install on Debian 13 as they are. They are built by tkchia's
+  `build-ia16` scripts (on GitHub, `tkchia/build-ia16`) from his `gcc-ia16`, `binutils-ia16` and `newlib-ia16`
+  repositories there and `libi86` (on GitLab and Codeberg). These are the versions the goldens were made with:
+  gcc-ia16 6.3.0 of 2026-11-22, binutils 2.39 of 2026-04-23, newlib 2.4.0 of 2026-12-11, libi86 of 2026-07-27.
+- **The archive no longer publishes these versions.** It keeps only its newest build of each package: three of
+  the four were superseded on 2026-12-27 and were gone from it two days later. Someone without the files can
+  take the archive's current builds or build the toolchain from the sources, and must then change the four names
+  and sums in the Dockerfile (and in the builder's: below); the checks against the SHA-256s here then say whether
+  that toolchain makes the same outputs.
+- **Where to put them:** in `private/ia16/` (beside the game data, never committed), or in any folder named by
+  `WOLF_IA16_DIR`. `make goldens` gives that folder to the image's build when the image is not there yet, which
+  is this command:
+
+  ```sh
+  docker build --platform linux/amd64 --build-context ia16=private/ia16 -t wolf-ref:<hash> reference
+  ```
+
+- **The sums' authority:** they were taken from files whose every member matched what apt had installed, from the
+  archive's signed index, in the image the goldens were last made in.
+- **DOSBox-X is Debian 13's** (`2025.02.01`). The goldens were first made with `2024.03.01`; the newer one makes
+  the same outputs (every check against the SHA-256s here, issue 72).
 - **The gate's builder image is this machine** ([../tools/builder/Dockerfile](../tools/builder/Dockerfile)): the
   same base and these instructions line for line (`make hostunit`'s `test/host/buildertest.py`), with the gate's
-  other tools added. A job on the runner makes the runs in place in it, as root stepping down to a user of the
-  image's who can write only the run's output folder, from the same input folder copied to the same paths (`/w`
-  and `/data`), with the same variables. A desk makes them in a container of this Dockerfile. The outputs' checks
+  other tools added. The one line that differs is where the four files come from: its build fetches them, with
+  the game data, from where the repository's private setting says, and checks them against the same sums by the
+  same lines. A job on the runner makes the runs in place in it, as root stepping down to a user of the image's
+  who can write only the run's output folder, from the same input folder copied to the same paths (`/w` and
+  `/data`), with the same variables. A desk makes them in a container of this Dockerfile. The outputs' checks
   against the SHA-256s here are the same on both paths.
 - **The builder image is kept in the fleet's registry** under a tag made from its Dockerfile, so a job does not
-  build it again. Launchpad may one day remove a file it no longer publishes, and the snapshot service a moment;
-  the Dockerfile then no longer builds, at a desk or for a new builder image, and it never falls back to another
-  version.
+  build it again.
 
 A change to the Dockerfile gives a new hash and a new image, here and (the same lines) in the builder's.
 

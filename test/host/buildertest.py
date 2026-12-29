@@ -6,7 +6,10 @@ tools/audit16/Dockerfile. The three files are read as text, and this fails when 
 
 - the builder's base is the reference's and the audit's, by the same digest;
 - the builder holds every instruction of reference/Dockerfile after its FROM, line for line and in order: the
-  snapshot's moment, the packages, the ia16 toolchain's four files and their SHA-256s;
+  snapshot's moment, the packages, the ia16 toolchain's four files with their SHA-256s, their check and their
+  install. One line differs, and must: where the four files come from. A desk gives them to the build in a
+  folder (reference/Dockerfile's `RUN --mount=type=bind,from=ia16,...`); the builder fetches them with the game
+  data (its `RUN` with the three secrets, and gate-data.sh's line). Nothing else may differ;
 - the audit's image and the builder take clang 14 the same way: the same snapshot, the same bookworm source and
   pin, the same packages;
 - the builder's SDK is the version README.md pins.
@@ -43,21 +46,41 @@ def main():
         if one(r"FROM (\S+)$", lines, path) != base:
             bad.append("%s's FROM is not the builder's base, %s" % (path, base))
 
-    # the reference's machine: every line after its FROM, in the builder, in order, with nothing between
-    body = ref[1:]
-    if not ref or not ref[0].startswith("FROM ") or len(body) < 8:
+    # the reference's machine: every line after its FROM, in the builder, in the same order. The one line that
+    # differs is the header of the toolchain's RUN: there the builder has its RUN with the three secrets.
+    def bare(ln):
+        return re.sub(r"\s*\\$", "", ln)
+
+    MOUNT = "RUN --mount=type=bind,from=ia16,target=/opt/wolf/ia16"
+    SECRETS = ("RUN --mount=type=secret,id=CI_DATA_KEY_ID --mount=type=secret,id=CI_DATA_KEY "
+               "--mount=type=secret,id=GATE_DATA")
+    if not ref or not ref[0].startswith("FROM ") or len(ref) < 9:
         sys.exit("buildertest: reference/Dockerfile does not start with FROM, or holds too little to compare")
-    try:
-        at = builder.index(body[0])
-    except ValueError:
-        at = None
-    if at is None or builder[at:at + len(body)] != body:
-        got = builder[at:at + len(body)] if at is not None else []
-        first = next((want for n, want in enumerate(body) if n >= len(got) or got[n] != want), body[0])
-        bad.append("tools/builder/Dockerfile does not hold reference/Dockerfile's instructions line for line; the "
-                   "first that differs or is missing: %s" % first)
-    if sum(1 for ln in body if re.search(r"\b[0-9a-f]{64}\b", ln)) != 4 or "sha256sum -c" not in " ".join(body):
+    body = [bare(ln) for ln in ref[1:]]
+    if body.count(MOUNT) != 1:
+        bad.append("reference/Dockerfile does not take the ia16 toolchain's files by one `%s`" % MOUNT)
+    want = [SECRETS if ln == MOUNT else ln for ln in body]
+    have = [bare(ln) for ln in builder]
+    at = 0
+    for ln in want:
+        try:
+            at = have.index(ln, at) + 1
+        except ValueError:
+            bad.append("tools/builder/Dockerfile does not hold reference/Dockerfile's instructions line for line, in "
+                       "order; the first that differs or is missing: %s" % ln)
+            break
+    # between the sums and the compiler's version, the builder adds its fetch and the skip, and nothing else
+    if not bad:
+        first, last = have.index(SECRETS), at
+        extra = [ln for ln in have[first:last] if ln not in want]
+        if len(extra) != 2 or "gate-data.sh" not in extra[0] or 'if [ "$PRIVATE_DATA" = skip ]' not in extra[1]:
+            bad.append("the builder's toolchain step holds lines that are not reference/Dockerfile's, besides its "
+                       "fetch and the skip: %s" % extra)
+    if sum(1 for ln in body if re.search(r"\b[0-9a-f]{64}\b", ln)) != 4 or "&& sha256sum -c SHA256SUMS" not in body:
         bad.append("reference/Dockerfile does not check the ia16 toolchain's four files against four SHA-256s")
+    for path, lines in (("reference/Dockerfile", ref), ("tools/builder/Dockerfile", builder)):
+        if any(re.search(r"(wget|curl)\b.*\.deb|launchpad", ln, re.I) for ln in lines):
+            bad.append("%s downloads a package file: the ia16 toolchain's files are given to the build" % path)
 
     # the audit's compiler: the same moment, source, pin and packages
     snap = one(r"ARG SNAPSHOT=(\S+)$", audit, "tools/audit16/Dockerfile")

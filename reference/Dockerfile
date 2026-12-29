@@ -13,12 +13,16 @@
 #   out package by package; the moment fixes them all, the dependencies included. tools/ref/inside.sh prints the
 #   key packages' versions at the start of each run, as a record;
 # - the ia16 toolchain, which Debian does not carry: four packages of tkchia's build-ia16 archive on Launchpad, at
-#   the versions the goldens were made with, each file checked against the SHA-256 written below. The archive's
-#   own index dropped three of these versions on 2026-12-27, so they are not installed from it as an apt source:
-#   the files are fetched by name from Launchpad's own store of what the archive has published. The four sums
-#   were taken from files whose every member matched the installed files of an image apt had built from the
-#   archive's signed index. Launchpad may one day remove a file it no longer publishes; the build then fails here,
-#   and never falls back. reference/README.md, "The image", says where a built image is kept.
+#   the versions the goldens were made with, each file checked against the SHA-256 written below before it is
+#   installed. That archive keeps only its newest build of a package: it dropped three of these versions on
+#   2026-12-27 and no longer publishes them. So the four files are SUPPLIED TO THE BUILD, like the game data, and
+#   are downloaded from nowhere here: a folder holding them is given as the build context named ia16,
+#       docker build --platform linux/amd64 --build-context ia16=<the folder> -t <name> reference
+#   which is what tools/ref/goldens.sh does, with private/ia16/ (or WOLF_IA16_DIR). reference/README.md, "The
+#   image", names the files and says where they came from. A file that is missing or is not the one the sum
+#   names fails the build. (The gate's builder image takes the same four files from where the repository's
+#   private setting says, and checks them by these same lines.) The four sums were taken from files whose every
+#   member matched the installed files of an image apt had built from the archive's signed index.
 # To move to newer packages, change SNAPSHOT (and the base's digest to one from about the same day), here and in
 # tools/builder/Dockerfile; then every check against reference/'s SHA-256s is the proof that nothing moved.
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
@@ -38,9 +42,11 @@ RUN rm -f /etc/apt/sources.list.d/* /etc/apt/sources.list \
         git ca-certificates python3 make patch wget \
         dosbox-x xvfb xdotool ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-# gcc-ia16, its binutils, newlib and libi86 (above): each file by name, checked, then installed by apt from the
-# files, which takes their few dependencies (libgmp, libmpc, libmpfr, zlib) from the snapshot.
-RUN mkdir /tmp/ia16 && cd /tmp/ia16 \
+# gcc-ia16, its binutils, newlib and libi86 (above): the four files from the folder given as the context ia16,
+# each checked, then installed by apt from the files, which takes their few dependencies (libgmp, libmpc, libmpfr,
+# zlib) from the snapshot.
+RUN --mount=type=bind,from=ia16,target=/opt/wolf/ia16 \
+    mkdir /tmp/ia16 && cd /tmp/ia16 \
     && printf '%s\n' \
         "01112d3b45ac9ab04a750488caadb8c4855d99d95c7713c807dc34649c8c7c88  binutils-ia16-elf_2.39-20260423.22-ppa260423231~noble_amd64.deb" \
         "0a42b7f830d69cdc5735c36ca4464f1a2d147b321f878ba305a8c0033ae72228  gcc-ia16-elf_6.3.0-20261122.18-ppa261123105~noble_amd64.deb" \
@@ -48,7 +54,7 @@ RUN mkdir /tmp/ia16 && cd /tmp/ia16 \
         "27270123c9fc75bbe4892ec41e15ae39aee72b8e6408c5d277ef624805e6f65f  libnewlib-ia16-elf_2.4.0-20261211.23-stage1gcc6.3.0-20261122.18-binutils2.39-20260423.22-ppa261211235~noble_amd64.deb" \
         > SHA256SUMS \
     && for f in $(cut -c67- SHA256SUMS); do \
-        wget -q -O "$f" "https://launchpad.net/~tkchia/+archive/ubuntu/build-ia16/+files/$f" || exit 1; done \
+        cp "/opt/wolf/ia16/$f" . || { echo "ia16: $f was not given to the build (reference/README.md, The image)"; exit 1; }; done \
     && sha256sum -c SHA256SUMS \
     && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update \
     && apt-get install -y --no-install-recommends ./*.deb \

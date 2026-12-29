@@ -40,15 +40,13 @@ SAYABLE_HERE = {"goldens.sh", "audit16.py", "buildertest.py", "ref.git", "C.UTF-
                 "THIRD-PARTY.md", "CLAUDE.md", "BUILD.md", "VERSION.txt", "preferences.d", "id.index", "user.name",
                 "user.email", "DEICE.EXE", "INSTALL.BAT", "WOLFSRC.1", "WOLFSRC.DAT", "WOLF3D.EXE", "WOLF.EXE",
                 "SV.EXE", "0.9.0-linux-x86_64", "rungate.sh", "sources.list",
-                # the ia16 toolchain's four files, by their names in tkchia's archive (reference/Dockerfile)
+                # the ia16 toolchain's four files, by their names (reference/Dockerfile)
                 "binutils-ia16-elf_2.39-20260423.22-ppa260423231", "gcc-ia16-elf_6.3.0-20261122.18-ppa261123105",
                 "libi86-ia16-elf_20260727-stage1gcc6.3.0-20261122.18-binutils2.39-20260423.22-ppa261122191",
                 "libnewlib-ia16-elf_2.4.0-20261211.23-stage1gcc6.3.0-20261122.18-binutils2.39-20260423.22-ppa261211235",
                 "noble_amd64.deb"}
 URLS_HERE = ("https://assets.oneoffendeavors.com/oo-2/sdk/",    # the OO-2 SDK's public downloads (docs/BUILD.md)
-             "https://github.com/id-Software/wolf3d.git",       # id's source, fetched at a pinned commit
-             # tkchia's ia16 toolchain, four files by name, each checked against a SHA-256 (reference/Dockerfile)
-             "https://launchpad.net/~tkchia/+archive/ubuntu/build-ia16/+files/")
+             "https://github.com/id-Software/wolf3d.git")       # id's source, fetched at a pinned commit
 # ---- end of this project's own ----
 
 WORKFLOW = os.path.join(".gitea", "workflows", "gate.yaml")

@@ -214,7 +214,10 @@ setup.accepted: 2026-12-25
     `reference/REF`, to `tools/data.md5`, `tools/wl6data.py` or `tools/builder/gate-data.sh` makes a new image,
     built by the next run.
   - **The game data is in that image,** fetched when it is built from where the repository's setting says, and
-    checked against `tools/data.md5`. The image stays in the fleet's registry and is as private as the data.
+    checked against `tools/data.md5`; the ia16 toolchain's four package files come the same way, each checked
+    against its SHA-256 in the Dockerfile ([reference/README.md](reference/README.md#the-image): their archive no
+    longer publishes them, and a desk supplies them in `private/ia16/`). The image stays in the fleet's registry
+    and is as private as the data.
   - **A job keeps no file.** What a run prints is in its log; the card for `images/` is made at a desk with `make
     card`, at the same commit.
   - **At a desk** a single target, and `sh tools/rungate.sh`, still run, where the machine has the SDK, the game

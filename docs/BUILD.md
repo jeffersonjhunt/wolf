@@ -39,8 +39,10 @@ run `make clean`: the new SDK's files may be older than what the old one built.
 
 The golden reference (`make goldens`, [../reference/README.md](../reference/README.md), from spike S4) builds id's
 code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a container image `reference/Dockerfile` defines
-(Debian 13): nothing is installed on the host. In a job on the runner the builder image is that machine, and the
-run is made in place.
+(Debian 13): nothing is installed on the host. The image's first build needs the ia16 toolchain's four package
+files in `private/ia16/`: they are supplied, like the game data, because their archive no longer publishes these
+versions ([../reference/README.md](../reference/README.md#the-image) names them, their SHA-256s and where they came
+from). In a job on the runner the builder image is that machine, and the run is made in place.
 
 **The reference cache** (issue 70; [../reference/README.md](../reference/README.md#the-cache)): `make goldens`,
 `golddump`, `refshots`, `refframes` and `timing` take a run's outputs from `~/.cache/wolf-ref` when its key, the whole
@@ -82,8 +84,9 @@ forge, never here.
 **The builder image** ([../tools/builder/Dockerfile](../tools/builder/Dockerfile)) holds everything a job needs, each
 outside download pinned and made when the image is built. A job has no Docker:
 
-- **it is the reference's machine:** `reference/Dockerfile`'s base and instructions, line for line (`make hostunit`'s
-  `test/host/buildertest.py` fails when the two drift). So in a job `tools/ref/goldens.sh` makes each of the
+- **it is the reference's machine:** `reference/Dockerfile`'s base and instructions, line for line, but for where
+  the ia16 toolchain's four files come from (`make hostunit`'s `test/host/buildertest.py` fails when the two
+  drift). Here they are fetched with the game data, and checked against the same SHA-256s by the same lines. So in a job `tools/ref/goldens.sh` makes each of the
   reference's runs in place: the same input folder, copied to the image's own `/w` and `/data`, the same list of
   variables, the same `tools/ref/inside.sh`, as the user `wolfref`, who can write only the run's output folder. The
   image's variable `WOLF_REF_USER` says so. What a job cannot give is the desk container's isolation: the run keeps
@@ -100,7 +103,8 @@ outside download pinned and made when the image is built. A job has no Docker:
 
 A change to the Dockerfile, to `tools/builder/gate-data.sh`, `tools/wl6data.py`, `tools/data.md5` or
 `reference/REF` makes a new image, built by the next run. The image is for x86_64 only (gcc-ia16 has no other
-build). To try it at a desk, without the game data:
+build). To try at a desk that the rest of it builds, without the game data and without the ia16 toolchain (the
+step says so; the reference's runs cannot be made in such an image):
 
 ```
 mkdir -p /tmp/ctx/tools/builder /tmp/ctx/reference && cp tools/builder/gate-data.sh /tmp/ctx/tools/builder/ \
@@ -561,8 +565,10 @@ it; the bucket's name is in the team's private settings, not here.
 **On the runner** the data is in the builder image: its build fetches the same files from where the repository's
 setting `GATE_DATA` says, with a read-only key, both given to that one step as secrets and kept in no layer
 (`tools/builder/gate-data.sh`), and checks each against `tools/data.md5` with `tools/wl6data.py`, as `make data`
-does: a missing or wrong file fails the image's build. The setting is one line, the folder's address, a tab and
-`data/`. The image stays in the fleet's registry, and is as private as the data.
+does: a missing or wrong file fails the image's build. The setting is two entries, each a folder's address, a tab
+and a destination: `data/` for the game data's folder, and `ia16/` for the folder that holds the ia16 toolchain's
+four package files ([../reference/README.md](../reference/README.md#the-image)), of which only those four are
+taken. The image stays in the fleet's registry, and is as private as the data.
 
 `private/` and the data files' extensions are gitignored. In a worktree, `private` is one symlink to the main
 checkout's. A card image made with the data on it is for the owner's own testing, and is never published.

@@ -5,8 +5,10 @@
 # THE IMAGE IS THE REFERENCE'S MACHINE (reference/Dockerfile: Debian 13, gcc-ia16 and DOSBox-X) with the gate's
 # other tools added. A job has no Docker and needs none: the reference's four runs and the 16-bit audit run in
 # place, in this image (tools/ref/goldens.sh, tools/audit16.py); a desk runs them in containers of
-# reference/Dockerfile and tools/audit16/Dockerfile, as before. The first two RUNs below are reference/Dockerfile's,
-# line for line, on the same base; test/host/buildertest.py (make hostunit) fails when they drift. The checks
+# reference/Dockerfile and tools/audit16/Dockerfile, as before. reference/Dockerfile's instructions are below, line
+# for line, on the same base, but for where the ia16 toolchain's four files come from (a desk gives them to the
+# build in a folder; here they are fetched with the game data); test/host/buildertest.py (make hostunit) fails
+# when the two drift. The checks
 # against reference/'s SHA-256s, which run on both paths, are the proof that the machine is the same one.
 # gcc-ia16 is built for amd64 only, so this image is too: at a desk on another CPU, --platform linux/amd64.
 #
@@ -38,8 +40,9 @@
 # THE OUTSIDE DOWNLOADS, each made here and none in a run, and how each is pinned and checked:
 #   Debian's packages                the archive's state at SNAPSHOT (below): trixie's, and bookworm's for
 #                                    clang 14 alone. apt checks each index against Debian's keys, in the base
-#   the ia16 toolchain               four files by name from Launchpad, each against a SHA-256 written below
-#                                    (reference/Dockerfile says where the sums come from)
+#   the ia16 toolchain               four files of tkchia's build-ia16 archive, which no longer publishes these
+#                                    versions: from where GATE_DATA says (below), each against a SHA-256
+#                                    written below (reference/Dockerfile says where the sums come from)
 #   the OO-2 SDK                     its version, and the archive's SHA-256 written below
 #   id's source                      its repository at the commit ID_COMMIT (THIRD-PARTY.md names it); the tree
 #                                    made from it must be reference/REF's, a hash of every byte
@@ -47,11 +50,13 @@
 # tools/data.md5 and reference/REF.
 #
 # THE GAME DATA IS NEVER PUBLISHED (CLAUDE.md): it is in no file of the repository. It comes from where the
-# repository's variable GATE_DATA says, in one RUN, with that variable and a read-only key as BuildKit secrets
+# repository's variable GATE_DATA says (two entries: the game data's folder, and the folder of the toolchain's
+# four files), in one RUN, with that variable and a read-only key as BuildKit secrets
 # (files under /run/secrets for that RUN alone: in no layer, no argument, no ENV), by gate-data.sh, whose fetch
 # is silent and whose work folder a trap removes; then every file's size and MD5 are checked. A build that was
 # given no secrets fails there with one line. A desk try of everything else: `docker build --build-arg
-# PRIVATE_DATA=skip`; that image has no game data, and a test that needs it fails, as anywhere. The image with
+# PRIVATE_DATA=skip`; that image has no game data and no ia16 toolchain (the step says so), so the reference's
+# runs and every test that needs the data fail in it, as anywhere: it shows only that the rest builds. The image with
 # the data in it stays in the registry's project `ci`: it is never pushed anywhere else.
 #
 # WHAT A GATE IMAGE MUST CONTAIN, whatever else the project adds:
@@ -87,7 +92,7 @@
 # - every Debian package, by the archive's state at one moment: apt reads only snapshot.debian.org at SNAPSHOT, so
 #   the same file installs the same versions for as long as that service keeps the moment. No version is written
 #   out package by package; the moment fixes them all, the dependencies included;
-# - not pinned: the snapshot service, Launchpad's store, the assets site and id's repository being there. Without
+# - not pinned: the snapshot service, the assets site and id's repository being there. Without
 #   one a build fails; it never falls back.
 # To move to newer packages, change SNAPSHOT (and the base's digest to one from about the same day), in the three
 # Dockerfiles together.
@@ -95,7 +100,8 @@
 ARG BASE=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 FROM ${BASE}
 
-# ---- the reference's machine: from here to the next rule, reference/Dockerfile's own lines ----
+# ---- the reference's machine: from here to the next rule, reference/Dockerfile's own lines (its toolchain's are
+# in the last RUN) ----
 ARG SNAPSHOT=20261226T000000Z
 ARG DEBIAN_FRONTEND=noninteractive
 # The base has no CA certificates yet, so the archive is read over plain HTTP: apt checks every index against
@@ -111,22 +117,6 @@ RUN rm -f /etc/apt/sources.list.d/* /etc/apt/sources.list \
         git ca-certificates python3 make patch wget \
         dosbox-x xvfb xdotool ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-# gcc-ia16, its binutils, newlib and libi86 (above): each file by name, checked, then installed by apt from the
-# files, which takes their few dependencies (libgmp, libmpc, libmpfr, zlib) from the snapshot.
-RUN mkdir /tmp/ia16 && cd /tmp/ia16 \
-    && printf '%s\n' \
-        "01112d3b45ac9ab04a750488caadb8c4855d99d95c7713c807dc34649c8c7c88  binutils-ia16-elf_2.39-20260423.22-ppa260423231~noble_amd64.deb" \
-        "0a42b7f830d69cdc5735c36ca4464f1a2d147b321f878ba305a8c0033ae72228  gcc-ia16-elf_6.3.0-20261122.18-ppa261123105~noble_amd64.deb" \
-        "d82268c65be8b8718abaa7440e9b5a19ce2dbb68d65725444bcae8f980ab0fb5  libi86-ia16-elf_20260727-stage1gcc6.3.0-20261122.18-binutils2.39-20260423.22-ppa261122191~noble_amd64.deb" \
-        "27270123c9fc75bbe4892ec41e15ae39aee72b8e6408c5d277ef624805e6f65f  libnewlib-ia16-elf_2.4.0-20261211.23-stage1gcc6.3.0-20261122.18-binutils2.39-20260423.22-ppa261211235~noble_amd64.deb" \
-        > SHA256SUMS \
-    && for f in $(cut -c67- SHA256SUMS); do \
-        wget -q -O "$f" "https://launchpad.net/~tkchia/+archive/ubuntu/build-ia16/+files/$f" || exit 1; done \
-    && sha256sum -c SHA256SUMS \
-    && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update \
-    && apt-get install -y --no-install-recommends ./*.deb \
-    && rm -rf /var/lib/apt/lists/* /tmp/ia16 \
-    && ia16-elf-gcc --version | head -n 1
 # ---- the gate's other tools ----
 
 # The host toolchain, the data step's client, and the audit's clang 14 from bookworm at the same moment, pinned
@@ -187,10 +177,29 @@ RUN git init -q /opt/wolf/ref && cd /opt/wolf/ref \
     && test "$(git cat-file -t "$tree")" = tree
 ENV WOLF_REF_GIT=/opt/wolf/ref/.git
 
-# The game data (above): the files tools/data.md5 lists, fetched from where GATE_DATA says, each checked by size
-# and MD5 by make data's own script.
+# The game data and the ia16 toolchain's four files (above): both from where GATE_DATA says, in this one RUN, by
+# gate-data.sh. The game data is the files tools/data.md5 lists, each checked by size and MD5 by make data's own
+# script. The toolchain's files are the four named with their SHA-256s below, and from the sums' line to the
+# compiler's version the lines are reference/Dockerfile's own (test/host/buildertest.py): each file is checked
+# against its sum, then installed. With PRIVATE_DATA=skip nothing is fetched, and the image has neither.
 ENV WOLF_DATA_DIR=/opt/wolf/data
 COPY tools/builder/gate-data.sh tools/wl6data.py tools/data.md5 /opt/wolf/tools/
 ARG PRIVATE_DATA=fetch
 RUN --mount=type=secret,id=CI_DATA_KEY_ID --mount=type=secret,id=CI_DATA_KEY --mount=type=secret,id=GATE_DATA \
-    sh /opt/wolf/tools/gate-data.sh "$PRIVATE_DATA" /opt/wolf/data
+    mkdir /tmp/ia16 && cd /tmp/ia16 \
+    && printf '%s\n' \
+        "01112d3b45ac9ab04a750488caadb8c4855d99d95c7713c807dc34649c8c7c88  binutils-ia16-elf_2.39-20260423.22-ppa260423231~noble_amd64.deb" \
+        "0a42b7f830d69cdc5735c36ca4464f1a2d147b321f878ba305a8c0033ae72228  gcc-ia16-elf_6.3.0-20261122.18-ppa261123105~noble_amd64.deb" \
+        "d82268c65be8b8718abaa7440e9b5a19ce2dbb68d65725444bcae8f980ab0fb5  libi86-ia16-elf_20260727-stage1gcc6.3.0-20261122.18-binutils2.39-20260423.22-ppa261122191~noble_amd64.deb" \
+        "27270123c9fc75bbe4892ec41e15ae39aee72b8e6408c5d277ef624805e6f65f  libnewlib-ia16-elf_2.4.0-20261211.23-stage1gcc6.3.0-20261122.18-binutils2.39-20260423.22-ppa261211235~noble_amd64.deb" \
+        > SHA256SUMS \
+    && sh /opt/wolf/tools/gate-data.sh "$PRIVATE_DATA" /opt/wolf/data /opt/wolf/ia16 /tmp/ia16/SHA256SUMS \
+    && if [ "$PRIVATE_DATA" = skip ]; then rm -rf /tmp/ia16; exit 0; fi \
+    && for f in $(cut -c67- SHA256SUMS); do \
+        cp "/opt/wolf/ia16/$f" . || { echo "ia16: $f was not given to the build (reference/README.md, The image)"; exit 1; }; done \
+    && sha256sum -c SHA256SUMS \
+    && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update \
+    && apt-get install -y --no-install-recommends ./*.deb \
+    && rm -rf /var/lib/apt/lists/* /tmp/ia16 \
+    && ia16-elf-gcc --version | head -n 1 \
+    && rm -rf /opt/wolf/ia16

@@ -59,7 +59,7 @@ done
 refgit () { if [ -n "${WOLF_REF_GIT-}" ]; then git --git-dir="$WOLF_REF_GIT" "$@"; else git "$@"; fi; }
 [ "$(refgit cat-file -t "$REF" 2>/dev/null)" = tree ] || { echo "goldens: $REF is not a git tree in ${WOLF_REF_GIT:-this clone}" >&2; exit 1; }
 # The image is named by its Dockerfile's hash, so worktrees with different Dockerfiles never share one, and it is built
-# only when missing: one loaded from the saved copy (reference/README.md, "The image") is used as it is. gcc-ia16's
+# only when missing: one that is there is used as it is. gcc-ia16's
 # packages are amd64 only: on another host the image runs under the container runtime's emulation. A cached run
 # needs it too: the key names the image by its Id.
 if [ -n "${WOLF_REF_USER-}" ]; then
@@ -69,7 +69,13 @@ if [ -n "${WOLF_REF_USER-}" ]; then
   imgid=packages:$(dpkg-query -W -f '${Package} ${Version} ${Architecture}\n' | sha256sum | cut -c1-64)
 else
   img=wolf-ref:$(sha256sum reference/Dockerfile | cut -c1-12)
-  docker image inspect "$img" >/dev/null 2>&1 || docker build -q --platform linux/amd64 -t "$img" reference > /dev/null
+    if ! docker image inspect "$img" >/dev/null 2>&1; then
+    # The image is built with the ia16 toolchain's four package files given to it in a folder (reference/README.md,
+    # "The image"): their archive no longer publishes them, so the build downloads them from nowhere.
+    ia16=${WOLF_IA16_DIR:-private/ia16}
+    [ -d "$ia16" ] || { echo "goldens: the reference image is not built yet, and $ia16 is missing: put the ia16 toolchain's four package files there, or name their folder in WOLF_IA16_DIR (reference/README.md, The image)" >&2; exit 1; }
+    docker build -q --platform linux/amd64 --build-context ia16="$ia16" -t "$img" reference > /dev/null
+  fi
   imgid=$(docker image inspect --format '{{.Id}}' "$img")
 fi
 

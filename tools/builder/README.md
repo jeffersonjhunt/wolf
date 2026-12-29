@@ -40,7 +40,8 @@ login. A mark on a branch that changes the workflow or its test is read together
 `all`: docs/BUILD.md, "On the runner", says what each is and what the image holds. The image is the golden
 reference's machine (reference/Dockerfile) with the gate's other tools, so a job needs no Docker. This repository's
 instructions file names the runner as its gate since issue 72. It sets `GATE_DATA` and the two data secrets, for
-the game data (docs/BUILD.md, "The game data").
+the game data and the ia16 toolchain's four package files (docs/BUILD.md, "The game data"): two entries, each a
+folder's address, a tab and `data/` or `ia16/`.
 
 **As these files were written:** image files: `reference/REF`, `tools/builder/gate-data.sh`, `tools/data.md5`, `tools/wl6data.py`; the gate job's Docker socket: no;
 the gate job's time limit: 90 minutes. The workflow is what holds; `forge.py gate init --check` reads it.

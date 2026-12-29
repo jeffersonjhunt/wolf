@@ -29,7 +29,13 @@ if [ -n "${WOLF_REF_USER-}" ]; then
   exit 0
 fi
 img=wolf-ref:$(sha256sum reference/Dockerfile | cut -c1-12)
-docker image inspect "$img" >/dev/null 2>&1 || docker build -q --platform linux/amd64 -t "$img" reference > /dev/null
+if ! docker image inspect "$img" >/dev/null 2>&1; then
+  # The image is built with the ia16 toolchain's four package files given to it in a folder (reference/README.md,
+  # "The image"): their archive no longer publishes them, so the build downloads them from nowhere.
+  ia16=${WOLF_IA16_DIR:-private/ia16}
+  [ -d "$ia16" ] || { echo "atanref: the reference image is not built yet, and $ia16 is missing: put the ia16 toolchain's four package files there, or name their folder in WOLF_IA16_DIR (reference/README.md, The image)" >&2; exit 1; }
+  docker build -q --platform linux/amd64 --build-context ia16="$ia16" -t "$img" reference > /dev/null
+fi
 host () { case "$1" in "$HOME"/workspace/*) if command -v hostpath >/dev/null; then hostpath "$1"; return; fi;; esac; echo "$1"; }
 docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -e SDL_VIDEODRIVER=dummy -e SDL_AUDIODRIVER=dummy -v "$(host "$here"):/w" -w /w \
