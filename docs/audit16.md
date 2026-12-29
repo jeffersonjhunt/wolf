@@ -11,12 +11,15 @@ The goldens check everything the four demos reach. This audit checks the rest, a
 - the casts that pass called for;
 - two sanitizer runs over the four demos.
 
-Run it with `make audit16` (Docker; after `make host`).
+Run it with `make audit16` (Docker at a desk; after `make host`). In a job on the runner the gate's builder image
+holds the same compiler, and the pass runs in place (`tools/builder/Dockerfile`).
 
 ## The syntax-tree pass
 
 `tools/audit16/ast16.py` reads clang's syntax tree of each of id's files, exactly as the host build compiles them
-(`build/host/src`). The tree comes from the image `tools/audit16/Dockerfile` (Debian 12's clang 14, as DOOM's audit16).
+(`build/host/src`). The tree comes from the image `tools/audit16/Dockerfile` (Debian 12's clang 14, as DOOM's audit16, on the
+Debian 13 base of the reference's machine: Debian 13's own clang 17, 18 and 19 each report one place more, in
+`WL_DRAW.C`'s `TimeCount -= (tics-MAXTICS)`, so moving to one of them is a change to the reviewed list).
 The pass works out each expression's type as oocc would see it:
 
 - `int` is 16 bits, `long` is 32;

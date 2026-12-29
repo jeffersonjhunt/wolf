@@ -1,15 +1,16 @@
 #!/bin/sh
-# inside.sh OUT: tools/ref/goldens.sh's part inside the reference image, from its input folder (/w, read-only: reference/,
+# inside.sh OUT: tools/ref/goldens.sh's part inside the reference image (or, in the gate's builder image, in place:
+# the same paths), from its input folder (/w, read-only: reference/,
 # this file and tools/data.md5, and nothing else of the worktree), with the game data at /data (read-only). OUT, at
 # /w/OUT, is the only place it writes. OUT/wolf3d.tar is id's code as imported. The build runs in the container's own /tmp,
 # as id's includes need a case-sensitive file system and the bind mount may not be one.
 set -eu
 out=$1
 w=/tmp/wolfref
-# The record of the toolchain this run used (reference/Dockerfile pins it): its key packages' versions.
+# The record of the machine this run used (reference/Dockerfile pins it): its key packages' versions.
 dpkg-query -W -f 'goldens: ${Package} ${Version}\n' gcc-ia16-elf binutils-ia16-elf libi86-ia16-elf libnewlib-ia16-elf \
   dosbox-x
-grep -m 1 '^VERSION=' /etc/os-release | sed 's/^VERSION=/goldens: ubuntu /'
+sed -n 's/^PRETTY_NAME="\(.*\)"$/goldens: \1/p' /etc/os-release
 rm -rf "$w" && mkdir -p "$w/wolf3d"
 tar -x -C "$w/wolf3d" -f "$out/wolf3d.tar"
 git -C "$w/wolf3d" apply --whitespace=nowarn /w/reference/oo2ref.patch
