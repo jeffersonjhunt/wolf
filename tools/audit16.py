@@ -1,6 +1,8 @@
 """audit16.py: the 16-bit audit (docs/audit16.md). Runs tools/audit16/audit16.sh in the audit16 image over id's
 files as the host build compiles them (build/host/src, from make host), and compares what it finds with the reviewed
 list, tools/audit16/reviewed.txt.
+IMAGE is the audit16 image, or "here" in the gate's builder image, which holds the same compiler
+(tools/builder/Dockerfile): the pass then runs in place, with no Docker.
 
     python3 -I tools/audit16.py IMAGE FILE...       exit 0 if every finding is reviewed and every review still found
     python3 -I tools/audit16.py IMAGE --list FILE... the findings, in the reviewed list's form, unreviewed ones marked
@@ -28,8 +30,11 @@ def hostpath(p):
 
 def findings(image, files):
     root = os.getcwd()
-    cmd = ["docker", "run", "--rm", "--user", "%d:%d" % (os.getuid(), os.getgid()), "-v", hostpath(root) + ":/w",
-           "-w", "/w", image, "sh", "tools/audit16/audit16.sh"] + files
+    if image == "here":     # the gate's builder image holds the audit's compiler: the pass runs in place
+        cmd = ["sh", "tools/audit16/audit16.sh"] + files
+    else:
+        cmd = ["docker", "run", "--rm", "--user", "%d:%d" % (os.getuid(), os.getgid()), "-v", hostpath(root) + ":/w",
+               "-w", "/w", image, "sh", "tools/audit16/audit16.sh"] + files
     out = subprocess.run(cmd, capture_output=True, text=True)
     if out.returncode != 0 or "audit16-failed" in out.stdout:
         sys.exit("audit16: the pass failed:\n" + out.stdout[-2000:] + out.stderr[-2000:])

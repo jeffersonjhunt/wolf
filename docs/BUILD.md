@@ -7,8 +7,9 @@ make goldens                                         # the reference's checksums
 make test                                            # build, make the card, and run its tests headless
 ```
 
-Before a pull request, the gate (`make clean`, then every check, under the fleet's gate tool) runs once, at the
-branch's end: its command, and where it runs, are in [../CLAUDE.md](../CLAUDE.md), "What verify means here".
+Before a pull request, the gate (`sh tools/rungate.sh`: `make clean`, then every check) runs once, at the
+branch's end, as a job on the fleet's Actions runner ([below](#on-the-runner)); what a changed path needs of it is
+in [../CLAUDE.md](../CLAUDE.md), "What verify means here".
 
 | Target | What it does |
 | --- | --- |
@@ -33,30 +34,87 @@ Every build target first checks that `OO2SDK` is the version, the kit and the ca
 (its `share/oo2/sdk.conf`), and stops if it isn't. `make data` and `make clean` need no SDK. After switching SDKs,
 run `make clean`: the new SDK's files may be older than what the old one built.
 
-**On a shared machine,** heavy runs take the machine's gate lock: `make test GATE="~/.config/sdlc/tools/gate.sh LOG"`
-runs each `oo2-test` under it (the fleet's gate tool, installed on every machine, with its `README.md` beside it;
-the output goes to `LOG`, the level test's to `LOG.level` and the demos' to `LOG.demos`, each ending with `exit N`).
-The gate before a pull request, the targets a changed path needs, and where the gate runs (`gate.sh --host any`) are in
-[../CLAUDE.md](../CLAUDE.md), "What verify means here".
+**Heavy runs go to the runner,** not to a shared machine: the gate, a timed run, a milestone's long card runs
+([below](#on-the-runner)).
 
 The golden reference (`make goldens`, [../reference/README.md](../reference/README.md), from spike S4) builds id's
-code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a container image `reference/Dockerfile` defines:
-nothing is installed on the host. It takes the gate lock as `make test` does: `make goldens GATE="..."`.
+code for DOS with gcc-ia16 and runs it in DOSBox-X, all inside a container image `reference/Dockerfile` defines
+(Debian 13): nothing is installed on the host. In a job on the runner the builder image is that machine, and the
+run is made in place.
 
 **The reference cache** (issue 70; [../reference/README.md](../reference/README.md#the-cache)): `make goldens`,
 `golddump`, `refshots`, `refframes` and `timing` take a run's outputs from `~/.cache/wolf-ref` when its key, the whole
 of what the run is given, is unchanged, and make the run, and store it, when it isn't. Each run says which, at its
 end: `refcache: build/<run> cached KEY` or `ran KEY`. The targets' checks against `reference/`'s SHA-256s run
 either way. `make REFCACHE=off ...` makes the runs again and replaces their entries; `make refcache-clean` empties
-the cache. On a gate host the cache stays between runs, one for each host.
+the cache. A job on the runner has no cache: there every run is made.
+
+## On the runner
+
+The gate, and every heavy run, is a job on the fleet's Actions runner (the owner, 2026-12-29, issue 72). A job is a
+fresh clone of one commit, as root, in this repository's own builder image, under the build host's gate lock. The
+workflow is `.gitea/workflows/gate.yaml`, written by the sdlc skill's `forge.py gate init`; its runbook is
+[../tools/builder/README.md](../tools/builder/README.md). The hosts, the registry and the logins are settings on the
+forge, never here.
+
+- **The gate** is `sh tools/rungate.sh`: `make clean`, then the gate's targets. From the worktree at the commit to
+  gate, pushed:
+
+  ```
+  forge.py gate start wolf --ref <branch> --sha "$(git rev-parse HEAD)"                              # the whole gate
+  forge.py gate start wolf --ref <branch> --sha "$(git rev-parse HEAD)" --args "hosttest oocheck"    # these
+  forge.py gate wait wolf <run> --limit 1500      # 0 passed, 1 ended and did not pass, 4 still going
+  forge.py gate show wolf <run> --tail 80
+  ```
+
+  - **The names** are the gate's make targets (`goldens golddump refshots refframes host hostunit hosttest oocheck
+    enumcheck audit16 test`), `reference` (the first four) and `all` (every target, as no name). A name that is
+    none of these is an error before anything runs. Which names a changed path needs is CLAUDE.md's map, read at a
+    desk: a job's clone has no history.
+  - **What a name needs of the reference is added,** and the log says so: `goldens` for `hostunit` and `test`, all
+    four runs for `hosttest`. A job keeps nothing from an earlier run, so they are made each time.
+  - A run of the gate marks the commit (`gate`), and the mark says the names.
+  - The log's `time start` and `time end` lines are the gate's time (its budget is CLAUDE.md's).
+- **A timed run, a long card run, `make timing` or `make atanref`** is a command of its own, `--cmd "make timing"`:
+  a try, with no mark. A job keeps no file: what the run prints is in its log (`gate show`).
+- **A job's time limit is 90 minutes,** the wait for the host's lock (30 at most) included.
+
+**The builder image** ([../tools/builder/Dockerfile](../tools/builder/Dockerfile)) holds everything a job needs, each
+outside download pinned and made when the image is built. A job has no Docker:
+
+- **it is the reference's machine:** `reference/Dockerfile`'s base and instructions, line for line (`make hostunit`'s
+  `test/host/buildertest.py` fails when the two drift). So in a job `tools/ref/goldens.sh` makes each of the
+  reference's runs in place: the same input folder, copied to the image's own `/w` and `/data`, the same list of
+  variables, the same `tools/ref/inside.sh`, as the user `wolfref`, who can write only the run's output folder. The
+  image's variable `WOLF_REF_USER` says so. What a job cannot give is the desk container's isolation: the run keeps
+  the job's network, and can read the rest of the image. The checks against `reference/`'s SHA-256s are the same
+  on both paths, and are the proof that it is the same machine;
+- **id's code as imported,** which a clone of one commit does not hold: id's repository at the commit
+  THIRD-PARTY.md names, less the seven files the import left out, as a git tree whose name must be
+  `reference/REF`'s (`WOLF_REF_GIT`);
+- **the audit's compiler,** clang 14, as `tools/audit16/Dockerfile` has it: `make audit16` runs the pass in place
+  (`WOLF_AUDIT_HERE`);
+- the host toolchain, `make`, Python and git, and **the SDK** at the version pinned below, for x86_64, fetched as
+  below and checked against its SHA-256 (`OO2SDK`);
+- **the game data** ("The game data", below), in `WOLF_DATA_DIR`: a checkout with no `private` gets a link to it.
+
+A change to the Dockerfile, to `tools/builder/gate-data.sh`, `tools/wl6data.py`, `tools/data.md5` or
+`reference/REF` makes a new image, built by the next run. The image is for x86_64 only (gcc-ia16 has no other
+build). To try it at a desk, without the game data:
+
+```
+mkdir -p /tmp/ctx/tools/builder /tmp/ctx/reference && cp tools/builder/gate-data.sh /tmp/ctx/tools/builder/ \
+    && cp tools/wl6data.py tools/data.md5 /tmp/ctx/tools/ && cp reference/REF /tmp/ctx/reference/
+docker build --platform linux/amd64 --build-arg PRIVATE_DATA=skip -t wolf-builder:try -f tools/builder/Dockerfile /tmp/ctx
+```
 
 ## The OO-2 SDK
 
 - **Version 0.9.0** (OODOS 2.14.1's card, oocc 1.14.0, kit `oo2/0.15`), pinned in [../README.md](../README.md) (issue
   63, the owner's "as recommended on all four, pin SDK 0.9.0 first", 2026-12-27; 0.7.0 before it, issue 53, the
   owner's "as recommended", 2026-12-26; 0.4.0 before that, the owner, 2026-12-23). Nothing is built from the
-  OOCS repos' sources. The gate's hosts are x86_64, so the gate runs with the `linux-x86_64` build of the same
-  version (CLAUDE.md, "How work is run").
+  OOCS repos' sources. The runner's hosts are x86_64, so the gate's builder image holds the `linux-x86_64` build of
+  the same version ("On the runner", above).
 - Install it outside the repo, as DOOM and stax do:
   ```
   mkdir -p ~/oo2-sdk && cd ~/oo2-sdk
@@ -395,7 +453,7 @@ columns and the boxes for the mouse, joysticks and sound cards, by its own `VWB_
 DOSBox-X's machine has a mouse, XMS and more memory than the OO-2 gives id's manager (the owner's decision on issue
 14; a sign-on lit from what the OO-2 has is issue 56). Every other pixel of it, `FinishSignon`'s bar in `peekb`'s
 colour included, must be id's, and the card's sign-on must be the host's in every pixel. `make
-hosttest` fails if `build/refshots/` is missing or older than its inputs (run `make refshots`, under the gate).
+hosttest` fails if `build/refshots/` is missing or older than its inputs (run `make refshots`).
 
 ### The reference's frames
 
@@ -413,12 +471,11 @@ build), and `tools/framecheck.py` compares its frames of demo 0 with the referen
 demo, frame, step and CRC, none missing and none extra, and FRAME0.BIN in every pixel. It names the first frames
 that differ, with their steps; `-ooframe D F` on both sides keeps such a frame whole. It fails as a compare of
 nothing on fewer than 2 frames, on frames that all have the same CRC, and on a first frame of fewer than 8
-colours. `make hosttest` fails if `build/refframes/` is missing or older than its inputs (run `make refframes`,
-under the gate).
+colours. `make hosttest` fails if `build/refframes/` is missing or older than its inputs (run `make refframes`).
 
 The gate compares demo 0's frames only. At milestones all four demos' frames are compared by hand, as the long
 card runs are (below, "The test"): run the reference with all four, `OO2REF_DEMOS=4 tools/ref/goldens.sh $(cat
-reference/REF) build/refframes4 -DOO2REF_FRAMES` (under the gate; `frames.sha256` pins demo 0's run only, so
+reference/REF) build/refframes4 -DOO2REF_FRAMES` (`frames.sha256` pins demo 0's run only, so
 it is not checked), then `python3 -I tools/framecheck.py build/refframes4 build/host/run` after `make hosttest`,
 whose run plays the four demos; the result goes on the milestone.
 
@@ -500,6 +557,12 @@ make data                                           # fetches each file not in p
 `tools/wl6data.py check private` checks the data without fetching (`make card` runs it). The OOCS team keeps the
 data in its private assets bucket, beside an `index.md` that lists each file's size, MD5 and SHA-256 and who uses
 it; the bucket's name is in the team's private settings, not here.
+
+**On the runner** the data is in the builder image: its build fetches the same files from where the repository's
+setting `GATE_DATA` says, with a read-only key, both given to that one step as secrets and kept in no layer
+(`tools/builder/gate-data.sh`), and checks each against `tools/data.md5` with `tools/wl6data.py`, as `make data`
+does: a missing or wrong file fails the image's build. The setting is one line, the folder's address, a tab and
+`data/`. The image stays in the fleet's registry, and is as private as the data.
 
 `private/` and the data files' extensions are gitignored. In a worktree, `private` is one symlink to the main
 checkout's. A card image made with the data on it is for the owner's own testing, and is never published.

@@ -32,6 +32,17 @@
 # run ends well, before make's checks against reference/'s SHA-256s: a run that made a wrong output is stored, and
 # fails those checks again on every hit until a run with REFCACHE=off (or make refcache-clean).
 #
+# In the gate's builder image (tools/builder/Dockerfile) there is no Docker and no git history, and neither is
+# needed: that image is the reference's machine itself, so the run is made in place. WOLF_REF_USER, which the
+# image sets, says so and names the user the run steps down to from root; WOLF_REF_GIT names the git folder that
+# holds REF. The run is the same run: the same input folder, copied to the image's own /w and /data (where a
+# desk's container has its mounts), the same environment list and no other variable but PATH, the same inside.sh
+# from /w, as that user, who can write only /w/OUT and /tmp. Two things a job cannot give: the run still has the
+# job's network (a job may not make itself a network of its own), and it can read the rest of the image and the
+# checkout, where a desk's container holds nothing else. And a container cannot read its own Docker Id, so the key
+# names the image by the SHA-256 of the list of every package installed in it, with its version. A job keeps no
+# cache from an earlier run, so there every run is made.
+#
 # OUT must be under the worktree, relative to it, and is made from the game data, so it is under build/ and never
 # committed. Run it from the worktree's root; make goldens does, and then checks OUT against
 # reference/goldens.sha256: on a cached run as on a made one.
@@ -44,14 +55,23 @@ for f in AUDIOHED.WL6 AUDIOT.WL6 CONFIG.WL6 GAMEMAPS.WL6 MAPHEAD.WL6 VGADICT.WL6
   [ -f "$data/$f" ] || { echo "goldens: private/$f is missing: the game data is needed (docs/BUILD.md)" >&2; exit 1; }
 done
 # id's code as imported: REF must be the tree of wolf3d/ in W1's first commit, as id released it.
-[ "$(git cat-file -t "$REF" 2>/dev/null)" = tree ] || { echo "goldens: $REF is not a git tree in this clone" >&2; exit 1; }
+# A clone of one commit (a job's) does not hold it: WOLF_REF_GIT, when set, names the git folder that does.
+refgit () { if [ -n "${WOLF_REF_GIT-}" ]; then git --git-dir="$WOLF_REF_GIT" "$@"; else git "$@"; fi; }
+[ "$(refgit cat-file -t "$REF" 2>/dev/null)" = tree ] || { echo "goldens: $REF is not a git tree in ${WOLF_REF_GIT:-this clone}" >&2; exit 1; }
 # The image is named by its Dockerfile's hash, so worktrees with different Dockerfiles never share one, and it is built
 # only when missing: one loaded from the saved copy (reference/README.md, "The image") is used as it is. gcc-ia16's
 # packages are amd64 only: on another host the image runs under the container runtime's emulation. A cached run
 # needs it too: the key names the image by its Id.
-img=wolf-ref:$(sha256sum reference/Dockerfile | cut -c1-12)
-docker image inspect "$img" >/dev/null 2>&1 || docker build -q --platform linux/amd64 -t "$img" reference > /dev/null
-imgid=$(docker image inspect --format '{{.Id}}' "$img")
+if [ -n "${WOLF_REF_USER-}" ]; then
+  # The builder image: this machine is the reference's (above). Named in the key by what is installed in it.
+  [ "$(id -u)" = 0 ] && [ -d /w ] && [ -d /data ] && id "$WOLF_REF_USER" >/dev/null 2>&1 ||
+    { echo "goldens: WOLF_REF_USER is set, but this is not root in the builder image (its /w, /data and that user)" >&2; exit 1; }
+  imgid=packages:$(dpkg-query -W -f '${Package} ${Version} ${Architecture}\n' | sha256sum | cut -c1-64)
+else
+  img=wolf-ref:$(sha256sum reference/Dockerfile | cut -c1-12)
+  docker image inspect "$img" >/dev/null 2>&1 || docker build -q --platform linux/amd64 -t "$img" reference > /dev/null
+  imgid=$(docker image inspect --format '{{.Id}}' "$img")
+fi
 
 # The input folder: everything the run is given, and nothing else.
 in=build/refin/$(basename "$OUT")
@@ -89,12 +109,32 @@ if [ "${REFCACHE-}" != off ] && [ -d "$entry" ]; then
   exit 0
 fi
 
-git archive --format=tar "$REF" > "$OUT/wolf3d.tar"
+refgit archive --format=tar "$REF" > "$OUT/wolf3d.tar"
 host () { case "$1" in "$HOME"/workspace/*) if command -v hostpath >/dev/null; then hostpath "$1"; return; fi;; esac; echo "$1"; }
 st=0
-docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" --env-file "$in/env" \
-  -v "$(host "$here/$in/w"):/w:ro" -v "$(host "$here/$OUT"):/w/$OUT" -v "$(host "$here/$in/data"):/data:ro" -w /w \
-  "$img" sh tools/ref/inside.sh "$OUT" > "$in/LOG" 2>&1 || st=$?
+if [ -n "${WOLF_REF_USER-}" ]; then
+  # In place (above): /w and /data are this run's, emptied before it and after it; only /w/OUT is the user's.
+  empty () { find /w /data -mindepth 1 -delete; }
+  trap empty EXIT
+  empty
+  cp -R "$in/w/." /w/
+  cp -R "$in/data/." /data/
+  cp "$OUT/wolf3d.tar" "/w/$OUT/"
+  chmod -R a+rX /w /data
+  chown -R "$WOLF_REF_USER" "/w/$OUT"
+  xargs -d '\n' -a "$in/env" sh -c 'out=$1 user=$2; shift 2; cd /w && exec env -i \
+      PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@" \
+      setpriv --reuid "$user" --regid "$user" --clear-groups sh tools/ref/inside.sh "$out"' sh "$OUT" "$WOLF_REF_USER" \
+    > "$in/LOG" 2>&1 || st=$?
+  rm -f "/w/$OUT/wolf3d.tar"
+  cp -R "/w/$OUT/." "$OUT/"
+  empty
+  trap - EXIT
+else
+  docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" --env-file "$in/env" \
+    -v "$(host "$here/$in/w"):/w:ro" -v "$(host "$here/$OUT"):/w/$OUT" -v "$(host "$here/$in/data"):/data:ro" -w /w \
+    "$img" sh tools/ref/inside.sh "$OUT" > "$in/LOG" 2>&1 || st=$?
+fi
 cat "$in/LOG"
 rm -f "$OUT/wolf3d.tar"
 [ "$st" = 0 ] || exit "$st"

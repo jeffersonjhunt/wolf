@@ -92,30 +92,29 @@ problem it has already solved.
   the card test trim".
 - **A pixel test that compares nothing fails.** Check that the sampled points differ in colour.
 - **No wall-clock time in a test** (oocs `AGENTS.md`). Compare content, never dates.
-- **The gate,** once at a branch's end, before claiming a unit: `make clean`, then
-  `make goldens golddump refshots refframes host hostunit hosttest oocheck enumcheck audit16 test`, under the gate
-  script (below, "How work is run"). It is what builders have run since W2 (issues 11 to 13), with `refshots` from
-  W5's second pull request (issue 14: the plan the owner accepted, "plus `make refshots`") and `refframes` from
-  W6's first (issue 15: the owner's decision 4 on its plan, "as recommended on all nine"). `make clean test` alone is
-  not the gate: since W4 the demos' check fails without `make goldens`' output
+- **The gate,** once at a branch's end, before claiming a unit: `sh tools/rungate.sh`, which is `make clean`, then
+  `make goldens golddump refshots refframes host hostunit hosttest oocheck enumcheck audit16 test`, as a run on the
+  fleet's Actions runner (below, "How work is run"). It is what builders have run since W2 (issues 11 to 13), with
+  `refshots` from W5's second pull request (issue 14: the plan the owner accepted, "plus `make refshots`") and
+  `refframes` from W6's first (issue 15: the owner's decision 4 on its plan, "as recommended on all nine"). `make
+  clean test` alone is not the gate: since W4 the demos' check fails without `make goldens`' output
   ([docs/BUILD.md](docs/BUILD.md#the-test)).
-  - **Its whole time:** 5 min 33 s on a gate host when the reference cache hits, and 18 min 35 s when it misses and
-    makes the reference's four runs (782 s of it), both on one host for the cache's pull request (issue 70,
-    2026-12-28). Before the cache: 18 min 35 s for the card test trim's pull request (issue 66, 2026-12-28),
-    with `make test`'s cast test at 64 random views and the in-view compares in the timed views only (20 min 45 s
-    before it, with 250 views, the data-bank pull request; the cast test 171 s of the card's time, against 487 s).
-    That is the run's own clock, from `date` at the start and the end of the command in the host's container: the
-    `time start` and `time end` lines that the command in "How it is sent" (below) prints into LOG. So the copy to
-    the host and the wait for a free one are not in it. W5's first pull request took 15 min 33 s by the clock outside
-    the run (issue 14), before W6's frames and cast tests. **Its budget is 25 minutes** (the owner, 2026-12-27, issue
-    15): a pull request whose tests would take the gate past it stops for the owner.
-  - `make clean` removes `build/`, but not the reference cache (issue 70;
-    [reference/README.md](reference/README.md#the-cache)): the reference's four runs are taken from
-    `~/.cache/wolf-ref` when a run's key, the whole of what the run is given, is unchanged, and are made again, and
-    stored, when it isn't. Each run's `refcache:` line in LOG says which: `refcache: build/<run> cached KEY` or `ran
-    KEY`. Every check against `reference/`'s SHA-256s runs either way. `REFCACHE=off` makes them again: the gate at
-    each milestone, and the pull request that closes issue 52, run with it ("How it is sent", below, has the form),
-    and their reports say so.
+  - **Its whole time on the runner** is to be written here from its first runs (issue 72). A job keeps nothing
+    from an earlier run, so every run makes the reference's four runs. The time is the run's own clock: the `time
+    start` and `time end` lines `tools/rungate.sh` prints, so the wait for a build host and the image's build are
+    not in it. **Its budget is 25 minutes** (the owner, 2026-12-27, issue 15): a pull request whose tests would
+    take the gate past it stops for the owner.
+  - **Earlier times do not compare:** they were taken through the fleet's gate tool, in another image, with the
+    reference in a container of its earlier machine. For the record: 18 min 35 s when the reference's four runs were made (782 s
+    of it) and 5 min 33 s when they came from the reference cache, both on one host (issue 70, 2026-12-28); 18 min
+    35 s for the card test trim (issue 66, 2026-12-28), with `make test`'s cast test at 64 random views (20 min 45 s
+    before it, with 250 views; the cast test 171 s of the card's time, against 487 s); 15 min 33 s for W5's first
+    pull request, by the clock outside the run (issue 14).
+  - **The reference cache is a desk's** (issue 70; [reference/README.md](reference/README.md#the-cache)): there the
+    reference's four runs are taken from `~/.cache/wolf-ref` when a run's key, the whole of what the run is given,
+    is unchanged, and `make clean` leaves it. Each run's `refcache:` line says which: `refcache: build/<run> cached
+    KEY` or `ran KEY`. On the runner all four say `ran`, every run, so a milestone's gate needs nothing more there;
+    at a desk `REFCACHE=off` makes them again. Every check against `reference/`'s SHA-256s runs either way.
 - **Before the gate, which targets a changed path needs** (the Makefile's prerequisites; issue 8 promised this map):
   - `reference/` (but `README.md`), `tools/ref/goldens.sh`, `inside.sh` and `refkey.sh`, `tools/data.md5`:
     `goldens golddump refshots refframes`, then `hosttest oocheck test`: they compare with the runs, and both builds
@@ -133,10 +132,19 @@ problem it has already solved.
     `tools/screencheck.py`: `hosttest test`; `tools/framecheck.py`: `hosttest`.
   - `tools/host16.py`: `hosttest enumcheck audit16 test`. `tools/audit16*`: `audit16`. `tools/oocheck*`: `oocheck`.
     `tools/enumcheck.py`: `enumcheck`. `tools/ref/golddiff.py`, `tools/ref/tables.py`: `hosttest`.
-  - `Makefile`, or a new SDK: the gate. Documents only: nothing.
+  - `reference/Dockerfile`, `tools/builder/` (the gate's image: the reference's machine, the audit's compiler, the
+    SDK, the game data's step), `tools/audit16/Dockerfile`, `tools/rungate.sh`, `.gitea/workflows/gate.yaml`,
+    `test/test_gate.py`, `Makefile`, or a new SDK: the gate. Documents only: nothing.
+  - **These are the names a run takes:** `forge.py gate start ... --args "hosttest oocheck test"`, or at a desk `sh
+    tools/rungate.sh hosttest oocheck test`. Besides the eleven targets there are `reference` (the first four) and
+    `all` (every target, the same as no name); any other word stops the run before anything is made.
+    `tools/rungate.sh` adds what a name needs of the reference's runs, and says so (below). The map is read at a
+    desk, where the branch's history is: a job's clone is one commit.
   - `hosttest` runs `hostunit` first; `hostunit`, `hosttest` and `test` need `build/goldens/` and `hosttest`
     `build/golddump/`, `build/refshots/` and `build/refframes/`, and fail if they are missing or older than their
-    inputs.
+    inputs. So `tools/rungate.sh` adds `goldens` to a run that names `hostunit` or `test`, and all four to one that
+    names `hosttest`: at a desk they come from the reference cache, and in a job they are made (about 13 minutes
+    for the four, before this image).
 - **Long card runs are done by hand, at milestones,** and `make test` keeps the short case (E1M1 at load and a tic,
   demo 0, and the cast test's first 64 random views and its push-wall and door views): every map (`-oolevel all` in
   `test/level.test`), all four demos (`-oodemos 4` in `test/demos.test`) and all 1,000 of the cast test's random
@@ -148,7 +156,7 @@ problem it has already solved.
   views". And on issue 66, 2026-12-28, to the test audit's decision 1, which took the random views from 250 to 64:
   "as recommended on all four, start the card test trim".
 - **Missing game data fails the test.** It never skips. A worktree has no `private/`, so link it with one directory
-  symlink.
+  symlink. A job on the runner has none either: there the Makefile links `private` to the builder image's copy.
 - **On any test failure: stop,** write down what failed and the fix you propose, and ask before changing code or
   tests.
 
@@ -164,7 +172,7 @@ roles.coordinator: claude-coord
 roles.builder: claude-builder
 release.merge_by: host
 verify.require_negative: true
-skill.min_version: 1.6.1
+skill.min_version: 1.11.0
 setup.roles: coordinated
 setup.model: DOOM
 milestone.current: Software baseline
@@ -175,54 +183,43 @@ setup.accepted: 2026-12-25
 - **The coordinator only coordinates; builders build,** as in DOOM and oocs: `claude-coord` plans, briefs and
   checks the builders and talks to the owner; a unit's code, tests and docs are built by a builder
   (`claude-builder`); reviews are done by read-only reviewers.
-- **The gate and the long card runs go to a quiet host,** through the fleet's gate tool,
-  `~/.config/sdlc/tools/gate.sh --host any` (its `README.md`, beside it: "Running a gate on a host"), not under the
-  shared machine's lock. `--host any` queues on every host and takes the first to free. A host is named (`--host
-  NAME`) only for a timed series, which must stay on one machine, and the pull request then says so (the gate
-  tool's change of 2026-12-27, its `README.md`). The tool is installed on every machine (it was oocs's
-  `tools/gate.sh`; the arguments and the lock are the same), so no clone of oocs is needed to run a gate. On W2's
-  third pull request "the two plant runs and the gate each waited 30 to 90 minutes for it" (the builder, issue 11,
-  2026-12-24). The hosts are the environment sheet's; none is named here.
-  - A host run copies the worktree and what `--sync` names, and runs in a container with the host's Docker. So it
-    needs the SDK for the host's CPU and the game data, both outside the worktree (`private` is a link), and
-    Docker for the reference's runs and the audit. The data is as private there as here.
-  - **How it is sent,** from the worktree: `--host` runs only from the project's git worktree, and refuses from
-    any other folder before it connects. This form ran W6's `CalcHeight` gate (issue 15, 2026-12-27).
-    ```
-    SDK=<the pinned SDK built for x86_64, installed as docs/BUILD.md says>
-    ~/.config/sdlc/tools/gate.sh --host any --sync $SDK --sync <the target of the worktree's private link> LOG \
-        sh -c "echo time start \$(date -u +%T) && export OO2SDK=$SDK && make clean &&
-            make goldens golddump refshots refframes host hostunit hosttest oocheck enumcheck audit16 test;
-            e=\$?; echo time end \$(date -u +%T); exit \$e"
-    ```
-    - **At a milestone** (and in the pull request that closes issue 52), the reference's runs are made again, not
-      taken from the cache: the same command, with `REFCACHE=off` exported beside `OO2SDK`, so that every make in it
-      sees it (issue 70, review R5):
-      ```
-          sh -c "echo time start \$(date -u +%T) && export OO2SDK=$SDK REFCACHE=off && make clean &&
-              make goldens golddump refshots refframes host hostunit hosttest oocheck enumcheck audit16 test;
-              e=\$?; echo time end \$(date -u +%T); exit \$e"
-      ```
-      Its LOG must show `ran` on all four `refcache:` lines: `grep -c 'refcache: .* ran ' LOG` gives 4. A `cached`
-      line there means the milestone's gate did not make the runs.
-    - **LOG** comes back here and ends with `exit N`; its `gate.sh: on ...` line says which host ran it. **`exit 2`
-      from the tool means the run did not run** (no host freed within the wait, or a copy failed), not that a test
-      failed: read LOG's last lines, and send it again. make's own failure is status 2 as well, so tell them apart
-      by LOG: a run that ran has the `gate.sh: on ...` line and make's output. A wait ends after 30 minutes unless
-      `--wait S` sets another limit, and LOG then names who holds the hosts. `--max-time S` stops a run that hangs,
-      with `exit 124`.
-    - **What is synced:** the tool copies the worktree and its repository's `.git` itself. The worktree's `private`
-      link is copied as a link, so `--sync` its target. The hosts are x86_64, so `--sync` the pinned SDK built for
-      that. `OO2SDK` is set in the command: nothing else of this environment goes to the host.
-    - **The host keeps its own `build/`:** it is never copied, so `make clean` is in the command, and the host's card
-      stays there. The card for `images/` is made here with `make card`, at the same commit.
-    - **The host keeps its reference cache** in `~/.cache/wolf-ref` under the tool's root folder, which the tool
-      keeps between runs and never copies over. Never `--sync` it. Each host has its own, so the first gate on each
-      host after the reference's inputs change makes the runs. A timed pair that must hit names its host.
-    - **The reference's image** is built on the host from `reference/Dockerfile` the first time, which fails when the
-      gcc-ia16 PPA no longer carries a pinned package (issue 14). Until issue 52 is done, the built image is copied to
-      the host (`docker save | ssh … docker load`), and the reference's scripts then use it instead of building
-      (W5's first pull request, issue 14).
+- **The gate and the long card runs are jobs on the fleet's Actions runner,** in this repository's own builder
+  image (`tools/builder/Dockerfile`), started with the sdlc skill's `forge.py` (the owner, 2026-12-29, issue 72:
+  "start on wolf"; of the whole move, 2026-12-28: "nothing should use gate.sh anymore when we are done";
+  [docs/BUILD.md](docs/BUILD.md#on-the-runner)). The hosts, the registry and the logins are settings on the forge;
+  none is named here.
+  - **The gate of record is such a run,** from the worktree at the commit to gate, pushed:
+
+        forge.py gate start wolf --ref BRANCH --sha "$(git rev-parse HEAD)"                     # the whole gate
+        forge.py gate start wolf --ref BRANCH --sha "$(git rev-parse HEAD)" --args "NAME..."    # the names' part
+        forge.py gate wait wolf RUN --limit 1500     # 0 passed, 1 ended and did not pass, 4 still going
+        forge.py gate show wolf RUN --tail 80        # the run, its steps, the log's last lines
+
+    - **Whoever starts the run names what it tests** ("Before the gate, which targets a changed path needs",
+      above). With no `--args` it is the whole gate, from clean: once at a branch's end.
+    - **The mark `gate` on the commit is the record;** it says the names. There is no other gate: when the
+      runner is out of reach, the gate waits for it. A run that waited out the host's lock ran nothing and left
+      no mark: start it again.
+    - The log has `time start` and `time end` (the gate's time), each reference run's `refcache: build/<run> ran
+      KEY`, and make's own output; `gate: exit N` is the command's status.
+  - **A timed run or a long card run** (a milestone's every map, four demos or 1,000 views, `make timing`, `make
+    atanref`) is a command of its own: `forge.py gate start wolf ... --cmd "..."`, a try, which leaves no mark. A
+    job's clone is the commit, so a test file changed for a long run is changed in the command (`--cmd "sed -i
+    's/-oodemos 1/-oodemos 4/' test/demos.test && sh tools/rungate.sh test"`). A timed series names its runner
+    (`--runner`), so it stays on one machine, and says so. Timings taken before issue 72 do not compare.
+  - **The image holds everything a job needs,** and a job has no Docker: it is the reference's machine itself
+    (`reference/Dockerfile`'s Debian, gcc-ia16 and DOSBox-X), with the audit's compiler, the host toolchain, the
+    SDK for x86_64, id's code as imported and the game data. The reference's runs and the audit are made in place
+    there. A tool the gate needs is added to that Dockerfile, by a pull request here; a change to it, to
+    `reference/REF`, to `tools/data.md5`, `tools/wl6data.py` or `tools/builder/gate-data.sh` makes a new image,
+    built by the next run.
+  - **The game data is in that image,** fetched when it is built from where the repository's setting says, and
+    checked against `tools/data.md5`. The image stays in the fleet's registry and is as private as the data.
+  - **A job keeps no file.** What a run prints is in its log; the card for `images/` is made at a desk with `make
+    card`, at the same commit.
+  - **At a desk** a single target, and `sh tools/rungate.sh`, still run, where the machine has the SDK, the game
+    data and Docker (the reference's runs and the audit are then in containers of `reference/Dockerfile` and
+    `tools/audit16/Dockerfile`); they are not the gate of record.
 - **Where it stands** (`milestone.current`): the milestones are **Software baseline** (W5 to W11 to go), then
   Requirements (P1, P2) and One Off Wolfenstein 1.0 (X1, X3 to X6). Move the setting, and harvest (the skill's
   `references/harvest.md`), when a milestone closes.
@@ -237,5 +234,5 @@ setup.accepted: 2026-12-25
   accounts and the coordinator and builder roles; the owner merging pull requests; the private game data and how
   tests use it; a card in `images/` for each pull request; a C reference for every assembly routine.
 - **Different here:** the issues are on the OOCS board, not a board of its own; video and input go through OOGS;
-  the gate is `make clean` and one chain of make's targets under `gate.sh` ("What verify means here"), not DOOM's
-  `make check` and `make gate` by category; there is no `.sdlc/campaign.json`.
+  the gate is `make clean` and one chain of make's targets, named by target on the runner ("What verify means
+  here"), not DOOM's `make check` and `make gate` by category; there is no `.sdlc/campaign.json`.

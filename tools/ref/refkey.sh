@@ -2,7 +2,7 @@
 # refkey.sh IN REF IMAGE ENV SCRIPT...: the reference cache's MANIFEST for one run of tools/ref/goldens.sh (#70), on
 # stdout. Its SHA-256 is the run's key. IN is the run's input folder, the whole of what the run is given (goldens.sh's
 # build/refin/<out>/: w/, mounted at /w, and data/, at /data); REF the git tree of id's code; IMAGE the reference
-# image's Docker Id; ENV the file of the container's environment, NAME=value a line, the same file goldens.sh gives
+# image's Docker Id (in the gate's builder image, where the run is made in place, the SHA-256 of its package list); ENV the file of the container's environment, NAME=value a line, the same file goldens.sh gives
 # docker run as --env-file, so every variable the run is given is in the key; each SCRIPT a file of this machine's
 # that decides how the run is made (goldens.sh and this file). Every file under IN
 # is in it, by its SHA-256 and its path; the run can read nothing else (goldens.sh). test/host/refkeytest.sh checks

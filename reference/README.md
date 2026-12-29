@@ -8,8 +8,7 @@ every change to id's code and why, where gcc-ia16 differs from Borland underneat
 reads, and the view size and sound mode the demos depend on. This folder is that build, moved into the repo (W1, #6).
 
 ```sh
-make goldens                                               # or, under the machine's gate lock:
-make goldens GATE="~/.config/sdlc/tools/gate.sh build/goldens.log"
+make goldens
 ```
 
 `make goldens` ([../tools/ref/goldens.sh](../tools/ref/goldens.sh)):
@@ -21,7 +20,9 @@ make goldens GATE="~/.config/sdlc/tools/gate.sh build/goldens.log"
 2. builds the image, named by the Dockerfile's hash (or uses it, if it is there: [below](#the-image)). gcc-ia16's
    packages are amd64 only, so on an arm64 host it runs under the container runtime's emulation; the runs are
    deterministic in cycles, so that can't change a result. The run's log starts with the versions of the key
-   packages (gcc-ia16, binutils, libi86, newlib, DOSBox-X) as a record;
+   packages (gcc-ia16, binutils, libi86, newlib, DOSBox-X) and the system's name, as a record. In a job on the
+   fleet's Actions runner there is no Docker: the gate's builder image is this machine, and the run is made in
+   place ([below](#the-image));
 3. gives the run its input folder, `build/refin/goldens/`, and nothing else of the worktree: this folder (less this
    README and the `.sha256` files), `tools/ref/inside.sh` and `tools/data.md5`, mounted read-only at `/w`, and the
    game data files `tools/data.md5` lists, from `private/`, read-only at `/data`. The run writes only to
@@ -62,30 +63,43 @@ last-frame comparison that showed the reference plays in sync with it. `make gol
 
 ## The image
 
-The [Dockerfile](Dockerfile) pins its base image by digest and every package it installs by version: the toolchain
-the goldens were made with. tkchia's PPA and Ubuntu's archive drop old versions, so one day the Dockerfile may no
-longer build. The image built from it is saved, compressed, in the reference folder beside the game data in the
-private bucket (the owner's private settings say where), as `wolf-ref-<hash>.tar.gz` with its `.sha256` beside it,
-where `<hash>` is the first 12 hex digits of the Dockerfile's SHA-256, the tag `make goldens` looks for. To use it
-instead of building:
+The [Dockerfile](Dockerfile) is the reference's machine: Debian 13 (trixie) at a digest, every Debian package at
+the archive's state of one moment (snapshot.debian.org at `SNAPSHOT`), and the ia16 toolchain, which Debian does not
+carry, as four packages of tkchia's build-ia16 archive on Launchpad at the versions the goldens were made with,
+each file checked against a SHA-256 written in the Dockerfile.
 
-```sh
-sha256sum -c wolf-ref-<hash>.tar.gz.sha256
-gunzip -c wolf-ref-<hash>.tar.gz | docker load      # loads wolf-ref:<hash>; make goldens then builds nothing
-```
+- **The toolchain's files are the ones the goldens were made with.** The archive's own index dropped three of the
+  four versions on 2026-12-27, so they are fetched by name from Launchpad's store of what the archive published,
+  not installed from the archive as a source. Their SHA-256s were taken from files whose every member matched what
+  apt had installed, from the archive's signed index, in the image the goldens were last made in.
+- **DOSBox-X is Debian 13's** (`2025.02.01`). The goldens were first made with `2024.03.01`; the checks against the
+  SHA-256s here say whether the newer one makes the same outputs.
+- **The gate's builder image is this machine** ([../tools/builder/Dockerfile](../tools/builder/Dockerfile)): the
+  same base and these instructions line for line (`make hostunit`'s `test/host/buildertest.py`), with the gate's
+  other tools added. A job on the runner makes the runs in place in it, as root stepping down to a user of the
+  image's who can write only the run's output folder, from the same input folder copied to the same paths (`/w`
+  and `/data`), with the same variables. A desk makes them in a container of this Dockerfile. The outputs' checks
+  against the SHA-256s here are the same on both paths.
+- **The builder image is kept in the fleet's registry** under a tag made from its Dockerfile, so a job does not
+  build it again. Launchpad may one day remove a file it no longer publishes, and the snapshot service a moment;
+  the Dockerfile then no longer builds, at a desk or for a new builder image, and it never falls back to another
+  version.
 
-A change to the Dockerfile gives a new hash, a new image and a new saved copy.
+A change to the Dockerfile gives a new hash and a new image, here and (the same lines) in the builder's.
 
 ## The cache
 
 Every run of [../tools/ref/goldens.sh](../tools/ref/goldens.sh) (`make goldens`, `golddump`, `refshots`, `refframes`
 and `timing`) has a key (issue 70): the SHA-256 of a MANIFEST ([../tools/ref/refkey.sh](../tools/ref/refkey.sh)) of
-the tree REF names, the image's Docker Id (not its tag), the container's whole environment (one list, given both
+the tree REF names, the image's Docker Id (not its tag; in the gate's builder image, where a container cannot read
+its own Id, the SHA-256 of the list of every installed package and its version), the container's whole environment (one list, given both
 to `docker run --env-file` and to the key: the run's flags, `OO2REF_RUNS`, `OO2REF_DEMOS` and the rest),
 goldens.sh's and refkey.sh's own SHA-256s, and the SHA-256 and path of every file in the run's input folder, the
 game data's included. The run is given that folder only, read-only, and no network (`--network none`), so it can
 read nothing, from the file system or the network, that the key leaves out: a file it needs and isn't given fails
-the run. `make hostunit` checks that a change to any of these changes the key
+the run. (A run made in place in the gate's builder image is given the same folder and variables, but a job cannot
+take its own network away, and the rest of the image is there to read: the key means what the run was given, and
+that run is not held to reading nothing else. A job keeps no cache, so no entry is ever reused there.) `make hostunit` checks that a change to any of these changes the key
 ([../test/host/refkeytest.sh](../test/host/refkeytest.sh)).
 
 - **An entry,** `${XDG_CACHE_HOME:-~/.cache}/wolf-ref/<key>/` (the folder mode 700): the run's outputs less
@@ -102,10 +116,9 @@ the run. `make hostunit` checks that a change to any of these changes the key
   Then the outputs are copied into `build/<run>/`, the run's text is shown again, and it says `refcache:
   build/<run> cached KEY`. The Makefile's checks against the `.sha256` files here run as after a made run.
 - **What a hit doesn't show:** that the image, gcc-ia16 and DOSBox-X still make the run. A gate that hits proves the
-  port against outputs made earlier from the same inputs. So the gate at each milestone runs with `REFCACHE=off`,
-  which makes every run again and replaces its entry (`ran KEY`), and so does the pull request that closes issue
-  52. Nor does it check GOLDEN.BIN against anything but its entry, as a made run doesn't either.
-- **Cleaning:** `make refcache-clean` empties it; deleting it, or a gate host's root folder, is always safe.
+  port against outputs made earlier from the same inputs. So the gate at each milestone makes every run again (`ran KEY`): on the runner
+  every run does, and at a desk `REFCACHE=off` does, and replaces its entry. Nor does it check GOLDEN.BIN against anything but its entry, as a made run doesn't either.
+- **Cleaning:** `make refcache-clean` empties it; deleting it is always safe.
 
 ## TABLES.BIN
 
