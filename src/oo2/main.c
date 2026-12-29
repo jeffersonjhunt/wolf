@@ -84,7 +84,7 @@ void *OO2_AllocBank (void)
 {
 	void *p;
 
-	if (mem_alloc (OO2_BANKSLOTS * 16, MAF_BANK, 0, &p))
+	if (mem_alloc (OO2_BANKSLOTS * 16 + 1, MAF_BANK, 0, &p))	/* 256-byte units: the slots and the pad, 61,696 */
 		return NULL;
 	return p;
 }
@@ -256,7 +256,7 @@ int main (int argc, char **argv)
 			caps.vid_fw & 0xFF);
 
 	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums, -oolevel, -oodemos, -oodump, -ooscreens, -ooshot,
-													   -ookey, -oohelp, -oocrctest and -oocasttest are the
+													   -ookey, -oohelp, -ooframeshot, -oocrctest and -oocasttest are the
 													   port's: id never sees them */
 		if (!strcmp (argv[e], "-oodemos"))
 		{
@@ -285,6 +285,8 @@ int main (int argc, char **argv)
 			fail ("-ooscreens takes N (1 to 32), -ooshot I... (each 0 to 32), -ookey I K (a screen, a scan code)");
 			return 1;
 		}
+		else if (!strcmp (argv[e], "-ooframeshot"))	/* demo 0's first frame held for oo2-test (oo2port.h) */
+			oo2_frameshot = 1;
 		else if (!strcmp (argv[e], "-oosums"))
 			sums = true;
 		else if (!strcmp (argv[e], "-oocrctest"))

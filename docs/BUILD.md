@@ -17,7 +17,7 @@ in [../CLAUDE.md](../CLAUDE.md), "What verify means here".
 | `make data` | fetches the game data into `private/` and checks it (below); fetches nothing if `private/` already matches |
 | `make card` | `build/wolf.img`: the SDK's OODOS card, with the port's volume and id's settings on it (below) |
 | `make run` | boots that card in the emulator: type `WOLF3D` at the prompt (Ctrl-] then q to quit) |
-| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then `test/cast.test` (transcript in `build/cast.log`), the ray cast's 65816 assembly against its C reference on the card (below); then the screens' tests, `test/screens.test`, `test/menu.test` and `test/help.test` (transcripts in `build/screens.log`, `build/menu.log` and `build/help.log`), and compares each card's screens with the host build's, by their CRCs and pictures in every pixel (`tools/screencheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums with the host build's, line by line (`tools/democheck.py`) |
+| `make test` | runs `test/wolf.test` on the card, headless, with `oo2-test` (transcript in `build/test.log`), and compares the card's ready line and data sums with the host build's (`tools/cardcheck.py`, `tools/sumcheck.py`); then `test/crc.test` (transcript in `build/crc.log`), the CRC's 65816 assembly against its C reference on the card (below); then `test/cast.test` (transcript in `build/cast.log`), the ray cast's 65816 assembly against its C reference on the card (below); then the screens' tests, `test/screens.test`, `test/menu.test` and `test/help.test` (transcripts in `build/screens.log`, `build/menu.log` and `build/help.log`), and compares each card's screens with the host build's, by their CRCs and pictures in every pixel (`tools/screencheck.py`); then `test/level.test` (transcript in `build/level.log`), and compares the card's level state with the host build's (`tools/levelcheck.py`); then `test/demos.test` (transcript in `build/demos.log`), demo 0 in full, and compares the card's golden checksums and each frame's CRC with the host build's, line by line (`tools/democheck.py`), and the first frame in every pixel (`tools/screencheck.py`) |
 | `make goldens` | the golden reference: id's code as imported, built for DOS and run in DOSBox-X in a container; its checksums and tables go to `build/goldens/` and are checked against `reference/goldens.sha256` ([../reference/README.md](../reference/README.md)); a run whose inputs are unchanged is taken from the reference cache (below). Needs Docker and the game data, no SDK |
 | `make host`, `make hostunit`, `make hosttest` | the host build, and its tests against the goldens ([host.md](host.md)); `hostunit` also checks the golden checksums' buffered way, the card's, against the reference's (below, "The demos"); `hosttest` also holds the host's screens to the reference's (below, "The reference's screens") |
 | `make oocheck` | id's files and `src/port/` compiled with the SDK's oocc (`cc65 -t oodos -O -W +port32`), as the card compiles them: fails on any error, on a warning of lost bits (a shift past the width, a constant overflowing, a pointer made an int or an int a pointer, a comparison always true or false, a format that doesn't fit), and on a port32 warning (a 32-bit value narrowed, or 16-bit arithmetic widened) that `tools/oocheck/reviewed.txt` doesn't give a reason for, or a reason no warning matches; and on a bare `sizeof` of an array moved off the data bank (`sizeof(actorat)`: below). id's files are built without `--warnings-as-errors` (the owner's decision 6 on issue 11), the port's and the card's (`src/port/`, `src/oo2/`) with it |
@@ -293,8 +293,9 @@ includes `<gs.h>` and names `oogs.lib` after its sources, as `os.lib` is named (
   also prints the machine time of each part, a record never compared.
 - **The demos** (`-oodemos N`, on both builds; W4, the owner's decisions on issue 13). id's `DemoLoop` plays the
   first N of id's four demos (1 to 4), in id's order, in one run, as the reference does: demos 1 to 3 start from what
-  the demos before them left. The 3D view isn't drawn (W6's); `ThreeDRefresh` runs the ray cast and
-  `DrawScaleds`' visibility headless, and the play screen around it is drawn (W5), at the view size from `CONFIG.WL6` (15, 240 columns). Both builds are built with `OO2_GOLDEN`, so id's
+  the demos before them left. `ThreeDRefresh` draws the 3D view (W6): on the host in C (`src/host/view.c`), on the
+  card through OOGS's G5 (`src/oo2/view.c`, below), and the play screen around it is drawn (W5), at the view size
+  from `CONFIG.WL6` (15, 240 columns). Both builds are built with `OO2_GOLDEN`, so id's
   golden blocks are compiled, but on the card `DemoLoop`'s runs only with the option (`oo2_demos`), and without it
   the card is as it was. The checksums are the reference's own code, `reference/oo2ref_golden.c`, built with
   `OO2_GOLDBUF`, which the reference never sets: the same fields in the same order, stored into a buffer as they are
@@ -462,7 +463,7 @@ hosttest` fails if `build/refshots/` is missing or older than its inputs (run `m
 ### The reference's frames
 
 From W6 (issue 15) the host draws the 3D view: id's `WL_DRAW.C` and `WL_SCALE.C`, with S1's C ray cast, and its
-posts and runs drawn in C by the compiled scalers' rule (`src/host/view.c`), the rule the card's G5 will draw by.
+posts and runs drawn in C by the compiled scalers' rule (`src/host/view.c`), the rule the card's G5 draws by.
 So the host's frames are held to id's own (the owner's decision 4 on W6's plan): `make refframes` builds the
 reference again with `-DOO2REF_FRAMES` ([../reference/README.md](../reference/README.md), "The frames") and plays
 demo 0 in DOSBox-X. At each frame, once the view and the weapon are drawn and before the fizzle and the flip, the
@@ -498,8 +499,8 @@ of that, being the same on those maps by what the loop does: the first two are w
 cast marks `spotvis` and asks for wall pages, and no level load caches a graphics chunk. They are still compared
 entry by entry.
 
-`test/demos.test` boots the card again and types `WOLF3D -oodemos 1`, then waits for the stack's report. `make test`
-runs the host build with what the test types, in `build/host/demos/`. `tools/cardcheck.py` compares the ready
+`test/demos.test` boots the card again and types `WOLF3D -oodemos 1 -ooframeshot`, then waits for the stack's
+report. `make test` runs the host build with what the test types, in `build/host/demos/`. `tools/cardcheck.py` compares the ready
 lines, and `tools/democheck.py` writes the card's golden lines back as a `GOLDEN.TXT` (`build/demos.txt`, CR LF) and
 compares it with the host's, line by line. At the first line that differs it fails, naming the demo, the step and
 both lines, and the `-oodump D S` that would print the card's record of it; a line the card is missing is named
@@ -518,8 +519,37 @@ democheck: demo 0 step 25 actor 57 hitpoints: the host's 50, the card's 49
 To ask for a record, copy `test/demos.test` to `build/`, add `-oodump D S` to its `WOLF3D` line, run it with
 `oo2-test` as the Makefile does, and give its transcript to `tools/democheck.py` with the host's run folder.
 
+**The card's 3D view** (W6's third pull request, issue 15) is drawn by G5 (`gs/gsr.h`, `src/oo2/view.c`): one
+texture over the machine's memory from $010000, a set for each of the three pages opened at the view's first frame
+there (and again when the view size changes), a frame's wall posts in one `gsr_cols`, the sprites' runs and then
+the weapon's in `gsr_runs`. A refusal from any of G5's calls stops the program with `wolf: FAIL`, naming the call
+and OOGS's error. For G5, no column may leave its 64 KB bank: the page manager puts its pages 64 bytes into each
+bank it is given (`OO2_PAGEPAD`, `src/port/id_pm.c`), so a sprite's corrected top, at most 63 bytes before its page,
+stays in it; the host stops on a run whose column would leave its bank in that layout (`src/host/view.c`), so
+`make hosttest`'s four demos check it for every sprite they draw.
+
+In the demos the card prints each frame's line, `wolf: frame D F S CRC`: the demo, the frame, the step after it and
+the CRC-32 of the view's indexes, the fields of the host's `FRAMES.TXT` (the reference's, above, "The reference's
+frames"). `tools/democheck.py` compares them with the host's, line by line: at the first that differs it fails,
+naming the frame, its step and both CRCs (`-ooframe D F` keeps the host's whole); it fails too on a frame missing or
+extra, on no `FRAMES.TXT`, and on frames whose CRCs are all the same. With `-ooframeshot` both builds keep demo 0's
+first frame, once drawn, as shot 0: the card holds it on its screen for the test's picture
+(`build/shot-frame0.ppm`), and `tools/screencheck.py` compares it with the host's `SHOT0.BIN` in every pixel, the
+palette and the page shown with it.
+
+At each demo's end the card prints the view's record, never compared, by the machine's clock, each of G5's calls
+timed alone (cycles at 10,230 a ms):
+
+```
+wolf: view 0 frames 691: clear 1548 ms, walls 17148 ms (133870 posts, 165840 columns: 1057.7 cycles a column), ...
+```
+
+with the sprites' runs and the weapon's, the frame CRC's time, and the cycles a frame drawn (the clear, the walls,
+the sprites and the weapon). The demo's own record (`wolf: demo D steps ...`) counts the drawing and the frame's
+CRC in its `cast`.
+
 **All four demos, at a milestone** (the owner's decision 4 on issue 13): change `-oodemos 1` in `test/demos.test` to
-`-oodemos 4` and run `make test`. The host plays the same, and the card's bound goes from 600 s to 3,600 s. Demos 1
+`-oodemos 4` and run `make test`. The host plays the same, and the card's bound goes from 900 s to 5,400 s. Demos 1
 to 3 can't be played alone: each starts from what the demos before it left. Put the change back afterwards, and
 report the result on the milestone.
 

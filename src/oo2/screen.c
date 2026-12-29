@@ -105,6 +105,12 @@ uint8_t *OO2_Pixels (unsigned s)
 	return surface[s]->addr;
 }
 
+/* Surface s, for the 3D view's G5 sets (src/oo2/view.c) */
+gss_surface *OO2_Surface (unsigned s)
+{
+	return surface[s];
+}
+
 void OO2_Upload (unsigned s, unsigned x, unsigned y, unsigned w, unsigned h, const uint8_t *src)
 {
 	struct gs_rect	r;

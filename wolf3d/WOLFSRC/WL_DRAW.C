@@ -1286,6 +1286,7 @@ void	ThreeDRefresh (void)
 // draw all the scaled images
 //
 	DrawScaleds();			// draw scaled stuff
+	OO2_Weapon ();			/* OO-2: the sprites are drawn: the card's times part them from the weapon (oo2port.h) */
 	DrawPlayerWeapon ();	// draw player's hands
 	OO2_Frame ();			/* OO-2: the view is drawn: the frame's line, in the demos (oo2port.h) */
 

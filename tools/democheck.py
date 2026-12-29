@@ -21,10 +21,17 @@ card line that isn't the goldens', or a card line past the goldens' end.
 With SHA256 (reference/goldens.sha256), and the host's lines all four demos, OUT's SHA-256 must be the one there for
 GOLDEN.TXT: the card's run is then tied straight to id's program.
 
+The frames (W6, #15: the owner's decision 4 on its plan): the card prints a line for each frame of a golden demo,
+"wolf: frame D F S CRC" (src/oo2/view.c), the fields of the host's FRAMES.TXT in HOSTDIR (reference/oo2ref_frames.c:
+the demo, the frame, the step after it, the CRC-32 of the view's indexes). Every one of the host's lines must be the
+card's, in order, and no more: it fails at the first that differs (naming the frame, its step and both CRCs, and
+-ooframe D F to keep it whole on the host), on a frame the card is missing or has more of, on no FRAMES.TXT or a
+host file with no frame, and on frames whose CRCs are all the same (a compare of nothing).
+
 If the card printed a step's record (-oodump D S: "wolf: dump D S N", then "wolf: dump OFFSET HEX" lines), it is
 compared, field by field, with the host's record for that step (tools/ref/golddiff.py's layout), and each field
-that differs is named with both values. The card's time lines ("wolf: demo D steps ...", "wolf: demos steps ...")
-are printed as they are, records for the report, never compared. Standard library only.
+that differs is named with both values. The card's time lines ("wolf: demo D steps ...", "wolf: demos steps ...",
+"wolf: view D frames ...") are printed as they are, records for the report, never compared. Standard library only.
 """
 import hashlib
 import os
@@ -35,6 +42,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ref
 import golddiff  # noqa: E402  (tools/ref/golddiff.py: the record's layout)
 
 STEP = re.compile(r"^(\d) (\d+) [0-9a-f]{8}$")
+FRAME = re.compile(r"^(\d) (\d+) (\d+) ([0-9a-f]{8})$")
 END = re.compile(r"^(\d) end (\d+) playstate \d+$")
 
 
@@ -94,6 +102,45 @@ def carddump(card, problems):
     return head[0], head[1], rec
 
 
+def frames(hostdir, card_all, problems):
+    """The card's frame lines against the host's FRAMES.TXT"""
+    path = os.path.join(hostdir, "FRAMES.TXT")
+    if not os.path.isfile(path):
+        problems.append("there is no %s: the host drew no frame to compare the card's with" % path)
+        return
+    host = [l.rstrip("\r\n") for l in open(path, encoding="ascii")]
+    card = [l[len("wolf: frame "):] for l in card_all if l.startswith("wolf: frame ")]
+    for name, got in (("the host's FRAMES.TXT", host), ("the card's frames", card)):
+        bad = [l for l in got if not FRAME.match(l)]
+        if bad:
+            problems.append("%s: a frame line that isn't one: %r" % (name, bad[0]))
+            return
+    if not host:
+        problems.append("the host's FRAMES.TXT has no frame: nothing to compare")
+        return
+    if len(host) > 1 and len(set(l.split()[3] for l in host)) == 1:
+        problems.append("every one of the host's %d frames has the CRC %s: the frames compare nothing"
+                        % (len(host), host[0].split()[3]))
+    for i in range(max(len(host), len(card))):
+        h = host[i] if i < len(host) else None
+        c = card[i] if i < len(card) else None
+        if h == c:
+            continue
+        if h is None:
+            problems.append("the card has %d frames more than the host's %d, from %r" % (len(card) - len(host),
+                                                                                     len(host), c))
+        elif c is None:
+            problems.append("the card's frames stop after %d of the host's %d: demo %s frame %s is missing"
+                            % (len(card), len(host), h.split()[0], h.split()[1]))
+        else:
+            d, f, s, crc = h.split()
+            problems.append("demo %s frame %s (before step %s) differs: the host's %s, the card's line %s (-ooframe %s %s "
+                            "keeps the host's whole)" % (d, f, s, crc, c, d, f))
+        return
+    print("democheck: the card's %d frames are the host's, CRC for CRC (%d CRCs)"
+          % (len(card), len(set(l.split()[3] for l in card))))
+
+
 def main():
     if len(sys.argv) not in (5, 6):
         sys.exit(__doc__)
@@ -106,7 +153,7 @@ def main():
         f.write("".join(l + "\r\n" for l in card))
 
     for l in card_all:
-        if l.startswith("wolf: demo ") or l.startswith("wolf: demos "):
+        if l.startswith("wolf: demo ") or l.startswith("wolf: demos ") or l.startswith("wolf: view "):
             print("democheck: the card's record: %s" % l[len("wolf: "):])
     if any(l.startswith("wolf: FAIL") for l in card_all):
         problems.append("the card printed wolf: FAIL")
@@ -174,6 +221,8 @@ def main():
             if gold and card:
                 print("democheck: the card's %d lines are the first %d of the goldens' %d (%s)"
                       % (len(card), len(card), len(gold), goldens))
+
+    frames(hostdir, card_all, problems)
 
     dump = carddump(card_all, problems)
     if dump:

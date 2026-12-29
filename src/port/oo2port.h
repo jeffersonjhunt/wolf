@@ -164,11 +164,14 @@ extern uint16_t oo2_pagebanks;
 #define OO2_SETTINGS "SYSTEM:/Data/WOLF3D/"
 #endif
 
-/* A block of OO2_BANKSLOTS 4 KB slots from a bank's start, for the page manager to cut into pages
-   (src/port/id_pm.c): the platform's (on the card OODOS's mem_alloc). NULL if there is none. 15, not 16: the 16th
-   would end at the bank's end, where a pointer one past it wraps; and a block asks for no more than it uses
-   (review finding Q6 on #11). */
+/* A block of OO2_PAGEPAD bytes and then OO2_BANKSLOTS 4 KB slots from a bank's start, for the page manager to cut
+   into pages (src/port/id_pm.c): the platform's (on the card OODOS's mem_alloc). NULL if there is none. 15, not 16:
+   the 16th would end at the bank's end, where a pointer one past it wraps; and a block asks for no more than it
+   uses (review finding Q6 on #11). The pad (W6, #15: review F1 on its first pull request, the owner's decision 5 on
+   its plan): a sprite's column starts at id's corrected top, up to 63 bytes before its page, and OOGS's G5 draws
+   no column that leaves its bank, so no page starts within OO2_PAGEPAD bytes of one. */
 #define OO2_BANKSLOTS	15
+#define OO2_PAGEPAD		64
 void *OO2_AllocBank (void);
 
 /* The clock (src/port/id_sd.c): id's busy waits call pl_idle (); on both builds it runs one timer interrupt,
@@ -279,7 +282,8 @@ void OO2_DeplaneChunk (int chunk);
    page bufferofs names (ThreeDRefresh has added screenofs), viewwidth by viewheight, by id's compiled scalers' rule,
    which is OOGS's G5 (gs/gsr.h): a post of height h (even) has its top at row (viewheight - h) / 2, texel t fills
    its rows t*h/64 to (t+1)*h/64 - 1, and only the view's rows and columns are written. On the host, C
-   (src/host/view.c); on the card G5, from W6's third pull request (src/oo2/view.c: nothing until then). */
+   (src/host/view.c); on the card G5 (src/oo2/view.c, W6's third pull request): a frame's posts in one gsr_cols,
+   its sprites' runs and then the weapon's in gsr_runs, drawn in id's order. */
 void OO2_ScalePost (void);                 /* WL_DRAW's ScalePost: postx, postwidth, postsource, wallheight */
 void OO2_ClearView (unsigned ceiling);     /* WL_DRAW's VGAClearScreen: id's two halves, ceiling and floor */
 /* w columns from view column x, each texture column column (64 texels) at height h */
@@ -287,9 +291,29 @@ void OO2_DrawPost (int16_t x, uint16_t w, uint16_t h, const uint8_t *column);
 /* A run: texels t0 to t1 - 1 of the sprite column whose texel 0 is at page + top (id's corrected top: it may lie
    before the page, the texels drawn never do), placed as a post of height h is, w columns from view column x */
 void OO2_DrawRun (int16_t x, uint16_t w, uint16_t h, const uint8_t *page, int16_t top, uint16_t t0, uint16_t t1);
-/* ThreeDRefresh, the view drawn, before the fizzle and the flip: in the demos, the frame's line
-   (reference/oo2ref_frames.c on the host; nothing on the card until W6's third pull request) */
+/* ThreeDRefresh, the sprites drawn, before DrawPlayerWeapon: the card draws the frame's sprites so far (its runs
+   in G5's gsr_runs), so that its times part the sprites from the weapon; nothing on the host */
+void OO2_Weapon (void);
+/* ThreeDRefresh, the view drawn, before the fizzle and the flip: the card draws what is left; in the demos, the
+   frame's line (reference/oo2ref_frames.c on the host, FRAMES.TXT; on the card "wolf: frame D F S CRC", the same
+   fields, src/oo2/view.c), and with -ooframeshot, OO2_FrameShot */
 void OO2_Frame (void);
+/* -ooframeshot (both builds' mains): demo 0's first frame is kept as shot 0, the page shown as it will be after
+   the flip (OO2_Shot: the host's SHOT0.BIN, the card's screen held for oo2-test), for test/demos.test's capture;
+   OO2_FrameShot (src/port/id_vl.c) does it at the first frame of a golden demo, and nothing after */
+extern int oo2_frameshot;
+void OO2_FrameShot (void);
+#ifdef __OOCC__
+/* The card's demo timing and its 3D view's (src/oo2/demos.c, src/oo2/view.c): whether a golden demo is playing,
+   with its number and the step its next golden line will have; time the demo's record leaves out (the frame's shot
+   held); and the view's times, cleared at a demo's start and printed at its end */
+int OO2_DemoFrame (int *demo, unsigned *step);
+void OO2_DemoHeld (unsigned long ms);
+void OO2_ViewTimes (void);
+void OO2_ViewReport (int demo);
+#endif
+/* The page an offset of id's names, and its pixel (x, y) in it (src/port/id_vl.c) */
+unsigned OO2_ScreenPlace (uint16_t ofs, unsigned *x, unsigned *y);
 void OO2_ShowPage (unsigned displayofs);   /* the CRTC's start: src/port/id_vl.c's VL_SetScreen */
 
 #endif
