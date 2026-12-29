@@ -23,3 +23,58 @@ void OO2_ScalePost (void)
 }
 
 void OO2_TextScreen (const unsigned char *text, unsigned n) { (void)text, (void)n; }
+
+/* -ooview N [S] (W6's fourth pull request, the owner's decision 6 on W6's plan): view size N from frame S of each
+   golden demo, the frame after its step S (0, the default: from its first). Each build's golden hooks call
+   OO2_ViewAt after step S's line, so the size changes between two frames, never inside one: ThreeDRefresh has
+   taken screenofs off bufferofs. It changes as id's menu changes it (CP_ChangeView's NewViewSize, then the border
+   DrawPlayScreen draws on each page; none at 20, past the menu's 19, where id's border would be drawn off the
+   screen). At sizes other than the demo's own the game isn't id's (shootdelta and the
+   view's width are the logic's), so such a run is held to the other build, never to the goldens (make demoview). */
+unsigned oo2_views, oo2_viewsize[OO2_VIEWS], oo2_viewstep[OO2_VIEWS];
+
+void OO2_ViewAt (unsigned step)
+{
+	unsigned	i, p, ofs;
+
+	for (i = 0; i < oo2_views; i++)
+		if (oo2_viewstep[i] == step)
+		{
+			NewViewSize ((int)oo2_viewsize[i]);
+			if (viewsize > 19)	/* id's menu stops at 19: at 20 DrawPlayBorder's edges are at x and y -1, off the screen */
+				continue;
+			ofs = bufferofs;
+			for (p = 0; p < 3; p++)
+			{
+				bufferofs = screenloc[p];
+				DrawPlayBorder ();
+			}
+			bufferofs = ofs;
+		}
+}
+
+static int number (const char *s, unsigned long *v)
+{
+	char	*end;
+
+	if (*s < '0' || *s > '9')
+		return 0;
+	*v = strtoul (s, &end, 10);
+	return !*end;
+}
+
+/* argv[0] is an option: 0 if it isn't -ooview; else the words it takes, 2 or 3, or -1 if they are wrong */
+int OO2_ViewOption (int argc, char **argv)
+{
+	unsigned long	n, s = 0;
+
+	if (strcmp (argv[0], "-ooview"))
+		return 0;
+	if (argc < 2 || !number (argv[1], &n) || n < 4 || n > 20 || oo2_views == OO2_VIEWS)
+		return -1;
+	if (argc > 2 && number (argv[2], &s) && s > 65535ul)
+		return -1;
+	oo2_viewsize[oo2_views] = (unsigned)n;
+	oo2_viewstep[oo2_views++] = (unsigned)s;
+	return argc > 2 && number (argv[2], &s) ? 3 : 2;
+}

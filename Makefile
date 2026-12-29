@@ -19,7 +19,10 @@
 #                   test/help.test (the help's first page), their CRCs and pictures compared with the host build's
 #                   (tools/screencheck.py); then test/level.test, the level mode's state on E1M1 at load and a tic
 #                   later, compared with the host build's (tools/levelcheck.py); at a milestone, -oolevel all in the
-#                   test for every map too
+#                   test for every map too; then test/demos.test, demo 0: its golden lines, frames and palettes
+#                   compared with the host build's (tools/democheck.py)
+#   make demoview VIEW="N [S ...]"  by hand, outside the gate: demo 0 at view size N from frame S, card against
+#                   host (no goldens but at 15), and the card's speed line (docs/BUILD.md)
 #   make goldens    the golden reference (reference/README.md): id's code as imported, built for DOS in a container,
 #                   plays id's four demos in DOSBox-X; its checksums and tables go to build/goldens/ and are checked
 #                   against reference/goldens.sha256
@@ -283,8 +286,8 @@ LEVELTIMEOUT := $(if $(filter all,$(LEVEL)),900,300)
 # here, so the bound is then 3,600 s, by the same rule (about three times). W6 (#15, the owner's decision 4 on its plan):
 # the card draws each frame through G5 and prints its CRC, "wolf: frame D F S CRC", which democheck compares with the
 # host's FRAMES.TXT, every frame; with -ooframeshot both keep demo 0's first frame as shot 0, compared in every pixel.
-# Demo 0 then took about 475 s of the card's time and 190 s of this computer's, so by the same rule the bound is
-# 900 s, and 5,400 s for all four.
+# Demo 0 then took about 475 s of the card's time, 190 s of this computer's and 238 s of the runner's (run 140): the
+# bound is 900 s, nearly four times the runner's, and 5,400 s for all four (about seven times as long).
 DEMOS     := $(shell sed -n 's/^usb WOLF3D -oodemos \([1-4]\) -ooframeshot\\r$$/\1/p' test/demos.test)
 DEMOTIMEOUT := $(if $(filter 4,$(DEMOS)),5400,900)
 # W5 (#14, the owner's decisions 9 to 11 on its plan): the screens' tests (SHOTRUNS). Each card runs id's attract
@@ -311,7 +314,7 @@ test: $(B)/wolf.img test/wolf.test test/crc.test test/cast.test $(addprefix test
 		{ echo "test: test/$$r.test types no 'WOLF3D ... -ooscreens N -ooshot I...'"; exit 1; }; done
 	rm -f $(B)/test.log $(B)/crc.log $(B)/cast.log $(addprefix $(B)/,$(addsuffix .log,$(SHOTRUNS))) $(B)/level.log $(B)/demos.log \
 		$(HOSTREADY)/ready.txt $(HOSTLEVEL)/level.txt $(HOSTDEMOS)/GOLDEN.TXT $(HOSTDEMOS)/GOLDEN.BIN $(B)/demos.txt \
-		$(HOSTDEMOS)/FRAMES.TXT $(HOSTDEMOS)/SHOT0.BIN \
+		$(HOSTDEMOS)/FRAMES.TXT $(HOSTDEMOS)/PALETTE.TXT $(HOSTDEMOS)/SHOT0.BIN \
 		$(addsuffix /SHOT*.BIN,$(addprefix $(HB)/,$(SHOTRUNS))) $(B)/shot*.ppm
 	for d in $(HOSTREADY) $(HOSTLEVEL) $(HOSTDEMOS) $(addprefix $(HB)/,$(SHOTRUNS)); do mkdir -p $$d && \
 		for f in $(APPDATA) $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN; do ln -sf $(CURDIR)/$$f $$d/ || exit 1; done && \
@@ -342,6 +345,30 @@ test: $(B)/wolf.img test/wolf.test test/crc.test test/cast.test $(addprefix test
 	python3 -I tools/democheck.py $(HOSTDEMOS) $(B)/demos.log $(B)/demos.txt $(B)/goldens/GOLDEN.TXT \
 		reference/goldens.sha256
 	python3 -I tools/screencheck.py shot "demo 0 frame 0" $(HOSTDEMOS)/SHOT0.BIN $(B)/shot-frame0.ppm
+
+# W6's fourth pull request (#15, the owner's decisions 6 on W6's plan and on its fourth pull request's): make demoview
+# VIEW="N [S N S ...]" plays test/demos.test's demos at other view sizes, by hand, outside the gate: the card and the
+# host with -ooview N S for each pair (S 0 if it is left out: from the demo's first frame; src/port/video.c), the
+# host in build/host/demoview/. tools/democheck.py holds the card's golden lines, frames and palettes to the host's;
+# the goldens only at VIEW=15, the demos' own size, since at any other the game isn't id's (and make goldens must
+# have been run for that one). The card's speed line is the run's record (docs/BUILD.md). Its bound is the demos'.
+VIEW      ?=
+VIEWARGS   = $(shell echo '$(VIEW)' | awk '{for (i = 1; i <= NF; i += 2) printf " -ooview %s %s", $$i, (i < NF ? $$(i + 1) : 0)}')
+HOSTVIEW  := $(HB)/demoview
+demoview: $(B)/wolf.img test/demos.test $(HB)/wolf3d $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN tools/democheck.py
+	test -n "$(VIEW)" || { echo "demoview: give VIEW=\"N [S N S ...]\": view sizes 4 to 20, each from frame S"; exit 1; }
+	test -n "$(DEMOS)" || { echo "demoview: test/demos.test types no 'WOLF3D -oodemos N -ooframeshot' (N 1 to 4)"; exit 1; }
+	rm -rf $(HOSTVIEW) $(B)/demoview.log $(B)/demoview.test $(B)/demoview.txt $(B)/shot-demoview0.ppm
+	mkdir -p $(HOSTVIEW) && for f in $(APPDATA) $(B)/WOLFTAB.BIN $(B)/SIGNON.BIN; do ln -sf $(CURDIR)/$$f $(HOSTVIEW)/ || exit 1; done && \
+		cp --remove-destination $(CONFIG) $(HOSTVIEW)/CONFIG.WL6
+	sed -e 's/^\(usb WOLF3D -oodemos [1-4] -ooframeshot\)\\r$$/\1$(VIEWARGS)\\r/' \
+		-e 's|build/shot-frame0.ppm|build/shot-demoview0.ppm|' test/demos.test > $(B)/demoview.test
+	grep -q -- '-ooview' $(B)/demoview.test || { echo "demoview: test/demos.test's WOLF3D line isn't as make test reads it"; exit 1; }
+	cd $(HOSTVIEW) && ../wolf3d -oodemos $(DEMOS)$(VIEWARGS) > out.txt
+	$(OO2SDK)/bin/oo2-test --timeout $(DEMOTIMEOUT) --transcript $(B)/demoview.log $(B)/wolf.img $(B)/demoview.test
+	python3 -I tools/democheck.py $(HOSTVIEW) $(B)/demoview.log $(B)/demoview.txt \
+		$(if $(filter-out 15 0,$(VIEW)),-,$(B)/goldens/GOLDEN.TXT)
+	grep -a 'wolf: speed ' $(B)/demoview.log | sed 's/^[^w]*//'
 
 # The golden reference: built from wolf3d/ as imported (the git tree reference/REF names), never from the working
 # tree, so later changes to id's code can't move the goldens. From the game data, checked first: build/ only.
@@ -671,5 +698,5 @@ clean:
 refcache-clean:
 	rm -rf $${XDG_CACHE_HOME:-$$HOME/.cache}/wolf-ref
 
-.PHONY: all sdk data card run test goldens timing golddump refshots refframes atanref host hostunit hosttest audit16 oocheck enumcheck clean \
+.PHONY: all sdk data card run test demoview goldens timing golddump refshots refframes atanref host hostunit hosttest audit16 oocheck enumcheck clean \
 	refcache-clean

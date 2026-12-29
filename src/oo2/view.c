@@ -22,16 +22,19 @@
  * - Every gsr_ call's error stops the program (OO2_Stop: "wolf: FAIL"), naming the call and OOGS's code.
  * - -oocasttest (src/oo2/casttest.c) sets oo2_posthook: its posts are given to it, and nothing is drawn.
  *
+ * - The view's place, its page and pixel, is found once for each bufferofs, and hmax once for each maxscale and
+ *   viewheight (review F1 on the third pull request).
+ *
  * In a golden demo (-oodemos), at each frame's end: "wolf: frame D F S CRC", the fields of the host's FRAMES.TXT
  * (reference/oo2ref_frames.c): the demo, the frame from 0, the step the golden line after it will have, and zlib's
  * CRC-32 of the view's viewwidth x viewheight indexes, row by row (OO2_CrcOf, src/oo2/crc816.s, over a copy of the
- * rows in a block of its own); tools/democheck.py compares them with the host's. Then, at each demo's end, a record
- * never compared (OO2_ViewReport), by the machine's clock (tm_ms), each G5 call timed alone:
+ * rows in a block of its own); tools/democheck.py compares them with the host's.
  *
- *     wolf: view D frames N: clear C ms, walls W ms (P posts, X columns: Y cycles a column), sprites S ms (R runs:
- *           Z cycles a run), weapon E ms (Q runs: V cycles a frame), crc K ms; T cycles a frame drawn
- *
- * at 10,230 cycles a ms; "drawn" is the clear, the walls, the sprites and the weapon: G5's and the fills' time.
+ * The frame's parts are timed by the machine's clock (tm_ms) while a golden demo is timed (W6's fourth pull request),
+ * from OO2_ViewStart, the logic's end (src/oo2/demos.c's OO2_Phase), and given to the demo's speed line
+ * (OO2_ViewParts): the cast is from there to WallRefresh's end (OO2_Walls) less the clear; the clear the two fills;
+ * the walls the frame's gsr_cols; the sprites from there to OO2_Weapon (DrawScaleds, its gsr_runs apart); the weapon
+ * from there to the frame's end; the frame's CRC (the test's); the flip (src/oo2/screen.c), its vsync wait apart.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,9 +63,16 @@ static gsr_tex			*tex;
 static struct oo2_set	sets[3];
 static struct gsr_col	*posts;
 static struct gsr_run	*runs;
-static unsigned			nposts, nruns, weapon;
+static unsigned			nposts, nruns, weapon, timing, inframe;
 static uint8_t			*crcrows;
-static unsigned long	clearms, wallms, spritems, weaponms, crcms, nframes, npostsall, ncolumns, nsprite, nweapon;
+static unsigned			placeofs = 0xffff, placepage, placex, placey;
+static int				hmaxscale = -1, hmaxheight = -1;
+static unsigned			hmax;
+static unsigned long	tframe, tmark;
+/* oo2port.h's OO2_ViewParts: the parts' ms and the counts, in this order (src/oo2/demos.c prints them) */
+enum {P_CAST, P_CLEAR, P_WALLS, P_SPRITES, P_SPRITEG5, P_WEAPON, P_CRC, P_SHOW, P_VSYNC, NPARTS};
+enum {C_FRAMES, C_POSTS, C_COLUMNS, C_SPRITERUNS, C_WEAPONRUNS, C_SHOWS, NCOUNTS};
+static unsigned long	part[NPARTS], count[NCOUNTS];
 
 static void die (const char *what, unsigned e)
 {
@@ -72,16 +82,31 @@ static void die (const char *what, unsigned e)
 	OO2_Stop (why);
 }
 
-/* The tallest height id's directory draws (SetupScaling's fullscalefarcall, to maxscale), as G5 takes it */
+/* The tallest height id's directory draws (SetupScaling's fullscalefarcall, to maxscale), as G5 takes it: again
+   only when SetupScaling has run for another view */
 static unsigned tallest (void)
 {
 	unsigned	h = 2, i;
 
+	if (maxscale == hmaxscale && viewheight == hmaxheight)
+		return hmax;
 	for (i = 0; i <= (unsigned)maxscale; i++)
 		if ((unsigned long)fullscalefarcall[i] > h)
 			h = (unsigned)fullscalefarcall[i];
 	h &= ~1u;
-	return h > 512 ? 512 : h;
+	hmaxscale = maxscale, hmaxheight = viewheight;
+	return hmax = h > 512 ? 512 : h;
+}
+
+/* The page bufferofs names and the view's pixel in it */
+static unsigned place (void)
+{
+	if (bufferofs != placeofs)
+	{
+		placepage = OO2_ScreenPlace (bufferofs, &placex, &placey);
+		placeofs = bufferofs;
+	}
+	return placepage;
 }
 
 /* The set for the page bufferofs names, opened (again) for this view if it isn't; its surface locked */
@@ -89,7 +114,7 @@ static gsr_set *setnow (void)
 {
 	struct oo2_set	*s;
 	struct gsr_view	v;
-	unsigned		x, y, p = OO2_ScreenPlace (bufferofs, &x, &y), h = tallest (), e;
+	unsigned		p = place (), x = placex, y = placey, h = tallest (), e;
 
 	if (!tex && (e = gsr_tex_open ((const void *)(uintptr_t)TEXRAM, TEXBYTES, &tex)) != 0)
 		die ("gsr_tex_open", e);
@@ -135,53 +160,48 @@ static void *listblock (unsigned long bytes)
 
 static void drawposts (void)
 {
-	unsigned long	t;
-	unsigned		e, i;
+	unsigned		e;
 	gsr_set			*s;
 
 	if (!nposts)
 		return;
 	s = setnow ();
-	t = tm_ms ();
 	if ((e = gsr_cols (s, tex, posts, nposts)) != 0)
 		die ("gsr_cols", e);
-	wallms += tm_ms () - t;
-	npostsall += nposts;
-	for (i = 0; i < nposts; i++)
-		ncolumns += posts[i].w;
+	count[C_POSTS] += nposts;
 	nposts = 0;
 }
 
 static void drawruns (void)
 {
-	unsigned long	t;
+	unsigned long	t = 0;
 	unsigned		e;
 	gsr_set			*s;
 
 	if (!nruns)
 		return;
 	s = setnow ();
-	t = tm_ms ();
+	if (timing && !weapon)
+		t = tm_ms ();
 	if ((e = gsr_runs (s, tex, runs, nruns)) != 0)
 		die ("gsr_runs", e);
-	t = tm_ms () - t;
-	if (weapon)
-		weaponms += t, nweapon += nruns;
-	else
-		spritems += t, nsprite += nruns;
+	if (timing && !weapon)
+		part[P_SPRITEG5] += tm_ms () - t;
+	count[weapon ? C_WEAPONRUNS : C_SPRITERUNS] += nruns;
 	nruns = 0;
 }
 
 void OO2_ClearView (unsigned ceiling)
 {
-	unsigned		x, y, p = OO2_ScreenPlace (bufferofs, &x, &y), half = (viewheight & 0xff) >> 1, r, c;
-	unsigned long	t;
+	unsigned		p = place (), x = placex, y = placey, half = (viewheight & 0xff) >> 1, r, c;
+	unsigned long	t = 0;
 	uint8_t			*row;
 
 	drawposts ();
 	drawruns ();
 	weapon = 0;
-	t = tm_ms ();
+	if (timing)
+		t = tm_ms (), part[P_CAST] += t - tframe;
 	if ((ceiling >> 8) == (ceiling & 0xff))
 		OO2_Fill (p, x, y, (unsigned)viewwidth, half, ceiling & 0xff);
 	else	/* id's two bytes a word, four pixels each (src/host/view.c), by the CPU: no ceiling of id's has them */
@@ -189,7 +209,8 @@ void OO2_ClearView (unsigned ceiling)
 			for (row = OO2_ScreenPixel (bufferofs, 0, (uint16_t)r), c = 0; c < (unsigned)viewwidth; c++)
 				row[c] = (uint8_t)(c & 4 ? ceiling >> 8 : ceiling);
 	OO2_Fill (p, x, y + half, (unsigned)viewwidth, half, 0x19);
-	clearms += tm_ms () - t;
+	if (timing)
+		tmark = tm_ms (), part[P_CLEAR] += tmark - t;
 }
 
 void OO2_DrawPost (int16_t x, uint16_t w, uint16_t h, const uint8_t *column)
@@ -208,6 +229,7 @@ void OO2_DrawPost (int16_t x, uint16_t w, uint16_t h, const uint8_t *column)
 	c = &posts[nposts++];
 	c->x = x, c->w = w, c->h = h;
 	c->tex = texofs (column, 0);
+	count[C_COLUMNS] += w;
 }
 
 void OO2_DrawRun (int16_t x, uint16_t w, uint16_t h, const uint8_t *page, int16_t top, uint16_t t0, uint16_t t1)
@@ -227,10 +249,31 @@ void OO2_DrawRun (int16_t x, uint16_t w, uint16_t h, const uint8_t *page, int16_
 	r->y0 = 0, r->y1 = (int16_t)viewheight;
 }
 
+/* The time since the last mark, to part p */
+static void lap (int p)
+{
+	unsigned long	now;
+
+	if (timing)
+	{
+		now = tm_ms ();
+		part[p] += now - tmark;
+		tmark = now;
+	}
+}
+
+void OO2_Walls (void)
+{
+	lap (P_CAST);
+	drawposts ();
+	lap (P_WALLS);
+}
+
 void OO2_Weapon (void)
 {
 	drawposts ();
 	drawruns ();
+	lap (P_SPRITES);
 	weapon = 1;
 }
 
@@ -247,6 +290,8 @@ static void frameline (void)
 	if (!OO2_DemoFrame (&demo, &step))
 		return;
 	t = tm_ms ();
+	if (timing)
+		part[P_WEAPON] += t - tmark;
 	if (demo != lastdemo)
 		lastdemo = demo, frame = 0;
 	if (!crcrows && mem_alloc (MAXVIEWWIDTH * (MAXVIEWWIDTH / 2u) / 256u, MAF_BANK, 0, (void **)&crcrows))
@@ -255,8 +300,9 @@ static void frameline (void)
 		memcpy (crcrows + y * (unsigned)viewwidth, OO2_ScreenPixel (bufferofs, 0, (uint16_t)y), (unsigned)viewwidth);
 	crc = OO2_CrcOf (crcrows, (uint16_t)n);
 	printf ("wolf: frame %d %u %u %08lx\n", demo, frame++, step, (unsigned long)crc);
-	crcms += tm_ms () - t;
-	nframes++;
+	if (timing)
+		tmark = tm_ms (), part[P_CRC] += tmark - t;
+	count[C_FRAMES]++;
 }
 
 void OO2_Frame (void)
@@ -270,31 +316,35 @@ void OO2_Frame (void)
 	t = tm_ms ();
 	OO2_FrameShot ();
 	OO2_DemoHeld (tm_ms () - t);
+	inframe = timing;
 }
 
-/* Tenths of the cycles an item, ms over n */
-static void cycles (unsigned long ms, unsigned long n, unsigned long *whole, unsigned long *tenth)
+void OO2_ViewStart (unsigned long now)
 {
-	unsigned long	c = ms * KHZ;	/* to 400,000 ms */
+	tframe = now;
+	timing = 1;
+}
 
-	*whole = n ? c / n : 0, *tenth = n ? c % n * 10 / n : 0;
+/* The flip after a timed frame (src/oo2/screen.c's OO2_Show) */
+void OO2_ViewShown (unsigned long start, unsigned long vsync, unsigned long end)
+{
+	if (!inframe)
+		return;
+	part[P_SHOW] += end - start;
+	part[P_VSYNC] += end - vsync;
+	count[C_SHOWS]++;
+	inframe = timing = 0;
 }
 
 void OO2_ViewTimes (void)
 {
-	clearms = wallms = spritems = weaponms = crcms = nframes = npostsall = ncolumns = nsprite = nweapon = 0;
+	memset (part, 0, sizeof part);
+	memset (count, 0, sizeof count);
+	timing = inframe = 0;
 }
 
-void OO2_ViewReport (int demo)
+void OO2_ViewParts (unsigned long *ms, unsigned long *n)
 {
-	unsigned long	a, b, c, d, e, f, g, h;
-
-	cycles (wallms, ncolumns, &a, &b);
-	cycles (spritems, nsprite, &c, &d);
-	cycles (weaponms, nframes, &e, &f);
-	cycles (clearms + wallms + spritems + weaponms, nframes, &g, &h);
-	printf ("wolf: view %d frames %lu: clear %lu ms, walls %lu ms (%lu posts, %lu columns: %lu.%lu cycles a column), "
-			"sprites %lu ms (%lu runs: %lu.%lu cycles a run), weapon %lu ms (%lu runs: %lu.%lu cycles a frame), crc %lu "
-			"ms; %lu.%lu cycles a frame drawn\n", demo, nframes, clearms, wallms, npostsall, ncolumns, a, b, spritems,
-			nsprite, c, d, weaponms, nweapon, e, f, crcms, g, h);
+	memcpy (ms, part, sizeof part);
+	memcpy (n, count, sizeof count);
 }

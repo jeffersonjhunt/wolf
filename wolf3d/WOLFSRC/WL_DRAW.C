@@ -1281,6 +1281,7 @@ void	ThreeDRefresh (void)
 	VGAClearScreen ();
 
 	WallRefresh ();
+	OO2_Walls ();			/* OO-2: the walls are cast: the card draws their posts, and its times part the two (oo2port.h) */
 
 //
 // draw all the scaled images

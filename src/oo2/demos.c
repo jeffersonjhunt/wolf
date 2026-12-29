@@ -23,7 +23,19 @@
  *   OO2_GoldenLine, the CRC over the buffer (src/oo2/crc816.s) and the line's making; and line its printing;
  * - total is from step 1's start to the demo's end; the tics a second are 4 a step (DEMOTICS).
  *
- * and after it the 3D view's record, "wolf: view D frames N: ..." (src/oo2/view.c, OO2_ViewReport).
+ * and after it the demo's speed line (W6's fourth pull request), with the frame's parts (src/oo2/view.c) and the
+ * palette's (src/port/id_vl.c), the logic, the poll and the test's own costs (the golden checksums' gather, CRC and
+ * line, the frame's CRC and the palette's lines), the frames a second with and without the test's costs, and the
+ * cycles a column, a sprite run, the weapon and a frame drawn (the clear, the walls, the sprites' G5 and the weapon):
+ *
+ *     wolf: speed D frames N (view W x H): cast C, walls W (...), sprites S (G5 R, ...), weapon P (...), clear L,
+ *           show H (vsync V, F flips), other O, logic G (palette A, P sets), poll Q; test T (...); total T ms;
+ *           X fps, Y without the test's; cycles: ...
+ *
+ * "other" is what is left of the cast phase: the frame's start, the fizzle, the flip's bookkeeping.
+ *
+ * With -ooview N [S] (src/port/video.c) the view size changes from step S's frame, as id's menu changes it; that
+ * time is left out of the record.
  *
  * With -oodump D S as well, step S of demo D's record (the bytes its checksum covers, with the actors' and doors'
  * counts first, as GOLDEN.BIN's) is printed after its line, in hex, for democheck to name the fields that differ:
@@ -77,6 +89,7 @@ void OO2_Phase (void)
 	if (oo2_polled)			/* no wait this step: what there was is the logic's */
 		oo2_polled = NULL;
 	lap (LOGIC);
+	OO2_ViewStart (mark);
 }
 
 /* Tenths of the tics a second, 4 a step, in ms */
@@ -115,8 +128,8 @@ int OO2_DemoFrame (int *d, unsigned *s)
 {
 	if (!oo2_demos || !inside || !demoplayback)
 		return 0;
-	*d = demo;
-	*s = step + 1;
+	if (d)
+		*d = demo, *s = step + 1;
 	return 1;
 }
 
@@ -125,6 +138,56 @@ void OO2_DemoHeld (unsigned long ms)
 {
 	mark += ms;
 	start += ms;
+}
+
+/* -ooview's sizes from step s's frame (src/port/video.c), its time left out of the demo's record */
+static void viewat (unsigned s)
+{
+	unsigned long	t = tm_ms ();
+
+	OO2_ViewAt (s);
+	OO2_DemoHeld (tm_ms () - t);
+}
+
+/* Tenths of a whole over n, n of a ms each */
+static void tenths (unsigned long whole, unsigned long n, unsigned long *a, unsigned long *b)
+{
+	*a = n ? whole / n : 0, *b = n ? whole % n * 10 / n : 0;
+}
+
+/* The demo's speed line (W6's fourth pull request): its frames' parts (src/oo2/view.c), its palette sets
+   (src/port/id_vl.c), the logic and the test's own costs, and its frames a second with and without them. The cycles
+   are 10,230 a ms. A record, never compared. */
+static void speed (unsigned long total)
+{
+	enum {P_CAST, P_CLEAR, P_WALLS, P_SPRITES, P_SPRITEG5, P_WEAPON, P_CRC, P_SHOW, P_VSYNC, NPARTS};
+	enum {C_FRAMES, C_POSTS, C_COLUMNS, C_SPRITERUNS, C_WEAPONRUNS, C_SHOWS, NCOUNTS};
+	unsigned long	p[NPARTS], c[NCOUNTS], sets, palms, linems, other, test, logic, f = 0, g = 0, h = 0, k = 0, n;
+	unsigned long	a[4], b[4];
+
+	OO2_ViewParts (p, c);
+	OO2_PaletteTimes (&sets, &palms, &linems);
+	n = c[C_FRAMES];
+	other = acc[CAST] - (p[P_CAST] + p[P_CLEAR] + p[P_WALLS] + p[P_SPRITES] + p[P_WEAPON] + p[P_CRC] + p[P_SHOW]);
+	logic = acc[LOGIC] - linems;
+	test = acc[GATHER] + acc[CRC] + acc[LINE] + p[P_CRC] + linems;
+	if (total)
+		tenths (n * 10000ul, total, &f, &g);
+	if (total > test)
+		tenths (n * 10000ul, total - test, &h, &k);
+	tenths (p[P_WALLS] * 10230ul, c[C_COLUMNS], &a[0], &b[0]);
+	tenths (p[P_SPRITEG5] * 10230ul, c[C_SPRITERUNS], &a[1], &b[1]);
+	tenths (p[P_WEAPON] * 10230ul, n, &a[2], &b[2]);
+	tenths ((p[P_CLEAR] + p[P_WALLS] + p[P_SPRITEG5] + p[P_WEAPON]) * 10230ul, n, &a[3], &b[3]);
+	printf ("wolf: speed %d frames %lu (view %u x %u): cast %lu, walls %lu (%lu posts, %lu columns), sprites %lu (G5 %lu, "
+			"%lu runs), weapon %lu (%lu runs), clear %lu, show %lu (vsync %lu, %lu flips), other %lu, logic %lu (palette "
+			"%lu, %lu sets), poll %lu; test %lu (goldens %lu, frame CRC %lu, palette lines %lu); total %lu ms; "
+			"%lu.%lu fps, %lu.%lu without the test's; cycles: %lu.%lu a column, %lu.%lu a run, %lu.%lu the weapon, "
+			"%lu.%lu a frame drawn\n", demo, n, (unsigned)viewwidth, (unsigned)viewheight, p[P_CAST], p[P_WALLS],
+			c[C_POSTS], c[C_COLUMNS], p[P_SPRITES], p[P_SPRITEG5], c[C_SPRITERUNS], p[P_WEAPON], c[C_WEAPONRUNS],
+			p[P_CLEAR], p[P_SHOW], p[P_VSYNC], c[C_SHOWS], other, logic, palms, sets, acc[POLL], test,
+			acc[GATHER] + acc[CRC] + acc[LINE], p[P_CRC], linems, total, f / 10, f % 10, h / 10, h % 10, a[0], b[0],
+			a[1], b[1], a[2], b[2], a[3], b[3]);
 }
 
 /* writestep's and the end's line (reference/oo2ref_golden.c) */
@@ -162,9 +225,11 @@ void OO2_GoldenBegin (int demonumber)
 	oo2ref_golden_begin (demonumber);
 	memset (acc, 0, sizeof acc);	/* from step 1 on */
 	OO2_ViewTimes ();
+	OO2_PaletteClear ();
 	inside = 1;
 	start = mark = tm_ms ();
 	timing = 1;
+	viewat (0);
 	oo2_polled = polled;
 }
 
@@ -176,6 +241,7 @@ void OO2_GoldenStep (void)
 		lap (CAST);
 	step++;
 	oo2ref_golden_step ();
+	viewat (step);
 }
 
 void OO2_GoldenEnd (void)
@@ -193,7 +259,7 @@ void OO2_GoldenEnd (void)
 	oo2ref_golden_end ();
 	sprintf (what, "demo %d", demo);
 	report (what, step, acc, total);
-	OO2_ViewReport (demo);
+	speed (total);
 	inside = 0;
 	for (p = 0; p < PHASES; p++)
 		all[p] += acc[p];

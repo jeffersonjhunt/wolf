@@ -1118,6 +1118,7 @@ void InitRedShifts (void)
 			*workptr++ = *baseptr++ + delta * i / WHITESTEPS;
 		}
 	}
+	OO2_KeepPalettes ((byte far *)redshifts,NUMREDSHIFTS,(byte far *)whiteshifts,NUMWHITESHIFTS,&gamepal);	/* OO-2: kept in the card's 12 bits (oo2port.h) */
 }
 
 

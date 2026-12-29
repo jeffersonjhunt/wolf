@@ -23,6 +23,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include <os.h>
 #include <gs.h>
 #include "WL_DEF.H"
 
@@ -159,7 +160,8 @@ void OO2_Copy (unsigned from, unsigned sx, unsigned sy, unsigned to, unsigned dx
 
 void OO2_Show (unsigned s, unsigned row)
 {
-	unsigned	e;
+	unsigned		e;
+	unsigned long	t0 = tm_ms (), t1;
 
 	unlock (s);
 	layer.which = GSD_W_MAP | GSD_W_SCROLL;
@@ -167,7 +169,9 @@ void OO2_Show (unsigned s, unsigned row)
 	layer.vscroll = (OO2_PAGEROWS - (OO2_PAGEROWS - 200) / 2 + row) % OO2_PAGEROWS;
 	if ((e = gsd_layer (0, &layer)) != 0)
 		die ("gsd_layer", e);
+	t1 = tm_ms ();
 	gsd_vsync ();
+	OO2_ViewShown (t0, t1, tm_ms ());	/* the flip's times, for the demo's speed line (src/oo2/view.c) */
 }
 
 void OO2_Palette (const uint16_t *rgb)

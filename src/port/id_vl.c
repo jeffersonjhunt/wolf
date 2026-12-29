@@ -16,7 +16,9 @@
  * in ID_VH.C) does nothing and VL_MemToScreen is one upload.
  *
  * The palette: id's 6-bit VGA palette is kept as id set it (VL_GetPalette's), and each set is rounded to the card's
- * 12 bits by one table, (v * 15 + 31) / 63, nearest (the owner's decision 7). The fades are the platform's step
+ * 12 bits by one table, (v * 15 + 31) / 63, nearest (the owner's decision 7); id's own palette and its 6 red and 3
+ * white shifts are rounded once, at InitRedShifts' end (OO2_KeepPalettes: W6, #15, the owner's decision 7 on its
+ * plan), and a set of one of them sends the words kept. In a golden demo each set has its line (paletteline). The fades are the platform's step
  * (OOGS's gsd_fade on the card: the owner's decision 6) at id's step counts, each after id's VL_WaitVBL (1), and end
  * on id's own last palette.
  *
@@ -212,12 +214,134 @@ static void round12 (const byte *p, uint16_t *rgb)
 		rgb[i] = (uint16_t)to4[p[0] & 63] << 8 | (uint16_t)to4[p[1] & 63] << 4 | to4[p[2] & 63];
 }
 
+/* The palettes InitRedShifts gives (OO2_KeepPalettes, oo2port.h): id's own and its shifts, each with its 12-bit
+   words, found again by the address id sets it from. That is sound because the port's memory manager never moves
+   or purges a block (src/port/id_mm.c), and id never frees these or writes them again. */
+#define KEPT	10
+static byte		*keptpal[KEPT];
+static uint16_t	*kept12;
+static unsigned	nkept;
+#ifdef __OOCC__
+static unsigned long	palsets, palms, pallinems;
+
+void OO2_PaletteTimes (unsigned long *sets, unsigned long *ms, unsigned long *linems)
+{
+	*sets = palsets, *ms = palms, *linems = pallinems;
+}
+
+void OO2_PaletteClear (void)
+{
+	palsets = palms = pallinems = 0;
+}
+#endif
+
+static void keep (byte *pal)
+{
+	if (nkept < KEPT)
+	{
+		keptpal[nkept] = pal;
+		round12 (pal, kept12 + nkept++ * 256);
+	}
+}
+
+void OO2_KeepPalettes (uint8_t *red, int reds, uint8_t *white, int whites, uint8_t *normal)
+{
+	int		i;
+
+	if (!kept12 && (kept12 = malloc (KEPT * 256 * sizeof *kept12)) == NULL)
+		Quit ("OO2_KeepPalettes: no memory for the palettes");
+	nkept = 0;
+	keep (normal);
+	for (i = 0; i < reds; i++)
+		keep (red + i * 768);
+	for (i = 0; i < whites; i++)
+		keep (white + i * 768);
+#ifdef __OOCC__
+	if (oo2_demos)	/* a record for the speed report, never compared: each part of a set, 64 times */
+	{
+		unsigned long	t0, t1, t2, t3;
+		byte			*copy = malloc (768);
+
+		if (!copy)
+			Quit ("OO2_KeepPalettes: no memory");
+		t0 = tm_ms ();
+		for (i = 0; i < 64; i++)
+			memcpy (copy, palette, 768);
+		t1 = tm_ms ();
+		free (copy);
+		for (i = 0; i < 64; i++)
+			round12 (palette, from12);
+		t2 = tm_ms ();
+		for (i = 0; i < 64; i++)
+			OO2_Palette (from12);		/* the palette as it is: nothing on the screen changes */
+		t3 = tm_ms ();
+		printf ("wolf: palettes kept %u; a set's parts, 64 of each: copy %lu ms, rounding %lu ms, to the card %lu ms\n",
+				nkept, t1 - t0, t2 - t1, t3 - t2);
+	}
+#endif
+}
+
+static const uint16_t *kept (const byte *pal)
+{
+	unsigned	i;
+
+	for (i = 0; i < nkept; i++)
+		if (keptpal[i] == pal)
+			return kept12 + i * 256;
+	return NULL;
+}
+
+/* In a golden demo, each set's line (W6's fourth pull request): the demo, the step its next golden line will have,
+   and a CRC-32 of the 256 words: on the card those it sent, on the host VL_SetPalette's rounding of the palette,
+   made again here, so tools/democheck.py holds the card's kept words to the rounding. The host writes PALETTE.TXT,
+   the card "wolf: palette D S CRC". */
+static void paletteline (const uint16_t *rgb)
+{
+	int			demo;
+	unsigned	step;
+#ifdef OO2_HOST
+	static FILE	*f;
+	static uint16_t	words[256];
+
+	(void)rgb;
+	if (!OO2_DemoFrame (&demo, &step))
+		return;
+	if (!f && (f = fopen ("PALETTE.TXT", "w")) == NULL)
+		Quit ("VL_SetPalette: can't write PALETTE.TXT");
+	round12 (palette, words);
+	fprintf (f, "%d %u %08lx\n", demo, step, (unsigned long)OO2_CrcOf (words, sizeof words));
+	fflush (f);
+#else
+	unsigned long	t;
+
+	if (!OO2_DemoFrame (&demo, &step))
+		return;
+	t = tm_ms ();
+	printf ("wolf: palette %d %u %08lx\n", demo, step, (unsigned long)OO2_CrcOf (rgb, 256 * sizeof *rgb));
+	pallinems += tm_ms () - t;
+#endif
+}
+
 void VL_SetPalette (byte far *pal)
 {
+	const uint16_t	*rgb = kept (pal);
+#ifdef __OOCC__
+	unsigned long	t = tm_ms ();
+#endif
+
 	if (pal != palette)
 		memcpy (palette, pal, 768);
-	round12 (palette, from12);
-	OO2_Palette (from12);
+	if (!rgb)
+	{
+		round12 (palette, from12);
+		rgb = from12;
+	}
+	OO2_Palette (rgb);
+#ifdef __OOCC__
+	if (OO2_DemoFrame (NULL, NULL))
+		palsets++, palms += tm_ms () - t;
+#endif
+	paletteline (rgb);
 }
 
 void VL_GetPalette (byte far *pal)

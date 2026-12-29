@@ -291,6 +291,9 @@ void OO2_DrawPost (int16_t x, uint16_t w, uint16_t h, const uint8_t *column);
 /* A run: texels t0 to t1 - 1 of the sprite column whose texel 0 is at page + top (id's corrected top: it may lie
    before the page, the texels drawn never do), placed as a post of height h is, w columns from view column x */
 void OO2_DrawRun (int16_t x, uint16_t w, uint16_t h, const uint8_t *page, int16_t top, uint16_t t0, uint16_t t1);
+/* ThreeDRefresh, WallRefresh done, before DrawScaleds: the card draws the frame's posts (one gsr_cols), so that its
+   times part the ray cast, the walls and the sprites (W6's fourth pull request); nothing on the host */
+void OO2_Walls (void);
 /* ThreeDRefresh, the sprites drawn, before DrawPlayerWeapon: the card draws the frame's sprites so far (its runs
    in G5's gsr_runs), so that its times part the sprites from the weapon; nothing on the host */
 void OO2_Weapon (void);
@@ -303,15 +306,35 @@ void OO2_Frame (void);
    OO2_FrameShot (src/port/id_vl.c) does it at the first frame of a golden demo, and nothing after */
 extern int oo2_frameshot;
 void OO2_FrameShot (void);
-#ifdef __OOCC__
-/* The card's demo timing and its 3D view's (src/oo2/demos.c, src/oo2/view.c): whether a golden demo is playing,
-   with its number and the step its next golden line will have; time the demo's record leaves out (the frame's shot
-   held); and the view's times, cleared at a demo's start and printed at its end */
+/* Whether a golden demo is playing, with its number and the step its next golden line will have (src/oo2/demos.c,
+   src/host/main.c) */
 int OO2_DemoFrame (int *demo, unsigned *step);
+#ifdef __OOCC__
+/* The card's demo timing and its 3D view's (src/oo2/demos.c, src/oo2/view.c): time the demo's record leaves out
+   (the frame's shot held); the view's times, cleared at a demo's start and given to the demo's speed line at its
+   end (OO2_ViewParts: the parts in ms, then their counts, as view.c's enum names them); the frame's start, at
+   OO2_Phase; the flip's times (src/oo2/screen.c) */
 void OO2_DemoHeld (unsigned long ms);
 void OO2_ViewTimes (void);
-void OO2_ViewReport (int demo);
+void OO2_ViewParts (unsigned long *ms, unsigned long *count);
+void OO2_ViewStart (unsigned long now);
+void OO2_ViewShown (unsigned long start, unsigned long vsync, unsigned long end);
+/* VL_SetPalette's times in a golden demo (src/port/id_vl.c): the sets, the ms they took, and the ms their lines took
+   (the test's); cleared at a demo's start */
+void OO2_PaletteTimes (unsigned long *sets, unsigned long *ms, unsigned long *linems);
+void OO2_PaletteClear (void);
 #endif
+/* The palette shifts (W6's fourth pull request, the owner's decision 7 on W6's plan): InitRedShifts' end gives id's
+   palette and its 6 red and 3 white shift palettes, and VL_SetPalette keeps them in the card's 12 bits, rounded
+   once, so a shift is only the 512 bytes to the card (src/port/id_vl.c) */
+void OO2_KeepPalettes (uint8_t *red, int reds, uint8_t *white, int whites, uint8_t *normal);
+/* -ooview N [S] (both builds' mains, up to OO2_VIEWS pairs): view size N from golden step S's frame of each demo (S
+   0: its first); OO2_ViewAt (src/port/video.c), from the golden hooks after step S is done, sets it as id's menu
+   does, NewViewSize and the border on each page */
+#define OO2_VIEWS	4
+extern unsigned oo2_views, oo2_viewsize[OO2_VIEWS], oo2_viewstep[OO2_VIEWS];
+void OO2_ViewAt (unsigned step);
+int OO2_ViewOption (int argc, char **argv);	/* a main's: the words -ooview takes, 0 if argv[0] isn't it, -1 if wrong */
 /* The page an offset of id's names, and its pixel (x, y) in it (src/port/id_vl.c) */
 unsigned OO2_ScreenPlace (uint16_t ofs, unsigned *x, unsigned *y);
 void OO2_ShowPage (unsigned displayofs);   /* the CRTC's start: src/port/id_vl.c's VL_SetScreen */

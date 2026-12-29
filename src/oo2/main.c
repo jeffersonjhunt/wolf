@@ -78,8 +78,9 @@ unsigned OO2_RandomSeed (void)
 	return 0;
 }
 
-/* The page manager's banks (src/port/id_pm.c): OO2_BANKSLOTS 4 KB slots from OODOS, from a bank's start, 16
-   pages a slot. The rest of the bank stays OODOS's to give (review finding Q6 on #11). */
+/* The page manager's banks (src/port/id_pm.c): from OODOS, from a bank's start, OO2_PAGEPAD bytes and then
+   OO2_BANKSLOTS 4 KB slots, 241 of OODOS's 256-byte units. The rest of the bank stays OODOS's to give (review
+   finding Q6 on #11). */
 void *OO2_AllocBank (void)
 {
 	void *p;
@@ -151,7 +152,7 @@ void OO2_Started (void)
 		m.len = sizeof m;
 		mem_info (&m);
 		printf ("wolf: the sums took %lu ms; the program holds %u blocks of OODOS's memory, %u pages, %u of them "
-				"the page manager's %u banks; %u pages free\n", t, m.blocks, m.bpages, oo2_pagebanks * OO2_BANKSLOTS * 16,
+				"the page manager's %u banks; %u pages free\n", t, m.blocks, m.bpages, oo2_pagebanks * (OO2_BANKSLOTS * 16 + 1),
 				oo2_pagebanks, m.free);
 	}
 	if (casttest)	/* it says FAIL itself */
@@ -256,7 +257,7 @@ int main (int argc, char **argv)
 			caps.vid_fw & 0xFF);
 
 	for (e = 1, len = 1; e < (unsigned)argc; e++)	/* -oosums, -oolevel, -oodemos, -oodump, -ooscreens, -ooshot,
-													   -ookey, -oohelp, -ooframeshot, -oocrctest and -oocasttest are the
+													   -ookey, -oohelp, -ooframeshot, -ooview, -oocrctest and -oocasttest are the
 													   port's: id never sees them */
 		if (!strcmp (argv[e], "-oodemos"))
 		{
@@ -284,6 +285,16 @@ int main (int argc, char **argv)
 		{
 			fail ("-ooscreens takes N (1 to 32), -ooshot I... (each 0 to 32), -ookey I K (a screen, a scan code)");
 			return 1;
+		}
+		else if ((v = OO2_ViewOption (argc - (int)e, argv + e)) != 0)	/* -ooview N [S] (oo2port.h) */
+		{
+			if (v < 0)
+			{
+				fail ("-ooview takes N [S]: a view size, 4 to 20, from frame S of each demo (0: its first), at most 4 "
+					  "times");
+				return 1;
+			}
+			e += v - 1;
 		}
 		else if (!strcmp (argv[e], "-ooframeshot"))	/* demo 0's first frame held for oo2-test (oo2port.h) */
 			oo2_frameshot = 1;
@@ -316,6 +327,11 @@ int main (int argc, char **argv)
 	if (oo2_dumpdemo >= 0 && !oo2_demos)
 	{
 		fail ("-oodump needs -oodemos");
+		return 1;
+	}
+	if (oo2_views && !oo2_demos)
+	{
+		fail ("-ooview needs -oodemos");
 		return 1;
 	}
 	if (oo2_demos && (sums || oo2_level >= 0))
