@@ -56,7 +56,9 @@
 # tools/builder/Dockerfile describes: that image is the reference's machine and holds the audit's compiler, id's
 # code as imported and the game data, so there the reference's runs and the audit are made in place, with no Docker
 # (WOLF_REF_USER, WOLF_REF_GIT, WOLF_AUDIT_HERE and WOLF_DATA_DIR, which the image sets; docs/BUILD.md, "On the
-# runner").
+# runner"). A job shares its build host with one other (gate scaffold 4): a run that times something by the host's
+# clock asks for a quiet host (forge.py gate start ... --quiet-host, or /gate/gate-quiet around the timed step). The
+# card's times and make timing's log are the emulators' own clocks and need none (CLAUDE.md, "How work is run").
 #   make oocheck    id's files and the port's compiled with oocc, as the card compiles them: no error, and no warning
 #                   of lost bits that tools/oocheck/reviewed.txt doesn't account for (tools/oocheck.py)
 #   make enumcheck  oocc and the host compiler agree on the size and signedness of each of id's enum types

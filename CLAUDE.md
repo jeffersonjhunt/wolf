@@ -172,7 +172,7 @@ roles.coordinator: claude-coord
 roles.builder: claude-builder
 release.merge_by: host
 verify.require_negative: true
-skill.min_version: 1.11.0
+skill.min_version: 1.14.0
 setup.roles: coordinated
 setup.model: DOOM
 milestone.current: Software baseline
@@ -205,8 +205,22 @@ setup.accepted: 2026-12-25
   - **A timed run or a long card run** (a milestone's every map, four demos or 1,000 views, `make timing`, `make
     atanref`) is a command of its own: `forge.py gate start wolf ... --cmd "..."`, a try, which leaves no mark. A
     job's clone is the commit, so a test file changed for a long run is changed in the command (`--cmd "sed -i
-    's/-oodemos 1/-oodemos 4/' test/demos.test && sh tools/rungate.sh test"`). A timed series names its runner
-    (`--runner`), so it stays on one machine, and says so. Timings taken before issue 72 do not compare.
+    's/-oodemos 1/-oodemos 4/' test/demos.test && sh tools/rungate.sh test"`). Timings taken before issue 72 do
+    not compare.
+  - **A gate shares its build host with one other job** (gate scaffold 4, sdlc 1.14.0, issue 77): its command
+    holds the host's lock shared, and each job is capped at 12 cores and 14 GB (`nproc` still says 24; nothing
+    here sizes itself by it). So **a figure the host's clock gives is taken on a quiet host:** the whole run with
+    `forge.py gate start ... --cmd "..." --quiet-host`, or the one timed step inside a command with
+    `/gate/gate-quiet CMD` ([tools/builder/README.md](tools/builder/README.md), "A quiet host for a timed step").
+    - **The host's clock** gives the gate's own `time start` and `time end` (its record and its budget above,
+      taken on a shared host as every gate is), and any wall-clock time of a host tool, DOSBox-X's or a
+      container's run. None is timed today but the gate's own.
+    - **The emulators' own clocks need no quiet host:** the card's figures are oo2-test's cycles and the
+      machine's `tm_ms`, which a busy host doesn't move (the demos' and the speed lines, the cast test's and the
+      CRC test's times, the screens' and the levels' times: runs 161 and 176 of issue 15 agree to 0.01%); and
+      `make timing`'s log counts DOSBox-X's timer interrupts at fixed cycles (`reference/dosbox.conf`), not the
+      host's time. `make atanref` times nothing. A series of the card's figures may still name its runner
+      (`--runner`) to keep the record on one machine, and says so.
   - **The image holds everything a job needs,** and a job has no Docker: it is the reference's machine itself
     (`reference/Dockerfile`'s Debian, gcc-ia16 and DOSBox-X), with the audit's compiler, the host toolchain, the
     SDK for x86_64, id's code as imported and the game data. The reference's runs and the audit are made in place
