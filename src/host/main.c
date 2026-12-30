@@ -70,6 +70,7 @@ void OO2_GoldenEnd (void)
 		return;
 	oo2ref_golden_end ();
 	inside = 0;
+	OO2_ViewEnd ();
 }
 
 /* A golden demo playing, and the step its next golden line will have (oo2port.h): src/port/id_vl.c's palette lines */

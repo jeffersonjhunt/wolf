@@ -32,11 +32,14 @@ void OO2_TextScreen (const unsigned char *text, unsigned n) { (void)text, (void)
    screen). At sizes other than the demo's own the game isn't id's (shootdelta and the
    view's width are the logic's), so such a run is held to the other build, never to the goldens (make demoview). */
 unsigned oo2_views, oo2_viewsize[OO2_VIEWS], oo2_viewstep[OO2_VIEWS];
+static int	startsize;	/* the size the run started at, before the first demo's changes */
 
 void OO2_ViewAt (unsigned step)
 {
 	unsigned	i, p, ofs;
 
+	if (oo2_views && !startsize)
+		startsize = viewsize;
 	for (i = 0; i < oo2_views; i++)
 		if (oo2_viewstep[i] == step)
 		{
@@ -51,6 +54,14 @@ void OO2_ViewAt (unsigned step)
 			}
 			bufferofs = ofs;
 		}
+}
+
+/* A demo's end (review F1 on the fourth pull request): the size back to the run's, so the next demo starts as the
+   first did (its DrawPlayScreen at that size) and "from frame S of each demo" holds for every demo */
+void OO2_ViewEnd (void)
+{
+	if (oo2_views && startsize && viewsize != startsize)
+		NewViewSize (startsize);
 }
 
 static int number (const char *s, unsigned long *v)

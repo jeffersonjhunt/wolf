@@ -261,6 +261,7 @@ void OO2_GoldenEnd (void)
 	report (what, step, acc, total);
 	speed (total);
 	inside = 0;
+	OO2_ViewEnd ();
 	for (p = 0; p < PHASES; p++)
 		all[p] += acc[p];
 	all[PHASES] += total;

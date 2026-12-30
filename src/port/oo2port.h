@@ -334,6 +334,7 @@ void OO2_KeepPalettes (uint8_t *red, int reds, uint8_t *white, int whites, uint8
 #define OO2_VIEWS	4
 extern unsigned oo2_views, oo2_viewsize[OO2_VIEWS], oo2_viewstep[OO2_VIEWS];
 void OO2_ViewAt (unsigned step);
+void OO2_ViewEnd (void);	/* the golden hooks, at a demo's end: the size back to the run's */
 int OO2_ViewOption (int argc, char **argv);	/* a main's: the words -ooview takes, 0 if argv[0] isn't it, -1 if wrong */
 /* The page an offset of id's names, and its pixel (x, y) in it (src/port/id_vl.c) */
 unsigned OO2_ScreenPlace (uint16_t ofs, unsigned *x, unsigned *y);
