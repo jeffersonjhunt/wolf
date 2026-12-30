@@ -79,6 +79,20 @@ forge, never here.
   - The log's `time start` and `time end` lines are the gate's time (its budget is CLAUDE.md's).
 - **A timed run, a long card run, `make timing` or `make atanref`** is a command of its own, `--cmd "make timing"`:
   a try, with no mark. A job keeps no file: what the run prints is in its log (`gate show`).
+- **A job shares its build host with one other** (gate scaffold 4, issue 77): its command holds the host's lock
+  shared, and each job is capped at 12 cores and 14 GB (`nproc` still says 24; nothing here sizes itself by it). **A
+  figure the host's clock gives is taken on a quiet host:** the whole run with `--quiet-host`
+  (`forge.py gate start wolf ... --cmd "..." --quiet-host`), or one step inside a command with `/gate/gate-quiet
+  CMD`, which refuses outside a job ([../tools/builder/README.md](../tools/builder/README.md), "A quiet host for a
+  timed step").
+  - **By the host's clock:** the gate's own `time start` and `time end`, its record and the 25-minute budget's
+    measure, taken on a shared host as every gate is; and any wall-clock time of a host tool, DOSBox-X's or a
+    container's run. Nothing else is timed so today.
+  - **By the emulators' own clocks, which a busy host doesn't move, so no quiet host:** every figure the card
+    prints (oo2-test's cycles and the machine's `tm_ms`: the demos' and speed lines, the cast and CRC tests'
+    times, the screens' and levels' times), and `make timing`'s log, which counts DOSBox-X's timer interrupts at
+    fixed cycles (`reference/dosbox.conf`). `make atanref` times nothing.
+  - The bounds `oo2-test` is given (`--timeout`) are the host's time, with room for a busy host: not measures.
 - **A job's time limit is 90 minutes,** the wait for the host's lock (30 at most) included.
 
 **The builder image** ([../tools/builder/Dockerfile](../tools/builder/Dockerfile)) holds everything a job needs, each

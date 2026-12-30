@@ -52,22 +52,22 @@ From the worktree root, with the game data in `private/` (as in every worktree):
 
 ```sh
 docker build --platform linux/amd64 -t wolf-golden:dev spikes/golden
-G=~/.config/sdlc/tools/gate.sh              # the gate lock (the fleet's gate tool), for builds and emulator runs
+# (the spike ran each step under the fleet's gate tool, which is retired)
 
 # Two clean builds: each fetches id's source at the pinned commit, applies oo2ref.patch and builds WOLFREF.EXE.
-$G build/golden/b1.log spikes/golden/dk.sh spikes/golden/build.sh build/golden/b1
-$G build/golden/b2.log spikes/golden/dk.sh spikes/golden/build.sh build/golden/b2
+spikes/golden/dk.sh spikes/golden/build.sh build/golden/b1
+spikes/golden/dk.sh spikes/golden/build.sh build/golden/b2
 
 cmp build/golden/b1/WOLFREF.EXE build/golden/b2/WOLFREF.EXE
 
 # Each plays the four demos headless; the checksums go to <run>/GOLDEN.TXT and the screen to <run>/capture/.
-$G build/golden/r1.log spikes/golden/dk.sh spikes/golden/run_ref.sh build/golden/b1/WOLFREF.EXE build/golden/run1 600
-$G build/golden/r2.log spikes/golden/dk.sh spikes/golden/run_ref.sh build/golden/b2/WOLFREF.EXE build/golden/run2 600
+spikes/golden/dk.sh spikes/golden/run_ref.sh build/golden/b1/WOLFREF.EXE build/golden/run1 600
+spikes/golden/dk.sh spikes/golden/run_ref.sh build/golden/b2/WOLFREF.EXE build/golden/run2 600
 cmp build/golden/run1/GOLDEN.TXT build/golden/run2/GOLDEN.TXT
 (cd build/golden/run1 && sha256sum -c ../../../spikes/golden/goldens.sha256)
 
 # The original WOLF3D.EXE's attract loop, recorded; then each demo's last frame, from both, compared.
-$G build/golden/o.log spikes/golden/dk.sh spikes/golden/run_orig.sh 660
+spikes/golden/dk.sh spikes/golden/run_orig.sh 660
 spikes/golden/dk.sh python3 -I spikes/golden/tools/lastframes.py build/golden/orig/frames build/golden/orig/capture/*.avi
 spikes/golden/dk.sh python3 -I spikes/golden/tools/lastframes.py build/golden/run1/frames build/golden/run1/capture/*.avi
 for i in 0 1 2 3; do python3 -I spikes/golden/tools/compare.py build/golden/orig/frames/demo$i.ppm build/golden/run1/frames/demo$i.ppm; done
