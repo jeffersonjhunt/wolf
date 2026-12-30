@@ -125,6 +125,7 @@ problem it has already solved.
   - `src/port/`: `hosttest oocheck test`; `enumcheck` too for `borland.h`.
   - `src/host/`: `hosttest test`. `src/oo2/`: `oocheck test`.
   - `test/host/`, `tools/mkatan.py`, `tools/mktables.c`, `tools/mkrndtable.py`: `hostunit`.
+  - `make demoview` is no target of the gate's: it is a by-hand run (above, "Other view sizes").
   - `test/*.test`, the card's compare tools (`tools/cardcheck.py`, `sumcheck.py`, `levelcheck.py`, `democheck.py`),
     `tools/mkvgaexp.py`, `tools/wl6data.py`: `test`. `tools/oo2link.py`: `hostunit test` (its `--fartext` has host
     tests, `test/host/oo2linktest.py`). `tools/omfdata.py` (the palette both builds compile, and SIGNON.BIN): `hosttest
@@ -145,6 +146,10 @@ problem it has already solved.
     inputs. So `tools/rungate.sh` adds `goldens` to a run that names `hostunit` or `test`, and all four to one that
     names `hosttest`: at a desk they come from the reference cache, and in a job they are made (about 13 minutes
     for the four, before this image).
+- **Other view sizes are by hand, outside the gate:** `make demoview VIEW="N [S N S ...]"` plays demo 0 with `-ooview`
+  on the card and the host and compares them (the goldens only at 15), and prints the card's speed line
+  ([docs/BUILD.md](docs/BUILD.md#the-test)); W6's speed report is it at 10, 15 and 20, on one runner. It reads
+  what `make test` does (`src/`, `test/demos.test`, `tools/democheck.py`).
 - **Long card runs are done by hand, at milestones,** and `make test` keeps the short case (E1M1 at load and a tic,
   demo 0, and the cast test's first 64 random views and its push-wall and door views): every map (`-oolevel all` in
   `test/level.test`), all four demos (`-oodemos 4` in `test/demos.test`) and all 1,000 of the cast test's random

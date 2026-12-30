@@ -228,7 +228,8 @@ includes `<gs.h>` and names `oogs.lib` after its sources, as `os.lib` is named (
   replaces id's `ID_VL.C`, `ID_VL_A.ASM` and `ID_VH_A.ASM`: it keeps id's offsets (`bufferofs`, `displayofs`,
   `ylookup`, 80 bytes a row) and maps them to a surface and a pixel, 4 to a byte of id's (a page is
   `SCREENSIZE`); it keeps id's palette as id set it, 6 bits a channel, and gives the card each entry rounded to 12
-  bits by `(v·15 + 31) / 63`; its fades are OOGS's `gsd_fade` at id's step counts; it packs the latches' pictures
+  bits by `(v·15 + 31) / 63`, id's own palette and its 6 red and 3 white shifts once only, at `InitRedShifts`'
+  end (`OO2_KeepPalettes`, W6), so a shift in play is only the 512 bytes to the card; its fades are OOGS's `gsd_fade` at id's step counts; it packs the latches' pictures
   into their surface and finds each by its offset; and `VH_UpdateScreen` copies the marked update blocks as runs
   along each row of blocks. `ID_VH.C` stays id's, with its inline assembly (the text and the fizzle) in C, each change
   marked. Under `id_vl.c` is a small platform interface (`src/port/oo2port.h`, "The screen"): on the card OOGS
@@ -537,16 +538,43 @@ first frame, once drawn, as shot 0: the card holds it on its screen for the test
 (`build/shot-frame0.ppm`), and `tools/screencheck.py` compares it with the host's `SHOT0.BIN` in every pixel, the
 palette and the page shown with it.
 
-At each demo's end the card prints the view's record, never compared, by the machine's clock, each of G5's calls
-timed alone (cycles at 10,230 a ms):
+In the demos both builds also give a line for each palette set (W6's fourth pull request, the owner's decision 7 on
+W6's plan): the card prints `wolf: palette D S CRC`, the CRC-32 of the 256 12-bit words it sent, which for id's
+palette and its shifts are kept from `InitRedShifts` (`OO2_KeepPalettes`, `src/port/id_vl.c`); the host writes
+`PALETTE.TXT`, the CRC of `VL_SetPalette`'s rounding made again for the line. `tools/democheck.py` compares them as it
+compares the frames, so the card's kept palettes are held to the rounding entry for entry; demo 0 sets 88, of 7
+palettes.
+
+At each demo's end the card prints its speed line, a record never compared, by the machine's clock (cycles at 10,230
+a ms):
 
 ```
-wolf: view 0 frames 691: clear 1548 ms, walls 17148 ms (133870 posts, 165840 columns: 1057.7 cycles a column), ...
+wolf: speed 0 frames 691 (view 240 x 120): cast 94218, walls 17531 (133870 posts, 165840 columns), sprites 63601 ...
 ```
 
-with the sprites' runs and the weapon's, the frame CRC's time, and the cycles a frame drawn (the clear, the walls,
-the sprites and the weapon). The demo's own record (`wolf: demo D steps ...`) counts the drawing and the frame's
-CRC in its `cast`.
+Each part is summed over the demo's frames (`src/oo2/view.c`, `src/oo2/demos.c`): `cast`, from the logic's end to
+`WallRefresh`'s, less the clear (`OO2_Walls`, a marked line in `ThreeDRefresh`, parts the two); `walls`, the
+frame's `gsr_cols`; `sprites`, `DrawScaleds` with its `gsr_runs` (`G5`) apart; `weapon`, `DrawPlayerWeapon` to the
+frame's end; `clear`, the two fills; `show`, the flip, with its wait for the display's blank (`vsync`) apart;
+`other`, the rest of the cast phase (the fizzle, the flip's bookkeeping); `logic`, with `VL_SetPalette`'s sets
+apart; `poll`; and `test`, the test's own costs: the golden checksums' gather, CRC and line, the frame's CRC and the
+palette lines. The frames a second are given with them and without them (`without the test's`), and the cycles a
+wall column, a sprite run, the weapon and a frame drawn (the clear, the walls, the sprites' G5 and the weapon). With
+`-oodemos` the card also prints, once, what each part of a palette set costs, 64 of each (`wolf: palettes kept`).
+The demo's own record (`wolf: demo D steps ...`) counts the drawing and the frame's CRC in its `cast`.
+
+**Other view sizes** (`-ooview N [S]`, on both builds; W6's fourth pull request, the owner's decision 6 on W6's
+plan): view size N from frame S of each demo (0 if S is left out), as id's menu changes it (`NewViewSize`, then the
+border on each page, but at 20, past the menu's 19, where id's border would be drawn off the screen;
+`src/port/video.c`), up to four times a run. At any size but the demos' own 15 the game isn't id's (the logic reads
+the view's width), so such a run is held to the other build only. By hand, outside the gate, `make demoview
+VIEW="N [S N S ...]"` plays `test/demos.test`'s demos with them on the card and the host (`build/host/demoview/`),
+and `tools/democheck.py` compares the golden lines, frames and palettes, with the goldens too at `VIEW=15` (which
+needs `make goldens`), then prints the card's speed line. W6's speed report is `make demoview` at 10, 15 and 20, and
+`VIEW="10 200 20 400"` for a change of size within a demo, both ways, on one runner:
+
+    forge.py gate start wolf --ref BRANCH --sha SHA --runner R --cmd "make demoview VIEW=10"
+    forge.py gate start wolf --ref BRANCH --sha SHA --runner R --cmd "sh tools/rungate.sh goldens && make demoview VIEW=15"
 
 **All four demos, at a milestone** (the owner's decision 4 on issue 13): change `-oodemos 1` in `test/demos.test` to
 `-oodemos 4` and run `make test`. The host plays the same, and the card's bound goes from 900 s to 5,400 s. Demos 1

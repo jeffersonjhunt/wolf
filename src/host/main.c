@@ -2,7 +2,8 @@
  * main.c: the host build's start, and its hooks for the golden checksums (reference/oo2ref_golden.c, shared with
  * the reference as it is, so both write the same GOLDEN.TXT).
  *
- *   wolf3d [-oodemos N] [-oostates] [-oostop DEMO STEP] [-ooready] [-oosums] [-oolevel E M | -oolevel all]
+ *   wolf3d [-oodemos N] [-ooview N [S]]... [-ooframeshot] [-oostates] [-oostop DEMO STEP] [-ooready] [-oosums]
+ *          [-oolevel E M | -oolevel all]
  *          [-ooscreens N [-ooshot I...] [-ookey I K] [-oohelp]] [id's options]
  *
  * runs id's headless DemoLoop (OO2_GOLDEN: the four demos, then quit) in the current folder, which holds the game
@@ -15,7 +16,9 @@
  * attract loop instead of the golden demos, as the card does with no option, and prints each of the first N screens
  * it shows, then ends; -ooshot I... writes screen I to SHOTi.BIN too (src/port/id_vl.c, src/host/screen.c; W5, #14),
  * -ookey I K presses scan code K once screen I is shown, and -oohelp (with -ooscreens 1) shows id's help screens
- * in place of the attract loop, to their first page.
+ * in place of the attract loop, to their first page. -ooview N [S] changes the view size from frame S of each demo
+ * (src/port/video.c), and -ooframeshot keeps demo 0's first frame as SHOT0.BIN (src/port/id_vl.c). In the demos
+ * PALETTE.TXT gets a line for each palette set (src/port/id_vl.c), as FRAMES.TXT one for each frame.
  * The golden hooks do nothing then: the attract loop's demos make no GOLDEN.TXT.
  */
 #include "WL_DEF.H"
@@ -27,7 +30,7 @@ void oo2ref_golden_close (void);
 
 int oo2_demos = 4;
 
-static int stopdemo = -1, stopstep = -1, demo, step, ready, sums;
+static int stopdemo = -1, stopstep = -1, demo, step, ready, sums, inside;
 
 static void stopped (void)
 {
@@ -47,6 +50,8 @@ void OO2_GoldenBegin (int demonumber)
 	step = 0;
 	oo2ref_golden_begin (demonumber);
 	stopped ();
+	inside = 1;
+	OO2_ViewAt (0);
 }
 
 void OO2_GoldenStep (void)
@@ -56,6 +61,7 @@ void OO2_GoldenStep (void)
 	step++;
 	oo2ref_golden_step ();
 	stopped ();
+	OO2_ViewAt ((unsigned)step);
 }
 
 void OO2_GoldenEnd (void)
@@ -63,6 +69,18 @@ void OO2_GoldenEnd (void)
 	if (!oo2_demos)
 		return;
 	oo2ref_golden_end ();
+	inside = 0;
+	OO2_ViewEnd ();
+}
+
+/* A golden demo playing, and the step its next golden line will have (oo2port.h): src/port/id_vl.c's palette lines */
+int OO2_DemoFrame (int *d, unsigned *s)
+{
+	if (!oo2_demos || !inside || !demoplayback)
+		return 0;
+	if (d)
+		*d = demo, *s = (unsigned)step + 1;
+	return 1;
 }
 
 void OO2_GoldenClose (void)
@@ -172,6 +190,16 @@ int main (int argc, char **argv)
 			fprintf (stderr, "oo2: -ooscreens takes N (1 to 32), -ooshot I... (each 0 to 32), -ookey I K (a screen, a "
 					 "scan code)\n");
 			return 2;
+		}
+		else if ((k = OO2_ViewOption (argc - i, argv + i)) != 0)	/* -ooview N [S] (oo2port.h) */
+		{
+			if (k < 0)
+			{
+				fprintf (stderr, "oo2: -ooview takes N [S]: a view size, 4 to 20, from frame S of each demo (0: its "
+						 "first), at most %d times\n", OO2_VIEWS);
+				return 2;
+			}
+			i += k - 1;
 		}
 		else if (!strcmp (argv[i], "-ooframeshot"))	/* demo 0's first frame as SHOT0.BIN (oo2port.h) */
 			oo2_frameshot = 1;

@@ -28,10 +28,21 @@ card's, in order, and no more: it fails at the first that differs (naming the fr
 -ooframe D F to keep it whole on the host), on a frame the card is missing or has more of, on no FRAMES.TXT or a
 host file with no frame, and on frames whose CRCs are all the same (a compare of nothing).
 
+The palettes (W6's fourth pull request, the owner's decision 7 on its plan): the card prints a line for each palette
+set in a golden demo, "wolf: palette D S CRC" (src/port/id_vl.c), the CRC-32 of the 256 12-bit words it sent; the
+host writes PALETTE.TXT, the CRC of VL_SetPalette's rounding of the palette, made again for the line. So the card's
+kept palettes are held to the rounding, entry for entry. The same rules as the frames': the first set that differs
+is named, by its demo and step, and a missing file, no set, a set missing or extra, and sets that all have one CRC
+fail.
+
+GOLDENS "-" leaves out the goldens' compare, and says so: make demoview's runs at other view sizes aren't id's demo
+(src/port/video.c), so they are held to the host only.
+
 If the card printed a step's record (-oodump D S: "wolf: dump D S N", then "wolf: dump OFFSET HEX" lines), it is
 compared, field by field, with the host's record for that step (tools/ref/golddiff.py's layout), and each field
 that differs is named with both values. The card's time lines ("wolf: demo D steps ...", "wolf: demos steps ...",
-"wolf: view D frames ...") are printed as they are, records for the report, never compared. Standard library only.
+"wolf: speed D frames ...", "wolf: palettes kept ...") are printed as they are, records for the report, never
+compared. Standard library only.
 """
 import hashlib
 import os
@@ -43,6 +54,7 @@ import golddiff  # noqa: E402  (tools/ref/golddiff.py: the record's layout)
 
 STEP = re.compile(r"^(\d) (\d+) [0-9a-f]{8}$")
 FRAME = re.compile(r"^(\d) (\d+) (\d+) ([0-9a-f]{8})$")
+PALETTE = re.compile(r"^(\d) (\d+) ([0-9a-f]{8})$")
 END = re.compile(r"^(\d) end (\d+) playstate \d+$")
 
 
@@ -141,6 +153,46 @@ def frames(hostdir, card_all, problems):
           % (len(card), len(set(l.split()[3] for l in card))))
 
 
+def palettes(hostdir, card_all, problems):
+    """The card's palette lines against the host's PALETTE.TXT"""
+    path = os.path.join(hostdir, "PALETTE.TXT")
+    if not os.path.isfile(path):
+        problems.append("there is no %s: the host set no palette to compare the card's with" % path)
+        return
+    host = [l.rstrip("\r\n") for l in open(path, encoding="ascii")]
+    card = [l[len("wolf: palette "):] for l in card_all if l.startswith("wolf: palette ")]
+    for name, got in (("the host's PALETTE.TXT", host), ("the card's palettes", card)):
+        bad = [l for l in got if not PALETTE.match(l)]
+        if bad:
+            problems.append("%s: a palette line that isn't one: %r" % (name, bad[0]))
+            return
+    if not host:
+        problems.append("the host's PALETTE.TXT has no palette: nothing to compare")
+        return
+    crcs = set(l.split()[2] for l in host)
+    if len(host) > 1 and len(crcs) == 1:
+        problems.append("every one of the host's %d palettes has the CRC %s: the palettes compare nothing"
+                        % (len(host), host[0].split()[2]))
+    for i in range(max(len(host), len(card))):
+        h = host[i] if i < len(host) else None
+        c = card[i] if i < len(card) else None
+        if h == c:
+            continue
+        if h is None:
+            problems.append("the card set %d palettes more than the host's %d, from %r" % (len(card) - len(host),
+                                                                                       len(host), c))
+        elif c is None:
+            problems.append("the card's palettes stop after %d of the host's %d: demo %s's set before step %s is "
+                            "missing" % (len(card), len(host), h.split()[0], h.split()[1]))
+        else:
+            d, st, crc = h.split()
+            problems.append("demo %s's palette set %d (before step %s) differs: the host's rounding %s, the card's "
+                            "line %s" % (d, i, st, crc, c))
+        return
+    print("democheck: the card's %d palette sets are the host's rounding, CRC for CRC (%d palettes)"
+          % (len(card), len(crcs)))
+
+
 def main():
     if len(sys.argv) not in (5, 6):
         sys.exit(__doc__)
@@ -153,7 +205,8 @@ def main():
         f.write("".join(l + "\r\n" for l in card))
 
     for l in card_all:
-        if l.startswith("wolf: demo ") or l.startswith("wolf: demos ") or l.startswith("wolf: view "):
+        if l.startswith("wolf: demo ") or l.startswith("wolf: demos ") or l.startswith("wolf: speed ") \
+                or l.startswith("wolf: palettes "):
             print("democheck: the card's record: %s" % l[len("wolf: "):])
     if any(l.startswith("wolf: FAIL") for l in card_all):
         problems.append("the card printed wolf: FAIL")
@@ -203,7 +256,9 @@ def main():
     if first:
         problems.append(first)
 
-    if not os.path.isfile(goldens):
+    if goldens == "-":
+        print("democheck: not compared with the goldens (-): the run isn't id's demo (make demoview)")
+    elif not os.path.isfile(goldens):
         problems.append("there is no %s: the card can't be compared with the goldens (make goldens)" % goldens)
     else:
         gold = [l.rstrip("\r\n") for l in open(goldens, encoding="ascii")]
@@ -223,6 +278,7 @@ def main():
                       % (len(card), len(card), len(gold), goldens))
 
     frames(hostdir, card_all, problems)
+    palettes(hostdir, card_all, problems)
 
     dump = carddump(card_all, problems)
     if dump:

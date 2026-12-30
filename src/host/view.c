@@ -75,6 +75,7 @@ void OO2_ClearView (unsigned ceiling)
 	}
 }
 
+void OO2_Walls (void) {}
 void OO2_Weapon (void) {}
 
 void OO2_Frame (void)
